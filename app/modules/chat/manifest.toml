@@ -1,0 +1,5 @@
+# chat 模块的装配清单：注册项的唯一来源（读取方 app/modules/spec.py）。
+name = "chat"
+models = [
+    "app.modules.chat.models",
+]

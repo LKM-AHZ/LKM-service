@@ -479,6 +479,10 @@ async def client(
     from app.modules.admin.users_router import (
         get_admin_auth_read_session,
     )
+    from app.modules.chat.router import (
+        get_chat_auth_read_session,
+        get_chat_auth_session,
+    )
 
     async def override_auth_read() -> AsyncGenerator[AsyncSession]:
         yield auth_db
@@ -486,6 +490,8 @@ async def client(
     app.dependency_overrides[get_session] = override_get_session
     app.dependency_overrides[get_read_session] = override_get_session
     app.dependency_overrides[get_admin_auth_read_session] = override_auth_read
+    app.dependency_overrides[get_chat_auth_read_session] = override_auth_read
+    app.dependency_overrides[get_chat_auth_session] = override_auth_read
     transport = ASGITransport(app=app)
     try:
         async with AsyncClient(transport=transport, base_url="http://test") as c:
@@ -494,6 +500,8 @@ async def client(
         app.dependency_overrides.pop(get_session, None)
         app.dependency_overrides.pop(get_read_session, None)
         app.dependency_overrides.pop(get_admin_auth_read_session, None)
+        app.dependency_overrides.pop(get_chat_auth_read_session, None)
+        app.dependency_overrides.pop(get_chat_auth_session, None)
 
 
 @pytest.fixture

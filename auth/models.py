@@ -554,3 +554,26 @@ class TinodeLink(AuthBase):
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )
+
+
+class ChatBan(AuthBase):
+    """聊天封禁：Tinode 认证桥在换发聊天身份前检查它。
+
+    独立成表而非给 ``users`` 加列——生产默认的 ``create_all`` 只建缺失表、不改既有表，
+    新表可以随版本平滑上线。``banned_until is None`` 表示永久封禁。正在连着的 Tinode
+    会话要等其 token 过期才断开（见 ``auth/chat_identity.py`` 模块注释）。
+    """
+
+    __tablename__ = "chat_bans"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    banned_until: Mapped[datetime.datetime | None] = mapped_column(
+        UTCDateTime, nullable=True
+    )
+    reason: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso
+    )

@@ -318,6 +318,68 @@ class _VerifyKeysImpl:
         await _seams.cleanup_expired_challenges()
 
 
+class _ChatIdentityImpl:
+    """聊天身份读缝 + 封禁写缝（auth 库权威）。"""
+
+    async def search_users(
+        self, db: Any, query: str | None, *, limit: int = 20
+    ) -> Any:
+        from auth.chat_identity import search_users
+
+        return await search_users(db, query, limit=limit)
+
+    async def profiles_by_tinode_uids(
+        self, db: Any, tinode_uids: list[str]
+    ) -> Any:
+        from auth.chat_identity import profiles_by_tinode_uids
+
+        return await profiles_by_tinode_uids(db, tinode_uids)
+
+    async def profiles_by_user_ids(
+        self, db: Any, user_ids: list[uuid.UUID]
+    ) -> Any:
+        from auth.chat_identity import profiles_by_user_ids
+
+        return await profiles_by_user_ids(db, user_ids)
+
+    async def resolve_uids(self, db: Any, user_ids: list[uuid.UUID]) -> Any:
+        from auth.chat_identity import resolve_uids
+
+        return await resolve_uids(db, user_ids)
+
+    async def get_active_ban(self, db: Any, user_id: uuid.UUID) -> Any:
+        from auth.chat_identity import get_active_ban
+
+        return await get_active_ban(db, user_id)
+
+    async def set_ban(
+        self,
+        db: Any,
+        user_id: uuid.UUID,
+        *,
+        until: Any,
+        reason: str,
+        created_by: uuid.UUID | None,
+    ) -> Any:
+        from auth.chat_identity import set_ban
+
+        return await set_ban(
+            db, user_id, until=until, reason=reason, created_by=created_by
+        )
+
+    async def clear_ban(self, db: Any, user_id: uuid.UUID) -> bool:
+        from auth.chat_identity import clear_ban
+
+        return await clear_ban(db, user_id)
+
+    async def list_bans(
+        self, db: Any, *, offset: int = 0, limit: int = 50
+    ) -> Any:
+        from auth.chat_identity import list_bans
+
+        return await list_bans(db, offset=offset, limit=limit)
+
+
 def bind_all() -> None:
     """把全部 auth 侧端口实现绑定进 core.ports（幂等）。"""
     from core import ports
@@ -327,3 +389,4 @@ def bind_all() -> None:
     ports.install("audit", _AuditImpl())
     ports.install("users", _UsersImpl())
     ports.install("verify_keys", _VerifyKeysImpl())
+    ports.install("chat_identity", _ChatIdentityImpl())

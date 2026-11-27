@@ -30,6 +30,7 @@ from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from auth.chat_identity import get_active_ban
 from auth.db.session import get_auth_session
 from auth.deps import _resolve_current_user
 from auth.models import Profile, TinodeLink, User
@@ -115,6 +116,9 @@ async def _resolve_lkm_user(db: AsyncSession, secret: str | None) -> User:
         raise _BridgeRejected from exc
     user = await db.get(User, current.id)
     if user is None:
+        raise _BridgeRejected
+    # 聊天封禁在换发 Tinode 身份前拦下；已连着的 Tinode 会话要等其 token 过期。
+    if await get_active_ban(db, user.id) is not None:
         raise _BridgeRejected
     return user
 

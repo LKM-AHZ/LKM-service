@@ -24,6 +24,7 @@ _LEGACY_MODULES = (
     "admin",
     "blog",
     "calendar",
+    "chat",
     "columns",
     "comment",
     "content",
@@ -64,6 +65,7 @@ _LEGACY_MODEL_MODULES = (
     # 步骤 9 切片 3：博客模型迁出 content（表名不变，无需迁移）
     "app.modules.blog.models",
     "app.modules.calendar.models",
+    "app.modules.chat.models",
     # 步骤 9 切片 2：评论模型迁出 content（表名不变，无需迁移）
     "app.modules.columns.models",
     "app.modules.comment.models",
