@@ -85,6 +85,13 @@ class _SnapshotImpl:
 
         return await get_user_snapshot(db, user_id=user_id)
 
+    async def get_user_snapshot_by_username(
+        self, db: Any, *, username: str
+    ) -> Any:
+        from auth.snapshot import get_user_snapshot_by_username
+
+        return await get_user_snapshot_by_username(db, username=username)
+
     async def get_user_snapshot_batch(
         self, db: Any, *, user_ids: list[uuid.UUID]
     ) -> Any:

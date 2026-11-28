@@ -96,6 +96,22 @@ class CurrentUser(BaseModel):
     phone: str | None = None
 
 
+#: 快照冻结字段（DB/wire/缓存三源同构）。必填——缺任一键即判畸形。
+USER_SNAPSHOT_FIELDS: tuple[str, ...] = (
+    "user_id",
+    "username",
+    "display_name",
+    "avatar",
+    "role",
+    "account_level",
+    "banned",
+    "nickname",
+)
+
+#: 后加的快照字段：旧缓存 / 旧 AUTH 进程的 wire 不带这些键，读取侧取默认值，**不**判畸形。
+USER_SNAPSHOT_OPTIONAL_FIELDS: tuple[str, ...] = ("bio",)
+
+
 @dataclass(frozen=True)
 class UserSnapshot:
     """
@@ -110,6 +126,7 @@ class UserSnapshot:
     account_level: str
     banned: bool
     nickname: str | None
+    bio: str = ""
 
 
 @dataclass(frozen=True)

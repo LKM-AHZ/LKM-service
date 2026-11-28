@@ -78,6 +78,17 @@ async def internal_user_snapshot(
     return {"data": fields, "sv": version}
 
 
+@router.get("/users/by-username/{username}/snapshot")
+async def internal_user_snapshot_by_username(
+    username: str,
+    _auth: None = Depends(_require_internal_token),
+    db: AsyncSession = Depends(get_auth_session),
+) -> dict[str, Any]:
+    """按用户名拉单用户快照；信封与 by-id 端点完全一致（``{"data", "sv"}``）。"""
+    fields, version = await snap_mod._fetch_fields_by_username_from_db(username, db)
+    return {"data": fields, "sv": version}
+
+
 def _parse_ids(ids: str) -> list[uuid.UUID]:
     """解析 ``ids=<uuid>,<uuid>``：去重 + 保序（首次出现序）；非法/空/超限即 400（fail-closed）。
 

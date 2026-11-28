@@ -215,6 +215,28 @@ def level_for_balance(balance: int) -> tuple[int, int, int]:
     return level, level * 100, min(progress, 100)
 
 
+async def experience_progress(
+    db: DbSession, user_id: uuid.UUID
+) -> tuple[int, int, float]:
+    """成长体系读模型：``(累计经验, 等级, 级内进度 0..1)``。
+
+    经验取**历史入账正数之和**（只增不减，消费不抵扣）；曲线复用
+    ``level_for_balance``（每 100 分一级）。
+    """
+    earned = await PointsLedgerRepository(db).sum_positive_for_user(user_id)
+    level, _next, progress_pct = level_for_balance(earned)
+    return earned, level, min(progress_pct, 99) / 100.0
+
+
+async def list_experience(
+    db: DbSession, user_id: uuid.UUID, *, offset: int, limit: int
+) -> tuple[list[PointsLedger], int]:
+    """入账正数流水分页（desktop 经验历史数据源）。"""
+    return await PointsLedgerRepository(db).page_positive_for_user(
+        user_id, offset=offset, limit=limit
+    )
+
+
 async def get_balance(db: DbSession, user_id: uuid.UUID) -> int:
     """取用户当前余额（读缓存；缺失按 0）。"""
 

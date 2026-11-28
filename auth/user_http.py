@@ -25,24 +25,21 @@ from __future__ import annotations
 
 import uuid
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
 from auth.circuit_breaker import auth_http_breaker
 from core.config import settings
+from core.contracts import (
+    USER_SNAPSHOT_FIELDS,
+    USER_SNAPSHOT_OPTIONAL_FIELDS,
+)
 from core.err import AuthErr, BizError, CommonErr
 from core.secrets import reveal
 
-_SNAP_FIELDS: tuple[str, ...] = (
-    "user_id",
-    "username",
-    "display_name",
-    "avatar",
-    "role",
-    "account_level",
-    "banned",
-    "nickname",
-)
+_SNAP_FIELDS: tuple[str, ...] = USER_SNAPSHOT_FIELDS
+_SNAP_OPTIONAL_FIELDS: tuple[str, ...] = USER_SNAPSHOT_OPTIONAL_FIELDS
 
 # 可注入的 AsyncClient 工厂：默认 None → httpx.AsyncClient(timeout)。测试经 monkeypatch 换成
 # 返回 ``httpx.MockTransport`` 假 transport 的 client，即可离线端到端驱动 w/ 真 httpx 解析。
@@ -116,12 +113,34 @@ async def fetch_user_http_payload(
     - ``fields_dict`` 已保证含全部 ``_SNAP_FIELDS`` 键（键就在名面上），可直接重建快照。
     """
     url = f"{settings.auth_http_url}{_endpoint_path(user_id)}"
-    headers = {
+    resp = await _request("GET", url, label="auth_http request", headers=_headers())
+    return _parse_snapshot_payload(resp)
+
+
+async def fetch_user_http_payload_by_username(
+    username: str,
+) -> tuple[dict[str, Any] | None, int | None]:
+    """经 AUTH 读端点按**用户名**拉单用户快照；语义同 :func:`fetch_user_http_payload`。"""
+    quoted = quote(username, safe="")
+    url = (
+        f"{settings.auth_http_url}{settings.api_prefix}"
+        f"/auth/internal/users/by-username/{quoted}/snapshot"
+    )
+    resp = await _request("GET", url, label="auth_http request", headers=_headers())
+    return _parse_snapshot_payload(resp)
+
+
+def _headers() -> dict[str, str]:
+    return {
         "Authorization": f"Bearer {reveal(settings.auth_http_token)}",
         "Accept": "application/json",
     }
-    resp = await _request("GET", url, label="auth_http request", headers=headers)
 
+
+def _parse_snapshot_payload(
+    resp: httpx.Response,
+) -> tuple[dict[str, Any] | None, int | None]:
+    """信封 ``{data, sv}`` → ``(fields_dict|None, sv|None)``；404/null 即权威不存在。"""
     if resp.status_code == 404:
         # 权威不存在：调用方以 None 语义返回，不 fail-open、不缓存缺行。
         return None, None
@@ -214,13 +233,19 @@ def _coerce_sv(value: Any) -> int | None:
 
 
 def _to_fields_or_unavailable(data: Any) -> dict[str, Any]:
-    """信封 ``data`` → 冻结字段 dict（校验键齐全）；对象/缺字段一律 fail-open。"""
+    """信封 ``data`` → 冻结字段 dict（必填键齐全）；对象/缺必填一律 fail-open。
+
+    可选字段（后加的 bio）缺键时取默认值，兼容旧 AUTH 进程的 wire。
+    """
     if not isinstance(data, dict):
         raise UserHttpUnavailable("auth_http malformed snapshot: data not object")
     missing = [f for f in _SNAP_FIELDS if f not in data]
     if missing:
         raise UserHttpUnavailable(f"auth_http malformed snapshot, missing={missing}")
-    return {f: data[f] for f in _SNAP_FIELDS}
+    fields = {f: data[f] for f in _SNAP_FIELDS}
+    for f in _SNAP_OPTIONAL_FIELDS:
+        fields[f] = data.get(f, "")
+    return fields
 
 
 _AUTHZ_FIELDS: tuple[str, ...] = ("ok", "account_level", "role")

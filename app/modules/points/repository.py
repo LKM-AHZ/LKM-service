@@ -126,6 +126,38 @@ class PointsLedgerRepository(AsyncRepository[PointsLedger]):
         )
         return [(uid, int(total)) for uid, total in agg.all()]
 
+    async def sum_positive_for_user(self, user_id: uuid.UUID) -> int:
+        """某用户历史入账正数之和（累计经验；消费不抵扣，只增不减）。"""
+        total = await self.db.scalar(
+            select(func.coalesce(func.sum(PointsLedger.delta), 0)).where(
+                PointsLedger.user_id == user_id, PointsLedger.delta > 0
+            )
+        )
+        return int(total or 0)
+
+    async def page_positive_for_user(
+        self, user_id: uuid.UUID, *, offset: int, limit: int
+    ) -> tuple[list[PointsLedger], int]:
+        """某用户入账正数流水，新→旧分页，返回 ``(rows, total)``。"""
+        cond = (PointsLedger.user_id == user_id, PointsLedger.delta > 0)
+        rows = (
+            (
+                await self.db.execute(
+                    select(PointsLedger)
+                    .where(*cond)
+                    .order_by(PointsLedger.created_at.desc())
+                    .offset(offset)
+                    .limit(limit)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        total = await self.db.scalar(
+            select(func.count()).select_from(PointsLedger).where(*cond)
+        )
+        return list(rows), int(total or 0)
+
     async def add_all(self, entries: list[PointsLedger]) -> None:
         """一批流水一次 flush（转账两笔共享同一 flush 边界）。"""
         self.db.add_all(entries)

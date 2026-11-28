@@ -61,3 +61,22 @@ async def spend(
     return await get("points_writer").spend(
         db, user_id, amount, reason, ref_type, ref_id
     )
+
+
+# ---------------------------------------------------------------- 成长体系读面
+
+
+async def experience_progress(
+    db: AsyncSession, *, user_id: uuid.UUID
+) -> tuple[int, int, float]:
+    """``(累计经验, 等级, 级内进度 0..1)``；经验=历史入账正数之和，消费不抵扣。"""
+    return await get("points_reader").experience_progress(db, user_id=user_id)
+
+
+async def earned_ledger_page(
+    db: AsyncSession, *, user_id: uuid.UUID, offset: int, limit: int
+) -> tuple[list[dict[str, Any]], int]:
+    """入账正数流水分页 ``(rows, total)``；每行含 id/delta/reason/ref_type/created_at。"""
+    return await get("points_reader").earned_ledger_page(
+        db, user_id=user_id, offset=offset, limit=limit
+    )

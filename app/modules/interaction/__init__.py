@@ -29,12 +29,16 @@ def __getattr__(name: str) -> Any:
                 router,
                 user_follow_router,
             )
+            from app.modules.interaction.stargate_accounts_router import (
+                router as stargate_accounts_router,
+            )
 
             _exported_routers = [
                 router,
                 user_follow_router,
                 board_follow_router,
                 friends_router,
+                stargate_accounts_router,
             ]
         return _exported_routers
     if name == "GRAPHQL":

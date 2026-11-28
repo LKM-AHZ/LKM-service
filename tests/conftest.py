@@ -739,6 +739,7 @@ def _install_user_seam(carrier: AsyncSession, monkeypatch: pytest.MonkeyPatch) -
             account_level=str(u.account_level),
             banned=bool(u.is_locked),
             nickname=p.nickname if p else None,
+            bio=(p.bio or "") if p else "",
         )
         from core.user_cache import version_of_updated_at
 
@@ -863,8 +864,22 @@ def _install_user_seam(carrier: AsyncSession, monkeypatch: pytest.MonkeyPatch) -
             reason=reason,
         )
 
+    async def _fetch_by_username(username: str) -> Any:
+        """by-username 替身（等价 AUTH 内部端点）：先按用户名定位 id，再复用单条替身。"""
+        from sqlalchemy import select
+
+        from auth.models import User
+
+        u = (
+            await carrier.execute(select(User).where(User.username == username))
+        ).scalar_one_or_none()
+        if u is None:
+            return None, None
+        return await _fetch(u.id)
+
     monkeypatch.setattr(uh, "authorize_via_seam", _authz)
     monkeypatch.setattr(uh, "fetch_user_http_payload", _fetch)
+    monkeypatch.setattr(uh, "fetch_user_http_payload_by_username", _fetch_by_username)
     monkeypatch.setattr(uh, "fetch_users_http_batch", _fetch_batch)
     monkeypatch.setattr(uh, "grant_via_seam", _grant)
     monkeypatch.setattr(uh, "mint_bot_sso_ticket", _mint_bot_ticket)

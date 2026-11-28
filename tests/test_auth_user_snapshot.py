@@ -184,7 +184,7 @@ async def test_snapshot_has_exact_frozen_fields(db: DB) -> None:
     assert snap is not None
     assert isinstance(snap, UserSnapshot)
     # 切缝安全网：只允许固定读字段，杜绝 PII 混入。nickname(raw, 非 PII 展示身份列)随
-    # M3.A 残项加入冻结集；display_name 合成回退语义不变，nickname 原样可空。
+    # M3.A 残项加入冻结集；bio 为 desktop 账号页后加的可选字段。
     assert set(snap.__dataclass_fields__) == {
         "user_id",
         "username",
@@ -194,4 +194,5 @@ async def test_snapshot_has_exact_frozen_fields(db: DB) -> None:
         "account_level",
         "banned",
         "nickname",
+        "bio",
     }

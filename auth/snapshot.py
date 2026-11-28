@@ -52,7 +52,12 @@ import core.user_cache as user_cache
 from auth import user_http
 from auth.models import Profile, User
 from core.config import settings
-from core.contracts import UserManagementItem, UserSnapshot
+from core.contracts import (
+    USER_SNAPSHOT_FIELDS,
+    USER_SNAPSHOT_OPTIONAL_FIELDS,
+    UserManagementItem,
+    UserSnapshot,
+)
 from core.contracts import profile_info_from_snap as profile_info_from_snap
 from core.metrics import user_snap_singleflight_total
 
@@ -71,19 +76,12 @@ def _to_snap(user: User) -> UserSnapshot:
         account_level=user.account_level,
         banned=bool(user.is_locked),
         nickname=p.nickname if p else None,
+        bio=(p.bio or "") if p else "",
     )
 
 
-_SNAP_FIELDS = (
-    "user_id",
-    "username",
-    "display_name",
-    "avatar",
-    "role",
-    "account_level",
-    "banned",
-    "nickname",
-)
+_SNAP_FIELDS = USER_SNAPSHOT_FIELDS
+_SNAP_OPTIONAL_FIELDS = USER_SNAPSHOT_OPTIONAL_FIELDS
 
 
 BATCH_IDS_MAX = 200
@@ -97,6 +95,7 @@ def _snap_to_dict(snap: UserSnapshot) -> dict[str, Any]:
     :func:`_snap_from_fields` 还原为 ``uuid.UUID``（类型注解与读取语义不变）。
     """
     data = {f: getattr(snap, f) for f in _SNAP_FIELDS}
+    data.update({f: getattr(snap, f) for f in _SNAP_OPTIONAL_FIELDS})
     data["user_id"] = str(snap.user_id)
     return data
 
@@ -108,6 +107,9 @@ def _snap_from_fields(fields: dict[str, Any]) -> UserSnapshot:
     （缓存判不可重建、HTTP 判不可用 fail-open；DB 源不会失败）。
     """
     data = {f: fields[f] for f in _SNAP_FIELDS}
+    # 可选字段缺键（旧缓存/旧 AUTH wire）取默认值，与 dataclass 默认一致。
+    for f in _SNAP_OPTIONAL_FIELDS:
+        data[f] = fields.get(f, "")
     uid = data["user_id"]
     data["user_id"] = uid if isinstance(uid, uuid.UUID) else uuid.UUID(str(uid))
     return UserSnapshot(**data)
@@ -220,11 +222,52 @@ async def _fetch_fields_from_db(
     return _snap_to_dict(snap), version
 
 
+async def _fetch_fields_by_username_from_db(
+    username: str, db: AsyncSession
+) -> tuple[dict[str, Any] | None, int | None]:
+    """按用户名就地直读（auth 内部 by-username 读端点用）；与 ``_fetch_fields_from_db`` 同源。"""
+    row = (
+        await db.execute(
+            select(User)
+            .where(User.username == username)
+            .options(selectinload(User.profile))
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return None, None
+    snap = _to_snap(row)
+    version = (
+        user_cache.version_of_updated_at(row.updated_at) if row.updated_at else None
+    )
+    return _snap_to_dict(snap), version
+
+
 def _from_cache_dict(data: dict[str, Any]) -> UserSnapshot | None:
     """缓存 dict → UserSnapshot。字段残缺/多余/id 不可解析一律判不可重建 → None（回落 DB，杜绝脏缓存透出）。"""
     try:
         return _snap_from_fields(data)
     except (KeyError, TypeError, ValueError):
+        return None
+
+
+async def get_user_snapshot_by_username(
+    db: AsyncSession, *, username: str
+) -> UserSnapshot | None:
+    """按用户名取快照。业务侧恒经 AUTH 读缝（本进程业务库没有 users 表）。
+
+    低频读（账号主页），故不接 ``user:snap`` 缓存；AUTH 不可用/畸形按 fail-open 返回 None。
+    """
+    try:
+        fields, _version = await user_http.fetch_user_http_payload_by_username(username)
+    except user_http.UserHttpUnavailable:
+        logger.warning("auth_http by-username read failed username=%s", username)
+        return None
+    if fields is None:
+        return None
+    try:
+        return _snap_from_fields(fields)
+    except (KeyError, TypeError, ValueError):
+        logger.warning("auth_http by-username malformed username=%s", username)
         return None
 
 

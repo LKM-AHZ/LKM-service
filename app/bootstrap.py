@@ -74,6 +74,44 @@ class _PointsWriterImpl:
         return await spend(db, user_id, amount, reason, ref_type, ref_id)
 
 
+class _PointsReaderImpl:
+    """``core.ports.points`` 读面实现：成长体系（累计经验/等级/正流水）。"""
+
+    async def experience_progress(
+        self, db: AsyncSession, *, user_id: uuid.UUID
+    ) -> tuple[int, int, float]:
+        from app.modules.points.service import experience_progress
+
+        return await experience_progress(db, user_id)
+
+    async def earned_ledger_page(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: uuid.UUID,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[dict[str, Any]], int]:
+        from app.modules.points.service import list_experience
+
+        rows, total = await list_experience(
+            db, user_id, offset=offset, limit=limit
+        )
+        return (
+            [
+                {
+                    "id": str(row.id),
+                    "delta": row.delta,
+                    "reason": row.reason,
+                    "ref_type": row.ref_type,
+                    "created_at": row.created_at,
+                }
+                for row in rows
+            ],
+            total,
+        )
+
+
 class _ReportsWriterImpl:
     """``core.ports.reports`` 的实现：转发到 admin 域的写入口径。"""
 
@@ -856,5 +894,6 @@ def register() -> None:
     ports.install("qa_read", _QaReadImpl())
     ports.install("files_read", _FilesReadImpl())
     ports.install("points_writer", _PointsWriterImpl())
+    ports.install("points_reader", _PointsReaderImpl())
 
     _registered = True

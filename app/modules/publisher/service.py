@@ -120,6 +120,7 @@ def _account_out(
             }
     profile = AccountProfileOut(
         id=str(user_id),
+        bio=snapshot.bio if snapshot is not None else "",
         picture=picture,
         created_at=timestamp,
         updated_at=timestamp,
