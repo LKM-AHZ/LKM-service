@@ -35,6 +35,7 @@ _LEGACY_MODULES = (
     "interaction",
     "notification",
     "points",
+    "posts",
     "projects",
     "publisher",
     "qa",
@@ -78,6 +79,7 @@ _LEGACY_MODEL_MODULES = (
     "app.modules.interaction.models",
     "app.modules.notification.models",
     "app.modules.points.models",
+    "app.modules.posts.models",
     "app.modules.projects.models",
     "app.modules.publisher.models",
     # 步骤 9 切片 1：问答模型迁出 content（表名不变，无需迁移）

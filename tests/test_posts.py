@@ -1,0 +1,427 @@
+"""帖子域（``/sphere/posts`` 兼容面）：发帖/列表/回复/反应/收藏/合集/订阅。"""
+
+from __future__ import annotations
+
+import datetime
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.posts.models import PostCategory
+from tests.conftest import DB, AuthUser, Client, auth_user_uid
+
+
+async def _user(auth_db: AsyncSession, name: str) -> AuthUser:
+    return await auth_user_uid(
+        auth_db,
+        username=name,
+        email=f"{name}@x.test",
+        nickname=name.title(),
+        account_level="normal",
+        role="member",
+    )
+
+
+def _h(user: AuthUser) -> dict[str, str]:
+    return {"Authorization": f"Bearer {user.token}"}
+
+
+async def _publisher(client: Client, user: AuthUser, name: str = "pub") -> dict:
+    resp = await client.post(
+        "/api/v1/sphere/publishers/individual",
+        headers=_h(user),
+        json={"name": name, "nick": name},
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+async def _create_post(
+    client: Client,
+    user: AuthUser,
+    pub: str,
+    *,
+    content: str = "hello",
+    **extra: object,
+) -> dict:
+    resp = await client.post(
+        "/api/v1/sphere/posts",
+        params={"pub": pub},
+        headers=_h(user),
+        json={"content": content, **extra},
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+@pytest.mark.asyncio
+async def test_post_crud_and_listing(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    await _publisher(client, alice)
+
+    created = await _create_post(
+        client, alice, "pub", content="first", title="T", categories=["tech"]
+    )
+    assert created["content"] == "first"
+    assert created["publisher"]["name"] == "pub"
+    assert created["published_at"] is not None
+    assert created["categories"][0]["slug"] == "tech"
+
+    listing = await client.get(
+        "/api/v1/sphere/posts", params={"take": 20}
+    )
+    assert listing.status_code == 200
+    assert listing.headers["x-total"] == "1"
+    assert listing.json()[0]["id"] == created["id"]
+
+    filtered = await client.get(
+        "/api/v1/sphere/posts", params={"categories": "tech"}
+    )
+    assert len(filtered.json()) == 1
+    filtered_none = await client.get(
+        "/api/v1/sphere/posts", params={"categories": "other"}
+    )
+    assert filtered_none.json() == []
+
+    one = await client.get(f"/api/v1/sphere/posts/{created['id']}")
+    assert one.status_code == 200
+    assert one.json()["title"] == "T"
+
+    updated = await client.patch(
+        f"/api/v1/sphere/posts/{created['id']}",
+        headers=_h(alice),
+        json={"content": "edited"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["content"] == "edited"
+    assert updated.json()["edited_at"] is not None
+
+    deleted = await client.delete(
+        f"/api/v1/sphere/posts/{created['id']}", headers=_h(alice)
+    )
+    assert deleted.status_code == 200
+    gone = await client.get(
+        "/api/v1/sphere/posts", params={"take": 20}
+    )
+    assert gone.json() == []
+
+
+@pytest.mark.asyncio
+async def test_post_requires_publisher_membership(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    bob = await _user(auth_db, "bob")
+    await _publisher(client, alice)
+
+    resp = await client.post(
+        "/api/v1/sphere/posts",
+        params={"pub": "pub"},
+        headers=_h(bob),
+        json={"content": "nope"},
+    )
+    assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_cloud_drafts_and_publish(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    await _publisher(client, alice)
+    drafted_at = datetime.datetime.now(datetime.UTC).isoformat()
+
+    draft = await _create_post(
+        client, alice, "pub", content="draft", drafted_at=drafted_at
+    )
+    assert draft["drafted_at"] is not None
+    assert draft["published_at"] is None
+
+    public_list = await client.get("/api/v1/sphere/posts")
+    assert public_list.json() == []
+
+    drafts = await client.get(
+        "/api/v1/sphere/posts/drafts", headers=_h(alice)
+    )
+    assert [item["id"] for item in drafts.json()] == [draft["id"]]
+
+    published = await client.post(
+        f"/api/v1/sphere/posts/{draft['id']}/publish", headers=_h(alice)
+    )
+    assert published.status_code == 200
+    assert published.json()["drafted_at"] is None
+    assert published.json()["published_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_replies_thread_and_counts(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    bob = await _user(auth_db, "bob")
+    await _publisher(client, alice)
+    root = await _create_post(client, alice, "pub", content="root")
+
+    reply = await client.post(
+        f"/api/v1/sphere/posts/{root['id']}/replies",
+        headers=_h(bob),
+        json={"content": "reply"},
+    )
+    assert reply.status_code == 200, reply.text
+    reply_body = reply.json()
+    assert reply_body["replied_post_id"] == root["id"]
+    assert reply_body["threaded_post_id"] == root["id"]
+
+    nested = await client.post(
+        f"/api/v1/sphere/posts/{reply_body['id']}/replies",
+        headers=_h(alice),
+        json={"content": "nested"},
+    )
+    assert nested.status_code == 200
+    assert nested.json()["threaded_post_id"] == root["id"]
+
+    replies = await client.get(
+        f"/api/v1/sphere/posts/{root['id']}/replies"
+    )
+    assert replies.headers["x-total"] == "1"
+    assert len(replies.json()) == 1
+
+    threaded = await client.get(
+        f"/api/v1/sphere/posts/{root['id']}/replies/threaded"
+    )
+    assert threaded.status_code == 200
+    assert threaded.json()[0]["post"]["content"] == "reply"
+    assert threaded.json()[0]["depth"] == 1
+
+    detail = await client.get(f"/api/v1/sphere/posts/{root['id']}")
+    assert detail.json()["replies_count"] == 1
+
+    thread = await client.get(
+        f"/api/v1/sphere/posts/{nested.json()['id']}/thread"
+    )
+    assert thread.status_code == 200
+    data = thread.json()
+    assert data["current"]["post"]["content"] == "nested"
+    assert len(data["ancestors"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_reactions_bookmarks_and_boost(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    bob = await _user(auth_db, "bob")
+    await _publisher(client, alice)
+    post = await _create_post(client, alice, "pub", content="react")
+
+    reacted = await client.post(
+        f"/api/v1/sphere/posts/{post['id']}/reactions",
+        headers=_h(bob),
+        json={"type": "thumb_up"},
+    )
+    assert reacted.status_code == 200, reacted.text
+
+    reactions = await client.get(
+        f"/api/v1/sphere/posts/{post['id']}/reactions",
+        params={"symbol": "thumb_up"},
+    )
+    assert reactions.headers["x-total"] == "1"
+    assert reactions.json()[0]["symbol"] == "thumb_up"
+
+    detail = await client.get(
+        f"/api/v1/sphere/posts/{post['id']}", headers=_h(bob)
+    )
+    assert detail.json()["reactions_count"] == {"thumb_up": 1}
+    assert detail.json()["reactions_made"] == {"thumb_up": True}
+    assert detail.json()["upvotes"] == 1
+
+    await client.delete(
+        f"/api/v1/sphere/posts/{post['id']}/reactions", headers=_h(bob)
+    )
+    detail_after = await client.get(
+        f"/api/v1/sphere/posts/{post['id']}", headers=_h(bob)
+    )
+    assert detail_after.json()["reactions_count"] == {}
+
+    bookmark = await client.post(
+        f"/api/v1/sphere/posts/{post['id']}/bookmark", headers=_h(bob)
+    )
+    assert bookmark.status_code == 200
+    bookmarks = await client.get(
+        "/api/v1/sphere/posts/bookmarks", headers=_h(bob)
+    )
+    assert [item["id"] for item in bookmarks.json()] == [post["id"]]
+    fetched = await client.get(
+        f"/api/v1/sphere/posts/{post['id']}/bookmark", headers=_h(bob)
+    )
+    assert fetched.status_code == 200
+
+    boosted = await client.post(
+        f"/api/v1/sphere/posts/{post['id']}/boost", headers=_h(bob)
+    )
+    assert boosted.status_code == 200
+    boosts = await client.get(f"/api/v1/sphere/posts/{post['id']}/boosts")
+    assert boosts.headers["x-total"] == "1"
+    assert boosts.json()[0]["account"]["name"] == "bob"
+
+
+@pytest.mark.asyncio
+async def test_pin_feature_and_forwards(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    await _publisher(client, alice)
+    post = await _create_post(client, alice, "pub", content="pin me")
+
+    pinned = await client.post(
+        f"/api/v1/sphere/posts/{post['id']}/pin",
+        headers=_h(alice),
+        json={"mode": 1},
+    )
+    assert pinned.status_code == 200
+    pinned_list = await client.get(
+        "/api/v1/sphere/posts", params={"pub": "pub", "pinned": "true"}
+    )
+    assert len(pinned_list.json()) == 1
+    assert pinned_list.json()[0]["pin_mode"] == 1
+
+    forward = await _create_post(
+        client, alice, "pub", content="forward", forwarded_post_id=post["id"]
+    )
+    forwards = await client.get(
+        f"/api/v1/sphere/posts/{post['id']}/forwards"
+    )
+    assert forwards.headers["x-total"] == "1"
+    assert forwards.json()[0]["id"] == forward["id"]
+    assert forwards.json()[0]["forwarded_post"]["id"] == post["id"]
+
+
+@pytest.mark.asyncio
+async def test_categories_tags_and_subscriptions(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    await _publisher(client, alice)
+    db.add(PostCategory(slug="tech", name="Tech"))
+    await db.flush()
+    await _create_post(
+        client, alice, "pub", content="x", categories=["tech"], tags=["ai"]
+    )
+
+    categories = await client.get("/api/v1/sphere/posts/categories")
+    assert categories.status_code == 200
+    assert categories.json()[0]["slug"] == "tech"
+    assert categories.json()[0]["usage"] == 1
+
+    category = await client.get("/api/v1/sphere/posts/categories/tech")
+    assert category.json()["name"] == "Tech"
+
+    tags = await client.get("/api/v1/sphere/posts/tags")
+    assert [tag["slug"] for tag in tags.json()] == ["ai"]
+    assert tags.json()[0]["usage"] == 1
+
+    subscribed = await client.post(
+        "/api/v1/sphere/posts/categories/tech/subscribe", headers=_h(alice)
+    )
+    assert subscribed.status_code == 200
+    status = await client.get(
+        "/api/v1/sphere/posts/categories/tech/subscription", headers=_h(alice)
+    )
+    assert status.json()["category_id"] == "tech"
+    mine = await client.get(
+        "/api/v1/sphere/categories/subscriptions", headers=_h(alice)
+    )
+    assert mine.json()[0]["category"]["slug"] == "tech"
+
+
+@pytest.mark.asyncio
+async def test_subscription_live_stats_use_posts(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    bob = await _user(auth_db, "bob")
+    await _publisher(client, alice)
+    await _create_post(client, alice, "pub", content="new")
+
+    subscribed = await client.post(
+        "/api/v1/sphere/publishers/pub/subscribe", headers=_h(bob)
+    )
+    assert subscribed.status_code == 200, subscribed.text
+
+    subs = await client.get(
+        "/api/v1/sphere/publishers/subscriptions",
+        params={"order": "latest_posted_at"},
+        headers=_h(bob),
+    )
+    assert subs.status_code == 200
+    item = subs.json()[0]
+    assert item["latest_content_at"] is not None
+    assert item["has_new_content"] is True
+
+
+@pytest.mark.asyncio
+async def test_collections_flow(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    await _publisher(client, alice)
+    first = await _create_post(client, alice, "pub", content="one")
+    second = await _create_post(client, alice, "pub", content="two")
+
+    created = await client.post(
+        "/api/v1/sphere/publishers/pub/collections",
+        headers=_h(alice),
+        json={"slug": "series", "name": "Series"},
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["slug"] == "series"
+
+    added = await client.post(
+        "/api/v1/sphere/publishers/pub/collections/series/posts",
+        headers=_h(alice),
+        json={"post_ids": [first["id"], second["id"]]},
+    )
+    assert added.status_code == 200
+
+    posts = await client.get(
+        "/api/v1/sphere/publishers/pub/collections/series/posts"
+    )
+    assert posts.headers["x-total"] == "2"
+    assert [item["id"] for item in posts.json()] == [first["id"], second["id"]]
+
+    reordered = await client.put(
+        "/api/v1/sphere/publishers/pub/collections/series/posts/reorder",
+        headers=_h(alice),
+        json={"post_ids": [second["id"], first["id"]]},
+    )
+    assert reordered.status_code == 200
+    posts_after = await client.get(
+        "/api/v1/sphere/publishers/pub/collections/series/posts"
+    )
+    assert [item["id"] for item in posts_after.json()] == [
+        second["id"],
+        first["id"],
+    ]
+
+    prev = await client.get(
+        f"/api/v1/sphere/publishers/pub/collections/series/posts/{first['id']}/prev"
+    )
+    assert prev.status_code == 200
+    assert prev.json()["id"] == second["id"]
+
+    removed = await client.delete(
+        f"/api/v1/sphere/publishers/pub/collections/series/posts/{second['id']}",
+        headers=_h(alice),
+    )
+    assert removed.status_code == 200
+    remaining = await client.get(
+        "/api/v1/sphere/publishers/pub/collections/series/posts"
+    )
+    assert [item["id"] for item in remaining.json()] == [first["id"]]
+
+    deleted = await client.delete(
+        "/api/v1/sphere/publishers/pub/collections/series", headers=_h(alice)
+    )
+    assert deleted.status_code == 200

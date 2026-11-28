@@ -1,0 +1,1908 @@
+"""帖子域业务实现：帖子 CRUD/列表、回复线程、反应/收藏/转发/置顶、精选、
+分类/标签订阅与发布者合集。
+
+出参刻意保持 Solar ``SnPost`` 的裸 JSON 形状（字段名 snake_case，嵌套 publisher /
+account 复用 publisher 域的最小快照），desktop 直接以 SDK 模型解析。
+"""
+
+from __future__ import annotations
+
+import datetime
+import uuid
+from typing import Any
+
+from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.posts.models import (
+    POST_TYPE_POST,
+    SUB_KIND_CATEGORY,
+    SUB_KIND_COLLECTION,
+    SUB_KIND_TAG,
+    Post,
+    PostBookmark,
+    PostBoost,
+    PostCategory,
+    PostCollection,
+    PostCollectionItem,
+    PostFeatured,
+    PostReaction,
+    PostSubscription,
+)
+from app.modules.posts.schemas import (
+    BatchVisibility,
+    ReplyCreate,
+)
+from app.modules.publisher.models import (
+    ROLE_OWNER,
+    PostTag,
+    Publisher,
+    PublisherMember,
+    PublisherSubscription,
+)
+from app.modules.publisher.service import (
+    get_membership,
+    get_publisher,
+    require_role,
+)
+from core.contracts import UserSnapshot
+from core.db.base import now_iso
+from core.err import BizError, CommonErr
+from core.ports.snapshot import get_user_snapshot_batch
+
+#: 反应符号 → attitude（0 反对/点赞，2 点踩；其余 1）。
+REACTION_ATTITUDE = {
+    "thumb_up": 0,
+    "thumb_down": 2,
+}
+
+
+def _parse_uuid(value: str | uuid.UUID | None) -> uuid.UUID | None:
+    if value is None:
+        return None
+    if isinstance(value, uuid.UUID):
+        return value
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return None
+
+
+# ── 出参构造 ──────────────────────────────────────────────────────────
+
+
+def _file_ref(file_id: str | uuid.UUID) -> dict[str, Any]:
+    return {"id": str(file_id), "name": ""}
+
+
+def _account_dict(
+    snapshot: UserSnapshot | None,
+    user_id: uuid.UUID,
+    *,
+    timestamp: datetime.datetime,
+    base_url: str,
+) -> dict[str, Any]:
+    name = snapshot.username if snapshot is not None else str(user_id)
+    nick = name
+    picture = None
+    if snapshot is not None:
+        nick = snapshot.nickname or snapshot.display_name or name
+        if snapshot.avatar:
+            picture = {
+                "id": snapshot.avatar,
+                "name": "avatar",
+                "mime_type": "image/*",
+                "url": f"{base_url}api/v1/auth/avatar/{user_id}?v={snapshot.avatar}",
+            }
+    return {
+        "id": str(user_id),
+        "name": name,
+        "nick": nick,
+        "language": "zh_CN",
+        "region": "",
+        "is_superuser": snapshot is not None and snapshot.role == "admin",
+        "profile": {
+            "id": str(user_id),
+            "first_name": "",
+            "middle_name": "",
+            "last_name": "",
+            "bio": snapshot.bio if snapshot is not None else "",
+            "gender": "",
+            "pronouns": "",
+            "location": "",
+            "time_zone": "",
+            "birthday": None,
+            "links": [],
+            "last_seen_at": None,
+            "active_badge": None,
+            "experience": 0,
+            "level": 0,
+            "social_credits": 100,
+            "social_credits_level": 0,
+            "leveling_progress": 0,
+            "picture": picture,
+            "background": None,
+            "verification": None,
+            "username_color": None,
+            "created_at": timestamp,
+            "updated_at": timestamp,
+            "deleted_at": None,
+        },
+        "perk_subscription": None,
+        "badges": [],
+        "contacts": [],
+        "activated_at": None,
+        "created_at": timestamp,
+        "updated_at": timestamp,
+        "deleted_at": None,
+    }
+
+
+def _publisher_dict(
+    publisher: Publisher,
+    owner_snapshot: UserSnapshot | None,
+    base_url: str,
+) -> dict[str, Any]:
+    account = None
+    if owner_snapshot is not None:
+        account = _account_dict(
+            owner_snapshot,
+            owner_snapshot.user_id,
+            timestamp=publisher.created_at,
+            base_url=base_url,
+        )
+    return {
+        "id": str(publisher.id),
+        "type": publisher.type,
+        "name": publisher.name,
+        "nick": publisher.nick,
+        "bio": publisher.bio,
+        "picture": (
+            _file_ref(publisher.picture_id)
+            if publisher.picture_id is not None
+            else None
+        ),
+        "background": (
+            _file_ref(publisher.background_id)
+            if publisher.background_id is not None
+            else None
+        ),
+        "account_id": account["id"] if account is not None else None,
+        "account": account,
+        "created_at": publisher.created_at,
+        "updated_at": publisher.updated_at,
+        "deleted_at": publisher.deleted_at,
+    }
+
+
+def _tag_dict(slug: str) -> dict[str, Any]:
+    return {
+        "id": slug,
+        "slug": slug,
+        "name": slug,
+        "owner_publisher_id": None,
+        "owner_publisher": None,
+        "is_protected": False,
+        "is_event": False,
+        "event_ends_at": None,
+        "created_at": None,
+        "updated_at": None,
+        "posts": [],
+        "usage": 0,
+    }
+
+
+def _category_dict(slug: str, name: str | None) -> dict[str, Any]:
+    return {"id": slug, "slug": slug, "name": name or slug, "posts": [], "usage": 0}
+
+
+def _collection_dict(row: PostCollection) -> dict[str, Any]:
+    return {
+        "id": str(row.id),
+        "slug": row.slug,
+        "name": row.name,
+        "description": row.description,
+        "publisher_id": str(row.publisher_id),
+        "publisher": None,
+        "background": (
+            _file_ref(row.background_id)
+            if row.background_id is not None
+            else None
+        ),
+        "icon": _file_ref(row.icon_id) if row.icon_id is not None else None,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+    }
+
+
+async def _context(
+    db: AsyncSession, rows: list[Post], base_url: str
+) -> tuple[
+    dict[uuid.UUID, dict[str, Any]],
+    dict[uuid.UUID, dict[str, int]],
+    dict[uuid.UUID, int],
+    dict[uuid.UUID, list[dict[str, Any]]],
+]:
+    """批量取发布者/作者、反应计数、回复数与帖子所属合集。"""
+    publisher_ids = {row.publisher_id for row in rows}
+    account_ids = {row.account_id for row in rows}
+    publishers = (
+        (
+            await db.scalars(
+                select(Publisher).where(Publisher.id.in_(publisher_ids))
+            )
+        ).all()
+        if publisher_ids
+        else []
+    )
+    owners = (
+        (
+            await db.scalars(
+                select(PublisherMember).where(
+                    PublisherMember.publisher_id.in_(publisher_ids),
+                    PublisherMember.role == ROLE_OWNER,
+                    PublisherMember.joined_at.is_not(None),
+                )
+            )
+        ).all()
+        if publisher_ids
+        else []
+    )
+    owner_ids = {owner.account_id for owner in owners}
+    snapshots = await get_user_snapshot_batch(
+        db, user_ids=list(account_ids | owner_ids)
+    )
+    owner_by_publisher = {owner.publisher_id: owner.account_id for owner in owners}
+    publisher_out = {
+        publisher.id: _publisher_dict(
+            publisher,
+            snapshots.get(owner_by_publisher.get(publisher.id, uuid.UUID(int=0))),
+            base_url,
+        )
+        for publisher in publishers
+    }
+
+    post_ids = [row.id for row in rows]
+    reaction_rows = (
+        (
+            await db.execute(
+                select(
+                    PostReaction.post_id,
+                    PostReaction.symbol,
+                    func.count(),
+                )
+                .where(PostReaction.post_id.in_(post_ids))
+                .group_by(PostReaction.post_id, PostReaction.symbol)
+            )
+        ).all()
+        if post_ids
+        else []
+    )
+    reactions: dict[uuid.UUID, dict[str, int]] = {}
+    for post_id, symbol, count in reaction_rows:
+        reactions.setdefault(post_id, {})[symbol] = int(count)
+
+    reply_rows = (
+        (
+            await db.execute(
+                select(Post.replied_post_id, func.count())
+                .where(
+                    Post.replied_post_id.in_(post_ids),
+                    Post.deleted_at.is_(None),
+                    Post.drafted_at.is_(None),
+                )
+                .group_by(Post.replied_post_id)
+            )
+        ).all()
+        if post_ids
+        else []
+    )
+    replies = {
+        post_id: int(count)
+        for post_id, count in reply_rows
+        if post_id is not None
+    }
+
+    collection_rows = (
+        (
+            await db.execute(
+                select(PostCollectionItem.post_id, PostCollection)
+                .join(
+                    PostCollection,
+                    PostCollection.id == PostCollectionItem.collection_id,
+                )
+                .where(
+                    PostCollectionItem.post_id.in_(post_ids),
+                    PostCollection.deleted_at.is_(None),
+                )
+            )
+        ).all()
+        if post_ids
+        else []
+    )
+    collections: dict[uuid.UUID, list[dict[str, Any]]] = {}
+    for post_id, collection in collection_rows:
+        collections.setdefault(post_id, []).append(_collection_dict(collection))
+    return publisher_out, reactions, replies, collections
+
+
+def _post_dict(
+    row: Post,
+    *,
+    publishers: dict[uuid.UUID, dict[str, Any]],
+    reactions: dict[uuid.UUID, dict[str, int]],
+    replies: dict[uuid.UUID, int],
+    collections: dict[uuid.UUID, list[dict[str, Any]]],
+    made: dict[uuid.UUID, set[str]],
+    bookmarked: set[uuid.UUID],
+    author: dict[str, Any] | None,
+    nested: dict[uuid.UUID, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    counts = reactions.get(row.id, {})
+    upvotes = sum(
+        count
+        for symbol, count in counts.items()
+        if REACTION_ATTITUDE.get(symbol, 1) == 0
+    )
+    downvotes = sum(
+        count
+        for symbol, count in counts.items()
+        if REACTION_ATTITUDE.get(symbol, 1) == 2
+    )
+    nested = nested or {}
+    publisher = publishers.get(row.publisher_id)
+    return {
+        "id": str(row.id),
+        "title": row.title,
+        "description": row.description,
+        "language": row.language,
+        "edited_at": row.edited_at,
+        "drafted_at": row.drafted_at,
+        "published_at": row.published_at,
+        "visibility": row.visibility,
+        "content": row.content,
+        "slug": row.slug,
+        "type": row.type,
+        "meta": row.meta,
+        "embed_view": row.embed_view,
+        "views_unique": row.views_unique,
+        "views_total": row.views_total,
+        "upvotes": upvotes,
+        "downvotes": downvotes,
+        "replies_count": replies.get(row.id, 0),
+        "threaded_replies_count": replies.get(row.id, 0),
+        "awarded_score": 0,
+        "pin_mode": row.pin_mode,
+        "threaded_post_id": (
+            str(row.threaded_post_id) if row.threaded_post_id else None
+        ),
+        "threaded_post": (
+            nested.get(row.threaded_post_id)
+            if row.threaded_post_id is not None
+            else None
+        ),
+        "replied_post_id": (
+            str(row.replied_post_id) if row.replied_post_id else None
+        ),
+        "replied_post": (
+            nested.get(row.replied_post_id)
+            if row.replied_post_id is not None
+            else None
+        ),
+        "forwarded_post_id": (
+            str(row.forwarded_post_id) if row.forwarded_post_id else None
+        ),
+        "forwarded_post": (
+            nested.get(row.forwarded_post_id)
+            if row.forwarded_post_id is not None
+            else None
+        ),
+        "chained_post_id": (
+            str(row.chained_post_id) if row.chained_post_id else None
+        ),
+        "chained_post": (
+            nested.get(row.chained_post_id)
+            if row.chained_post_id is not None
+            else None
+        ),
+        "chained_posts": [],
+        "chained_count": 0,
+        "publisher_id": str(row.publisher_id),
+        "publisher": publisher,
+        "account_id": str(row.account_id),
+        "author": author,
+        "is_cached": True,
+        "content_type": row.type,
+        "attachments": [_file_ref(fid) for fid in (row.attachments or [])],
+        "reactions_count": counts,
+        "reactions_made": {
+            symbol: True for symbol in made.get(row.id, set())
+        },
+        "reactions": [],
+        "tags": [_tag_dict(slug) for slug in (row.tags or [])],
+        "categories": [
+            _category_dict(slug, None) for slug in (row.categories or [])
+        ],
+        "collections": [],
+        "publisher_collections": collections.get(row.id, []),
+        "featured_records": [],
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+        "deleted_at": row.deleted_at,
+        "is_bookmarked": row.id in bookmarked,
+    }
+
+
+async def serialize_posts(
+    db: AsyncSession,
+    rows: list[Post],
+    viewer_id: uuid.UUID | None,
+    base_url: str,
+) -> list[dict[str, Any]]:
+    """批量序列化；被引用的一层父帖（回复/转发/链）也一并带出。"""
+    if not rows:
+        return []
+    publishers, reactions, replies, collections = await _context(
+        db, rows, base_url
+    )
+
+    referenced_ids = {
+        ref
+        for row in rows
+        for ref in (
+            row.replied_post_id,
+            row.forwarded_post_id,
+            row.chained_post_id,
+            row.threaded_post_id,
+        )
+        if ref is not None
+    }
+    parent_rows = (
+        list(
+            (
+                await db.scalars(
+                    select(Post).where(Post.id.in_(referenced_ids))
+                )
+            ).all()
+        )
+        if referenced_ids
+        else []
+    )
+    parent_ctx = (
+        await _context(db, parent_rows, base_url) if parent_rows else None
+    )
+
+    made: dict[uuid.UUID, set[str]] = {}
+    bookmarked: set[uuid.UUID] = set()
+    if viewer_id is not None:
+        post_ids = [row.id for row in rows] + [row.id for row in parent_rows]
+        for post_id, symbol in (
+            await db.execute(
+                select(PostReaction.post_id, PostReaction.symbol).where(
+                    PostReaction.account_id == viewer_id,
+                    PostReaction.post_id.in_(post_ids),
+                )
+            )
+        ).all():
+            made.setdefault(post_id, set()).add(symbol)
+        bookmarked = set(
+            (
+                await db.scalars(
+                    select(PostBookmark.post_id).where(
+                        PostBookmark.account_id == viewer_id,
+                        PostBookmark.post_id.in_(post_ids),
+                    )
+                )
+            ).all()
+        )
+
+    snapshots = await get_user_snapshot_batch(
+        db, user_ids=list({row.account_id for row in rows} | {
+            row.account_id for row in parent_rows
+        })
+    )
+    authors = {
+        row.id: _account_dict(
+            snapshots.get(row.account_id),
+            row.account_id,
+            timestamp=row.created_at,
+            base_url=base_url,
+        )
+        for row in rows + parent_rows
+    }
+
+    nested: dict[uuid.UUID, dict[str, Any]] = {}
+    if parent_ctx is not None:
+        p_publishers, p_reactions, p_replies, p_collections = parent_ctx
+        for parent in parent_rows:
+            nested[parent.id] = _post_dict(
+                parent,
+                publishers=p_publishers,
+                reactions=p_reactions,
+                replies=p_replies,
+                collections=p_collections,
+                made=made,
+                bookmarked=bookmarked,
+                author=authors.get(parent.id),
+            )
+
+    return [
+        _post_dict(
+            row,
+            publishers=publishers,
+            reactions=reactions,
+            replies=replies,
+            collections=collections,
+            made=made,
+            bookmarked=bookmarked,
+            author=authors.get(row.id),
+            nested=nested,
+        )
+        for row in rows
+    ]
+
+
+# ── 查询 ──────────────────────────────────────────────────────────────
+
+
+async def _posts_stmt(
+    *,
+    publisher_id: uuid.UUID | None = None,
+    replies: bool | None = None,
+    pinned: bool | None = None,
+    type_: int | None = None,
+    tags: list[str] | None = None,
+    categories: list[str] | None = None,
+    query: str | None = None,
+    media: bool | None = None,
+    period_start: int | None = None,
+    period_end: int | None = None,
+    include_drafts: bool = False,
+) -> Any:
+    stmt = select(Post).where(Post.deleted_at.is_(None))
+    if not include_drafts:
+        stmt = stmt.where(Post.drafted_at.is_(None), Post.published_at.is_not(None))
+    if publisher_id is not None:
+        stmt = stmt.where(Post.publisher_id == publisher_id)
+    if replies is False:
+        stmt = stmt.where(Post.replied_post_id.is_(None))
+    if pinned:
+        stmt = stmt.where(Post.pinned_at.is_not(None))
+    if type_ is not None:
+        stmt = stmt.where(Post.type == type_)
+    if tags:
+        stmt = stmt.where(Post.tags.contains(tags))
+    if categories:
+        stmt = stmt.where(Post.categories.contains(categories))
+    if query:
+        like = f"%{query}%"
+        stmt = stmt.where(
+            or_(
+                Post.title.ilike(like),
+                Post.content.ilike(like),
+                Post.description.ilike(like),
+            )
+        )
+    if media:
+        stmt = stmt.where(func.jsonb_array_length(Post.attachments) > 0)
+    if period_start is not None:
+        stmt = stmt.where(
+            Post.created_at >= datetime.datetime.fromtimestamp(
+                period_start, datetime.UTC
+            )
+        )
+    if period_end is not None:
+        stmt = stmt.where(
+            Post.created_at <= datetime.datetime.fromtimestamp(
+                period_end, datetime.UTC
+            )
+        )
+    return stmt
+
+
+async def list_posts(
+    db: AsyncSession,
+    *,
+    offset: int,
+    take: int,
+    publisher_id: uuid.UUID | None,
+    replies: bool | None,
+    pinned: bool | None,
+    type_: int | None,
+    tags: list[str] | None,
+    categories: list[str] | None,
+    query: str | None,
+    media: bool | None,
+    period_start: int | None,
+    period_end: int | None,
+    order_desc: bool = True,
+) -> tuple[list[Post], int]:
+    stmt = await _posts_stmt(
+        publisher_id=publisher_id,
+        replies=replies,
+        pinned=pinned,
+        type_=type_,
+        tags=tags,
+        categories=categories,
+        query=query,
+        media=media,
+        period_start=period_start,
+        period_end=period_end,
+    )
+    total = int(
+        (
+            await db.scalar(
+                select(func.count()).select_from(stmt.subquery())
+            )
+        )
+        or 0
+    )
+    order = Post.created_at.desc() if order_desc else Post.created_at.asc()
+    rows = (
+        await db.scalars(
+            stmt.order_by(order).offset(offset).limit(take)
+        )
+    ).all()
+    return list(rows), total
+
+
+async def get_post(db: AsyncSession, post_id: uuid.UUID) -> Post:
+    row = await db.scalar(
+        select(Post).where(Post.id == post_id, Post.deleted_at.is_(None))
+    )
+    if row is None:
+        raise BizError(CommonErr.NOT_FOUND, "帖子不存在")
+    return row
+
+
+async def require_author(
+    db: AsyncSession, post: Post, account_id: uuid.UUID
+) -> None:
+    membership = await get_membership(
+        db, publisher_id=post.publisher_id, account_id=account_id
+    )
+    if membership is None and post.account_id != account_id:
+        raise BizError(CommonErr.FORBIDDEN, "没有该帖子的权限")
+
+
+async def require_publisher(
+    db: AsyncSession, publisher_name: str, account_id: uuid.UUID
+) -> Publisher:
+    publisher = await get_publisher(db, publisher_name)
+    await require_role(db, publisher, account_id, 0)
+    return publisher
+
+
+# ── 写入 ──────────────────────────────────────────────────────────────
+
+
+def _apply_payload(row: Post, payload: Any, *, creating: bool) -> None:
+    for field in (
+        "title",
+        "description",
+        "content",
+        "language",
+        "slug",
+        "type",
+        "visibility",
+        "meta",
+        "embed_view",
+        "published_at",
+        "drafted_at",
+    ):
+        value = getattr(payload, field, None)
+        if value is not None or (not creating and field in payload.model_fields_set):
+            setattr(row, field, value)
+    if payload.attachments is not None:
+        row.attachments = list(payload.attachments)
+    if payload.tags is not None:
+        row.tags = list(payload.tags)
+    if payload.categories is not None:
+        row.categories = list(payload.categories)
+    if getattr(payload, "embeds", None):
+        meta = dict(row.meta or {})
+        meta["embeds"] = payload.embeds
+        row.meta = meta
+    thumbnail_id = getattr(payload, "thumbnail_id", None)
+    if thumbnail_id is not None:
+        row.attachments = list(dict.fromkeys([*row.attachments, thumbnail_id]))
+    replied = getattr(payload, "replied_post_id", None)
+    if replied is not None:
+        row.replied_post_id = _parse_uuid(replied)
+    forwarded = getattr(payload, "forwarded_post_id", None)
+    if forwarded is not None:
+        row.forwarded_post_id = _parse_uuid(forwarded)
+    chained = getattr(payload, "chained_post_id", None)
+    if chained is not None:
+        row.chained_post_id = _parse_uuid(chained)
+
+
+async def create_post(
+    db: AsyncSession,
+    *,
+    account_id: uuid.UUID,
+    publisher_name: str,
+    payload: Any,
+) -> Post:
+    publisher = await require_publisher(db, publisher_name, account_id)
+    now = now_iso()
+    row = Post(
+        publisher_id=publisher.id,
+        account_id=account_id,
+        type=POST_TYPE_POST,
+        visibility=0,
+    )
+    _apply_payload(row, payload, creating=True)
+    if row.drafted_at is None and payload.published_at is None:
+        row.published_at = now
+    row.created_at = now
+    row.updated_at = now
+    db.add(row)
+    await db.flush()
+    await attach_collections(db, publisher, row, payload.collection_ids)
+    await db.commit()
+    return row
+
+
+async def update_post(
+    db: AsyncSession,
+    *,
+    account_id: uuid.UUID,
+    post: Post,
+    payload: Any,
+) -> Post:
+    await require_author(db, post, account_id)
+    _apply_payload(post, payload, creating=False)
+    post.edited_at = now_iso()
+    if post.drafted_at is not None and post.published_at is None:
+        pass
+    await attach_collections(
+        db,
+        await get_publisher(db, str(post.publisher_id)),
+        post,
+        getattr(payload, "collection_ids", None),
+    )
+    await db.commit()
+    return post
+
+
+async def delete_post(
+    db: AsyncSession, *, account_id: uuid.UUID, post: Post
+) -> None:
+    await require_author(db, post, account_id)
+    post.deleted_at = now_iso()
+    await db.commit()
+
+
+async def publish_post(
+    db: AsyncSession, *, account_id: uuid.UUID, post: Post
+) -> Post:
+    await require_author(db, post, account_id)
+    post.drafted_at = None
+    post.published_at = now_iso()
+    await db.commit()
+    return post
+
+
+async def set_pin(
+    db: AsyncSession,
+    *,
+    account_id: uuid.UUID,
+    post: Post,
+    mode: int | None,
+) -> Post:
+    await require_author(db, post, account_id)
+    post.pin_mode = mode
+    post.pinned_at = now_iso() if mode is not None else None
+    await db.commit()
+    return post
+
+
+# ── 回复 / 线程 ──────────────────────────────────────────────────────
+
+
+def _thread_root(post: Post) -> uuid.UUID:
+    return post.threaded_post_id or post.id
+
+
+async def reply_to_post(
+    db: AsyncSession,
+    *,
+    account_id: uuid.UUID,
+    parent: Post,
+    payload: ReplyCreate,
+) -> Post:
+    now = now_iso()
+    row = Post(
+        publisher_id=parent.publisher_id,
+        account_id=account_id,
+        content=payload.content,
+        title=payload.title,
+        description=payload.description,
+        attachments=list(payload.attachments),
+        tags=list(payload.tags),
+        categories=list(payload.categories),
+        replied_post_id=parent.id,
+        threaded_post_id=_thread_root(parent),
+        published_at=now,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(row)
+    await db.flush()
+    await db.commit()
+    return row
+
+
+async def list_replies(
+    db: AsyncSession,
+    *,
+    parent_id: uuid.UUID,
+    offset: int,
+    take: int,
+    order: str | None = None,
+) -> tuple[list[Post], int]:
+    stmt = select(Post).where(
+        Post.replied_post_id == parent_id,
+        Post.deleted_at.is_(None),
+        Post.drafted_at.is_(None),
+    )
+    total = int(
+        (await db.scalar(select(func.count()).select_from(stmt.subquery())))
+        or 0
+    )
+    if order == "popularity":
+        rows = (
+            await db.scalars(
+                stmt.order_by(Post.created_at.desc()).offset(offset).limit(take)
+            )
+        ).all()
+    else:
+        rows = (
+            await db.scalars(
+                stmt.order_by(Post.created_at.desc()).offset(offset).limit(take)
+            )
+        ).all()
+    return list(rows), total
+
+
+async def _depth_of(db: AsyncSession, post: Post, root_id: uuid.UUID) -> int:
+    """相对线程根的层级：根的直系回复为 1。"""
+    depth = 0
+    current = post
+    for _ in range(20):
+        if current.id == root_id or current.replied_post_id is None:
+            break
+        parent = await db.scalar(
+            select(Post).where(Post.id == current.replied_post_id)
+        )
+        if parent is None:
+            break
+        depth += 1
+        current = parent
+    return depth
+
+
+async def threaded_replies(
+    db: AsyncSession,
+    *,
+    parent_id: uuid.UUID,
+    offset: int,
+    take: int,
+    base_url: str,
+    viewer_id: uuid.UUID | None,
+) -> tuple[list[dict[str, Any]], int]:
+    rows, total = await list_replies(
+        db, parent_id=parent_id, offset=offset, take=take
+    )
+    posts = await serialize_posts(db, rows, viewer_id, base_url)
+    nodes = []
+    for row, post in zip(rows, posts, strict=True):
+        nodes.append(
+            {
+                "post": post,
+                "depth": await _depth_of(db, row, await _root_id(db, row)),
+                "parent_id": (
+                    str(row.replied_post_id) if row.replied_post_id else None
+                ),
+            }
+        )
+    return nodes, total
+
+
+async def _root_id(db: AsyncSession, post: Post) -> uuid.UUID:
+    if post.threaded_post_id is not None:
+        return post.threaded_post_id
+    current = post
+    for _ in range(20):
+        if current.replied_post_id is None:
+            return current.id
+        parent = await db.scalar(
+            select(Post).where(Post.id == current.replied_post_id)
+        )
+        if parent is None:
+            return current.id
+        current = parent
+    return current.id
+
+
+async def thread_view(
+    db: AsyncSession,
+    *,
+    post: Post,
+    base_url: str,
+    viewer_id: uuid.UUID | None,
+) -> dict[str, Any]:
+    ancestors: list[Post] = []
+    current = post
+    seen = {post.id}
+    for _ in range(20):
+        if current.replied_post_id is None:
+            break
+        parent = await db.scalar(
+            select(Post).where(Post.id == current.replied_post_id)
+        )
+        if parent is None or parent.id in seen:
+            break
+        ancestors.append(parent)
+        seen.add(parent.id)
+        current = parent
+    ancestors.reverse()
+
+    descendants = (
+        await db.scalars(
+            select(Post)
+            .where(
+                Post.threaded_post_id == post.id,
+                Post.id != post.id,
+                Post.deleted_at.is_(None),
+                Post.drafted_at.is_(None),
+            )
+            .order_by(Post.created_at.asc())
+            .limit(50)
+        )
+    ).all()
+
+    all_rows = [*ancestors, post, *descendants]
+    posts = await serialize_posts(db, all_rows, viewer_id, base_url)
+    by_id = {row.id: (row, data) for row, data in zip(all_rows, posts, strict=True)}
+
+    def node(row: Post) -> dict[str, Any]:
+        _, data = by_id[row.id]
+        return {
+            "post": data,
+            "depth": 0 if row.id == post.id else 1,
+            "parent_id": str(row.replied_post_id) if row.replied_post_id else None,
+        }
+
+    return {
+        "ancestors": [node(row) for row in ancestors],
+        "current": node(post),
+        "descendants": [node(row) for row in descendants],
+        "has_more": False,
+    }
+
+
+async def post_chain(
+    db: AsyncSession, post: Post, base_url: str, viewer_id: uuid.UUID | None
+) -> list[dict[str, Any]]:
+    rows: list[Post] = [post]
+    current = post
+    for _ in range(20):
+        if current.chained_post_id is None:
+            break
+        parent = await db.scalar(
+            select(Post).where(Post.id == current.chained_post_id)
+        )
+        if parent is None:
+            break
+        rows.append(parent)
+        current = parent
+    return await serialize_posts(db, rows, viewer_id, base_url)
+
+
+# ── 反应 / 收藏 / 转发 ───────────────────────────────────────────────
+
+
+def _reaction_dict(
+    row: PostReaction, author: dict[str, Any] | None
+) -> dict[str, Any]:
+    return {
+        "id": str(row.id),
+        "symbol": row.symbol,
+        "attitude": row.attitude,
+        "post_id": str(row.post_id),
+        "publisher_id": None,
+        "publisher": None,
+        "account_id": str(row.account_id),
+        "account": author,
+        "is_local": True,
+        "fediverse_uri": None,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+        "deleted_at": None,
+    }
+
+
+async def add_reaction(
+    db: AsyncSession,
+    *,
+    account_id: uuid.UUID,
+    post: Post,
+    symbol: str,
+) -> PostReaction:
+    symbol = symbol.strip()
+    if not symbol:
+        raise BizError(CommonErr.INVALID_INPUT, "反应符号不能为空")
+    row = await db.scalar(
+        select(PostReaction).where(
+            PostReaction.post_id == post.id,
+            PostReaction.account_id == account_id,
+            PostReaction.symbol == symbol,
+        )
+    )
+    if row is None:
+        row = PostReaction(
+            post_id=post.id,
+            account_id=account_id,
+            symbol=symbol,
+            attitude=REACTION_ATTITUDE.get(symbol, 1),
+        )
+        db.add(row)
+        try:
+            await db.flush()
+        except IntegrityError:
+            await db.rollback()
+            row = await db.scalar(
+                select(PostReaction).where(
+                    PostReaction.post_id == post.id,
+                    PostReaction.account_id == account_id,
+                    PostReaction.symbol == symbol,
+                )
+            )
+            if row is None:
+                raise
+    await db.commit()
+    return row
+
+
+async def remove_reactions(
+    db: AsyncSession, *, account_id: uuid.UUID, post: Post
+) -> None:
+    await db.execute(
+        delete(PostReaction).where(
+            PostReaction.post_id == post.id,
+            PostReaction.account_id == account_id,
+        )
+    )
+    await db.commit()
+
+
+async def list_reactions(
+    db: AsyncSession,
+    *,
+    post: Post,
+    symbol: str | None,
+    offset: int,
+    take: int,
+    base_url: str,
+) -> tuple[list[dict[str, Any]], int]:
+    stmt = select(PostReaction).where(PostReaction.post_id == post.id)
+    if symbol:
+        stmt = stmt.where(PostReaction.symbol == symbol)
+    total = int(
+        (await db.scalar(select(func.count()).select_from(stmt.subquery())))
+        or 0
+    )
+    rows = (
+        await db.scalars(
+            stmt.order_by(PostReaction.created_at.desc())
+            .offset(offset)
+            .limit(take)
+        )
+    ).all()
+    snapshots = await get_user_snapshot_batch(
+        db, user_ids=list({row.account_id for row in rows})
+    )
+    return [
+        _reaction_dict(
+            row,
+            _account_dict(
+                snapshots.get(row.account_id),
+                row.account_id,
+                timestamp=row.created_at,
+                base_url=base_url,
+            ),
+        )
+        for row in rows
+    ], total
+
+
+async def get_bookmark(
+    db: AsyncSession, *, account_id: uuid.UUID, post: Post
+) -> PostBookmark | None:
+    return await db.scalar(
+        select(PostBookmark).where(
+            PostBookmark.post_id == post.id,
+            PostBookmark.account_id == account_id,
+        )
+    )
+
+
+async def set_bookmark(
+    db: AsyncSession, *, account_id: uuid.UUID, post: Post
+) -> PostBookmark:
+    row = await get_bookmark(db, account_id=account_id, post=post)
+    if row is None:
+        row = PostBookmark(post_id=post.id, account_id=account_id)
+        db.add(row)
+        await db.commit()
+    return row
+
+
+async def unset_bookmark(
+    db: AsyncSession, *, account_id: uuid.UUID, post: Post
+) -> None:
+    await db.execute(
+        delete(PostBookmark).where(
+            PostBookmark.post_id == post.id,
+            PostBookmark.account_id == account_id,
+        )
+    )
+    await db.commit()
+
+
+async def list_bookmarks(
+    db: AsyncSession, *, account_id: uuid.UUID, offset: int, take: int
+) -> tuple[list[Post], int]:
+    stmt = (
+        select(Post)
+        .join(PostBookmark, PostBookmark.post_id == Post.id)
+        .where(
+            PostBookmark.account_id == account_id,
+            Post.deleted_at.is_(None),
+            Post.drafted_at.is_(None),
+        )
+    )
+    total = int(
+        (await db.scalar(select(func.count()).select_from(stmt.subquery())))
+        or 0
+    )
+    rows = (
+        await db.scalars(
+            stmt.order_by(PostBookmark.created_at.desc())
+            .offset(offset)
+            .limit(take)
+        )
+    ).all()
+    return list(rows), total
+
+
+async def set_boost(
+    db: AsyncSession, *, account_id: uuid.UUID, post: Post, on: bool
+) -> None:
+    if on:
+        exists = await db.scalar(
+            select(PostBoost).where(
+                PostBoost.post_id == post.id,
+                PostBoost.account_id == account_id,
+            )
+        )
+        if exists is None:
+            db.add(PostBoost(post_id=post.id, account_id=account_id))
+            try:
+                await db.commit()
+            except IntegrityError:
+                await db.rollback()
+        else:
+            await db.commit()
+    else:
+        await db.execute(
+            delete(PostBoost).where(
+                PostBoost.post_id == post.id,
+                PostBoost.account_id == account_id,
+            )
+        )
+        await db.commit()
+
+
+async def list_boosts(
+    db: AsyncSession,
+    *,
+    post: Post,
+    offset: int,
+    take: int,
+    base_url: str,
+) -> tuple[list[dict[str, Any]], int]:
+    stmt = select(PostBoost).where(PostBoost.post_id == post.id)
+    total = int(
+        (await db.scalar(select(func.count()).select_from(stmt.subquery())))
+        or 0
+    )
+    rows = (
+        await db.scalars(
+            stmt.order_by(PostBoost.boosted_at.desc()).offset(offset).limit(take)
+        )
+    ).all()
+    snapshots = await get_user_snapshot_batch(
+        db, user_ids=list({row.account_id for row in rows})
+    )
+    return [
+        {
+            "id": str(row.id),
+            "post_id": str(row.post_id),
+            "publisher_id": None,
+            "publisher": None,
+            "account_id": str(row.account_id),
+            "account": _account_dict(
+                snapshots.get(row.account_id),
+                row.account_id,
+                timestamp=row.boosted_at,
+                base_url=base_url,
+            ),
+            "boosted_at": row.boosted_at,
+            "activity_pub_uri": None,
+            "web_url": None,
+        }
+        for row in rows
+    ], total
+
+
+async def list_forwards(
+    db: AsyncSession, *, post: Post, offset: int, take: int
+) -> tuple[list[Post], int]:
+    stmt = select(Post).where(
+        Post.forwarded_post_id == post.id,
+        Post.deleted_at.is_(None),
+        Post.drafted_at.is_(None),
+    )
+    total = int(
+        (await db.scalar(select(func.count()).select_from(stmt.subquery())))
+        or 0
+    )
+    rows = (
+        await db.scalars(
+            stmt.order_by(Post.created_at.desc()).offset(offset).limit(take)
+        )
+    ).all()
+    return list(rows), total
+
+
+# ── 精选 / 分类 / 标签 / 订阅 ────────────────────────────────────────
+
+
+async def list_featured(db: AsyncSession) -> list[Post]:
+    rows = (
+        await db.scalars(
+            select(Post)
+            .join(PostFeatured, PostFeatured.post_id == Post.id)
+            .where(
+                Post.deleted_at.is_(None),
+                Post.drafted_at.is_(None),
+                Post.published_at.is_not(None),
+            )
+            .order_by(PostFeatured.featured_at.desc())
+            .limit(20)
+        )
+    ).all()
+    return list(rows)
+
+
+async def feature_post(
+    db: AsyncSession, *, post: Post, featured: bool
+) -> None:
+    if featured:
+        exists = await db.scalar(
+            select(PostFeatured).where(PostFeatured.post_id == post.id)
+        )
+        if exists is None:
+            db.add(PostFeatured(post_id=post.id, featured_at=now_iso()))
+            try:
+                await db.commit()
+            except IntegrityError:
+                await db.rollback()
+    else:
+        await db.execute(
+            delete(PostFeatured).where(PostFeatured.post_id == post.id)
+        )
+        await db.commit()
+
+
+async def list_categories(
+    db: AsyncSession, *, order: str, offset: int, take: int
+) -> tuple[list[dict[str, Any]], int]:
+    rows = (await db.scalars(select(PostCategory))).all()
+    usage = await _category_usage(db)
+    items = [
+        {**_category_dict(row.slug, row.name), "usage": usage.get(row.slug, 0)}
+        for row in rows
+    ]
+    items.sort(
+        key=lambda item: (
+            -item["usage"] if order in ("usage", "popularity") else 0,
+            item["slug"],
+        )
+    )
+    return items[offset : offset + take], len(items)
+
+
+async def _category_usage(db: AsyncSession) -> dict[str, int]:
+    rows = (
+        await db.execute(
+            select(Post.categories).where(
+                Post.deleted_at.is_(None), Post.drafted_at.is_(None)
+            )
+        )
+    ).all()
+    usage: dict[str, int] = {}
+    for (categories,) in rows:
+        for slug in categories or []:
+            usage[slug] = usage.get(slug, 0) + 1
+    return usage
+
+
+async def get_category(db: AsyncSession, slug: str) -> dict[str, Any]:
+    row = await db.scalar(
+        select(PostCategory).where(PostCategory.slug == slug)
+    )
+    if row is None:
+        raise BizError(CommonErr.NOT_FOUND, "分类不存在")
+    usage = await _category_usage(db)
+    return {**_category_dict(row.slug, row.name), "usage": usage.get(slug, 0)}
+
+
+async def list_tags(
+    db: AsyncSession, *, order: str, offset: int, take: int
+) -> tuple[list[dict[str, Any]], int]:
+    rows = (await db.scalars(select(PostTag))).all()
+    usage = await _tag_usage(db)
+    items: list[dict[str, Any]] = [
+        {
+            "id": str(row.id),
+            "slug": row.slug,
+            "name": row.name,
+            "description": row.description,
+            "owner_publisher_id": (
+                str(row.owner_publisher_id)
+                if row.owner_publisher_id is not None
+                else None
+            ),
+            "owner_publisher": None,
+            "is_protected": row.is_protected,
+            "is_event": row.is_event,
+            "event_ends_at": row.event_ends_at,
+            "created_at": row.created_at,
+            "updated_at": row.updated_at,
+            "posts": [],
+            "usage": usage.get(row.slug, 0),
+        }
+        for row in rows
+    ]
+    seen = {item["slug"] for item in items}
+    items.extend(
+        {**_tag_dict(slug), "usage": count}
+        for slug, count in usage.items()
+        if slug not in seen
+    )
+    items.sort(
+        key=lambda item: (
+            -item["usage"] if order in ("usage", "popularity") else 0,
+            item["slug"],
+        )
+    )
+    return items[offset : offset + take], len(items)
+
+
+async def _tag_usage(db: AsyncSession) -> dict[str, int]:
+    rows = (
+        await db.execute(
+            select(Post.tags).where(
+                Post.deleted_at.is_(None), Post.drafted_at.is_(None)
+            )
+        )
+    ).all()
+    usage: dict[str, int] = {}
+    for (tags,) in rows:
+        for slug in tags or []:
+            usage[slug] = usage.get(slug, 0) + 1
+    return usage
+
+
+def _subscription_dict(row: PostSubscription) -> dict[str, Any]:
+    category = (
+        _category_dict(row.target_id, None)
+        if row.kind == SUB_KIND_CATEGORY
+        else None
+    )
+    tag = _tag_dict(row.target_id) if row.kind == SUB_KIND_TAG else None
+    collection = None
+    if row.kind == SUB_KIND_COLLECTION:
+        collection = {"id": row.target_id, "slug": row.target_id}
+    return {
+        "id": str(row.id),
+        "account_id": str(row.account_id),
+        "category_id": row.target_id if row.kind == SUB_KIND_CATEGORY else None,
+        "category": category,
+        "tag_id": row.target_id if row.kind == SUB_KIND_TAG else None,
+        "tag": tag,
+        "collection_id": (
+            row.target_id if row.kind == SUB_KIND_COLLECTION else None
+        ),
+        "collection": collection,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+        "deleted_at": None,
+    }
+
+
+async def get_subscription(
+    db: AsyncSession, *, account_id: uuid.UUID, kind: str, target: str
+) -> dict[str, Any] | None:
+    row = await db.scalar(
+        select(PostSubscription).where(
+            PostSubscription.account_id == account_id,
+            PostSubscription.kind == kind,
+            PostSubscription.target_id == target,
+        )
+    )
+    return _subscription_dict(row) if row is not None else None
+
+
+async def set_subscription(
+    db: AsyncSession,
+    *,
+    account_id: uuid.UUID,
+    kind: str,
+    target: str,
+    on: bool,
+) -> None:
+    if on:
+        exists = await db.scalar(
+            select(PostSubscription).where(
+                PostSubscription.account_id == account_id,
+                PostSubscription.kind == kind,
+                PostSubscription.target_id == target,
+            )
+        )
+        if exists is None:
+            db.add(
+                PostSubscription(
+                    account_id=account_id, kind=kind, target_id=target
+                )
+            )
+            try:
+                await db.commit()
+            except IntegrityError:
+                await db.rollback()
+    else:
+        await db.execute(
+            delete(PostSubscription).where(
+                PostSubscription.account_id == account_id,
+                PostSubscription.kind == kind,
+                PostSubscription.target_id == target,
+            )
+        )
+        await db.commit()
+
+
+async def category_subscriptions(
+    db: AsyncSession, *, account_id: uuid.UUID
+) -> list[dict[str, Any]]:
+    rows = (
+        await db.scalars(
+            select(PostSubscription).where(
+                PostSubscription.account_id == account_id,
+                PostSubscription.kind == SUB_KIND_CATEGORY,
+            )
+        )
+    ).all()
+    return [_subscription_dict(row) for row in rows]
+
+
+# ── 合集 ──────────────────────────────────────────────────────────────
+
+
+async def _collection_of(
+    db: AsyncSession, publisher: Publisher, slug: str
+) -> PostCollection:
+    row = await db.scalar(
+        select(PostCollection).where(
+            PostCollection.publisher_id == publisher.id,
+            PostCollection.slug == slug,
+            PostCollection.deleted_at.is_(None),
+        )
+    )
+    if row is None:
+        raise BizError(CommonErr.NOT_FOUND, "合集不存在")
+    return row
+
+
+async def list_collections(
+    db: AsyncSession, publisher: Publisher
+) -> list[dict[str, Any]]:
+    rows = (
+        await db.scalars(
+            select(PostCollection)
+            .where(
+                PostCollection.publisher_id == publisher.id,
+                PostCollection.deleted_at.is_(None),
+            )
+            .order_by(PostCollection.created_at.asc())
+        )
+    ).all()
+    return [_collection_dict(row) for row in rows]
+
+
+async def create_collection(
+    db: AsyncSession,
+    *,
+    account_id: uuid.UUID,
+    publisher_name: str,
+    payload: Any,
+) -> dict[str, Any]:
+    publisher = await require_publisher(db, publisher_name, account_id)
+    slug = payload.slug.strip().lower()
+    if not slug:
+        raise BizError(CommonErr.INVALID_INPUT, "合集 slug 不能为空")
+    row = PostCollection(
+        publisher_id=publisher.id,
+        slug=slug,
+        name=payload.name,
+        description=payload.description,
+        icon_id=_parse_uuid(payload.icon_id),
+        background_id=_parse_uuid(payload.background_id),
+    )
+    db.add(row)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise BizError(CommonErr.CONFLICT, "该合集 slug 已存在") from None
+    return _collection_dict(row)
+
+
+async def update_collection(
+    db: AsyncSession,
+    *,
+    account_id: uuid.UUID,
+    publisher_name: str,
+    slug: str,
+    payload: Any,
+) -> dict[str, Any]:
+    publisher = await require_publisher(db, publisher_name, account_id)
+    row = await _collection_of(db, publisher, slug)
+    for field in ("name", "description"):
+        value = getattr(payload, field, None)
+        if value is not None or field in payload.model_fields_set:
+            setattr(row, field, value)
+    if payload.icon_id is not None:
+        row.icon_id = _parse_uuid(payload.icon_id)
+    if payload.background_id is not None:
+        row.background_id = _parse_uuid(payload.background_id)
+    await db.commit()
+    return _collection_dict(row)
+
+
+async def delete_collection(
+    db: AsyncSession,
+    *,
+    account_id: uuid.UUID,
+    publisher_name: str,
+    slug: str,
+) -> None:
+    publisher = await require_publisher(db, publisher_name, account_id)
+    row = await _collection_of(db, publisher, slug)
+    row.deleted_at = now_iso()
+    await db.execute(
+        delete(PostCollectionItem).where(
+            PostCollectionItem.collection_id == row.id
+        )
+    )
+    await db.commit()
+
+
+async def attach_collections(
+    db: AsyncSession,
+    publisher: Publisher,
+    post: Post,
+    collection_ids: list[str] | None,
+) -> None:
+    if not collection_ids:
+        return
+    ids = [cid for cid in (_parse_uuid(value) for value in collection_ids) if cid]
+    if not ids:
+        return
+    owned = (
+        await db.scalars(
+            select(PostCollection.id).where(
+                PostCollection.id.in_(ids),
+                PostCollection.publisher_id == publisher.id,
+                PostCollection.deleted_at.is_(None),
+            )
+        )
+    ).all()
+    for collection_id in owned:
+        exists = await db.scalar(
+            select(PostCollectionItem).where(
+                PostCollectionItem.collection_id == collection_id,
+                PostCollectionItem.post_id == post.id,
+            )
+        )
+        if exists is None:
+            db.add(
+                PostCollectionItem(
+                    collection_id=collection_id, post_id=post.id
+                )
+            )
+
+
+async def collection_posts(
+    db: AsyncSession,
+    *,
+    publisher: Publisher,
+    slug: str,
+    offset: int,
+    take: int,
+) -> tuple[list[Post], int]:
+    collection = await _collection_of(db, publisher, slug)
+    stmt = (
+        select(Post)
+        .join(
+            PostCollectionItem,
+            PostCollectionItem.post_id == Post.id,
+        )
+        .where(
+            PostCollectionItem.collection_id == collection.id,
+            Post.deleted_at.is_(None),
+            Post.drafted_at.is_(None),
+        )
+    )
+    total = int(
+        (await db.scalar(select(func.count()).select_from(stmt.subquery())))
+        or 0
+    )
+    rows = (
+        await db.scalars(
+            stmt.order_by(
+                PostCollectionItem.position.asc(), Post.created_at.desc()
+            )
+            .offset(offset)
+            .limit(take)
+        )
+    ).all()
+    return list(rows), total
+
+
+async def add_collection_posts(
+    db: AsyncSession,
+    *,
+    account_id: uuid.UUID,
+    publisher_name: str,
+    slug: str,
+    post_ids: list[str],
+    remove: bool,
+) -> None:
+    publisher = await require_publisher(db, publisher_name, account_id)
+    collection = await _collection_of(db, publisher, slug)
+    ids = [pid for pid in (_parse_uuid(value) for value in post_ids) if pid]
+    if not ids:
+        return
+    if remove:
+        await db.execute(
+            delete(PostCollectionItem).where(
+                PostCollectionItem.collection_id == collection.id,
+                PostCollectionItem.post_id.in_(ids),
+            )
+        )
+    else:
+        max_pos = await db.scalar(
+            select(func.coalesce(func.max(PostCollectionItem.position), 0)).where(
+                PostCollectionItem.collection_id == collection.id
+            )
+        )
+        position = int(max_pos or 0)
+        existing = set(
+            (
+                await db.scalars(
+                    select(PostCollectionItem.post_id).where(
+                        PostCollectionItem.collection_id == collection.id,
+                        PostCollectionItem.post_id.in_(ids),
+                    )
+                )
+            ).all()
+        )
+        for post_id in ids:
+            if post_id in existing:
+                continue
+            position += 1
+            db.add(
+                PostCollectionItem(
+                    collection_id=collection.id,
+                    post_id=post_id,
+                    position=position,
+                )
+            )
+    await db.commit()
+
+
+async def reorder_collection(
+    db: AsyncSession,
+    *,
+    account_id: uuid.UUID,
+    publisher_name: str,
+    slug: str,
+    post_ids: list[str],
+) -> None:
+    publisher = await require_publisher(db, publisher_name, account_id)
+    collection = await _collection_of(db, publisher, slug)
+    ids = [pid for pid in (_parse_uuid(value) for value in post_ids) if pid]
+    for position, post_id in enumerate(ids):
+        await db.execute(
+            update(PostCollectionItem)
+            .where(
+                PostCollectionItem.collection_id == collection.id,
+                PostCollectionItem.post_id == post_id,
+            )
+            .values(position=position)
+        )
+    await db.commit()
+
+
+async def collection_neighbor(
+    db: AsyncSession,
+    *,
+    publisher: Publisher,
+    slug: str,
+    post_id: uuid.UUID,
+    direction: str,
+) -> Post:
+    rows, _ = await collection_posts(
+        db, publisher=publisher, slug=slug, offset=0, take=1000
+    )
+    ids = [row.id for row in rows]
+    if post_id not in ids:
+        raise BizError(CommonErr.NOT_FOUND, "帖子不在该合集中")
+    index = ids.index(post_id)
+    target = index + (1 if direction == "next" else -1)
+    if target < 0 or target >= len(ids):
+        raise BizError(CommonErr.NOT_FOUND, "没有相邻帖子")
+    return rows[target]
+
+
+# ── 批量 ──────────────────────────────────────────────────────────────
+
+
+async def batch_delete(
+    db: AsyncSession, *, account_id: uuid.UUID, post_ids: list[str]
+) -> None:
+    ids = [pid for pid in (_parse_uuid(value) for value in post_ids) if pid]
+    if not ids:
+        return
+    rows = (
+        await db.scalars(
+            select(Post).where(Post.id.in_(ids), Post.deleted_at.is_(None))
+        )
+    ).all()
+    for row in rows:
+        await require_author(db, row, account_id)
+        row.deleted_at = now_iso()
+    await db.commit()
+
+
+async def batch_visibility(
+    db: AsyncSession,
+    *,
+    account_id: uuid.UUID,
+    payload: BatchVisibility,
+) -> None:
+    ids = [
+        pid for pid in (_parse_uuid(value) for value in payload.post_ids) if pid
+    ]
+    if not ids:
+        return
+    rows = (
+        await db.scalars(
+            select(Post).where(Post.id.in_(ids), Post.deleted_at.is_(None))
+        )
+    ).all()
+    for row in rows:
+        await require_author(db, row, account_id)
+        row.visibility = payload.visibility
+        if payload.drafted_at is not None:
+            row.drafted_at = payload.drafted_at
+        if payload.published_at is not None:
+            row.published_at = payload.published_at
+    await db.commit()
+
+
+async def publisher_posts(
+    db: AsyncSession, *, publisher: Publisher, offset: int, take: int
+) -> tuple[list[Post], int]:
+    return await list_posts(
+        db,
+        offset=offset,
+        take=take,
+        publisher_id=publisher.id,
+        replies=False,
+        pinned=None,
+        type_=None,
+        tags=None,
+        categories=None,
+        query=None,
+        media=None,
+        period_start=None,
+        period_end=None,
+    )
+
+
+async def my_drafts(db: AsyncSession, account_id: uuid.UUID) -> list[Post]:
+    rows = (
+        await db.scalars(
+            select(Post)
+            .where(
+                Post.account_id == account_id,
+                Post.drafted_at.is_not(None),
+                Post.deleted_at.is_(None),
+            )
+            .order_by(Post.updated_at.desc())
+        )
+    ).all()
+    return list(rows)
+
+
+def default_watch_preferences() -> list[dict[str, Any]]:
+    """帖子关注偏好在 LKM 侧尚无通知来源，返回默认值（desktop 设置页可读）。"""
+    return [
+        {
+            "source": source,
+            "notify_reactions": True,
+            "notify_replies": True,
+            "notify_chains": True,
+            "notify_forwards": True,
+            "notify_edits": True,
+        }
+        for source in ("bookmarks", "reactions", "replies")
+    ]
+
+
+async def publisher_subscription_post_stats(
+    db: AsyncSession, account_id: uuid.UUID
+) -> dict[uuid.UUID, tuple[datetime.datetime | None, bool]]:
+    """订阅发布者的最新发帖时间与是否有未读（供订阅条排序）。"""
+    rows = (
+        await db.execute(
+            select(
+                PublisherSubscription.publisher_id,
+                PublisherSubscription.last_read_at,
+            ).where(
+                PublisherSubscription.account_id == account_id,
+                PublisherSubscription.ended_at.is_(None),
+            )
+        )
+    ).all()
+    if not rows:
+        return {}
+    publisher_ids = [publisher_id for publisher_id, _ in rows]
+    latest_rows = (
+        await db.execute(
+            select(Post.publisher_id, func.max(Post.published_at))
+            .where(
+                Post.publisher_id.in_(publisher_ids),
+                Post.deleted_at.is_(None),
+                Post.drafted_at.is_(None),
+                Post.published_at.is_not(None),
+            )
+            .group_by(Post.publisher_id)
+        )
+    ).all()
+    latest = {publisher_id: at for publisher_id, at in latest_rows}
+    result: dict[uuid.UUID, tuple[datetime.datetime | None, bool]] = {}
+    for publisher_id, last_read_at in rows:
+        latest_at = latest.get(publisher_id)
+        has_new = (
+            latest_at is not None
+            and (last_read_at is None or latest_at > last_read_at)
+        )
+        result[publisher_id] = (latest_at, has_new)
+    return result

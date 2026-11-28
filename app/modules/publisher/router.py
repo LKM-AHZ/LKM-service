@@ -152,11 +152,12 @@ async def my_subscriptions(
     response: Response,
     offset: int = Query(default=0, ge=0),
     take: int = Query(default=20, ge=1, le=100),
+    order: str | None = Query(default=None),
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[SubscriptionWithStatusOut]:
     items, total = await service.my_subscriptions(
-        db, cur.id, offset=offset, take=take
+        db, cur.id, offset=offset, take=take, order=order
     )
     response.headers["X-Total"] = str(total)
     return items

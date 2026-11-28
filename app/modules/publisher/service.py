@@ -965,8 +965,40 @@ async def remove_subscriber(
     await db.flush()
 
 
+async def _latest_post_stats(
+    db: AsyncSession, publisher_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, datetime.datetime]:
+    """各发布者最新已发布帖时间（订阅条排序用；无帖子的发布者不在结果里）。"""
+    if not publisher_ids:
+        return {}
+    from app.modules.posts.models import Post
+
+    rows = (
+        await db.execute(
+            select(Post.publisher_id, func.max(Post.published_at))
+            .where(
+                Post.publisher_id.in_(publisher_ids),
+                Post.deleted_at.is_(None),
+                Post.drafted_at.is_(None),
+                Post.published_at.is_not(None),
+            )
+            .group_by(Post.publisher_id)
+        )
+    ).all()
+    return {
+        publisher_id: latest
+        for publisher_id, latest in rows
+        if latest is not None
+    }
+
+
 async def my_subscriptions(
-    db: AsyncSession, account_id: uuid.UUID, *, offset: int, take: int
+    db: AsyncSession,
+    account_id: uuid.UUID,
+    *,
+    offset: int,
+    take: int,
+    order: str | None = None,
 ) -> tuple[list[SubscriptionWithStatusOut], int]:
     base = (
         select(PublisherSubscription, Publisher)
@@ -998,21 +1030,34 @@ async def my_subscriptions(
         await db.execute(
             base.order_by(
                 PublisherSubscription.created_at, PublisherSubscription.id
-            )
-            .offset(offset)
-            .limit(take)
+            ).offset(offset).limit(take)
         )
     ).all()
-    return (
-        [
-            SubscriptionWithStatusOut(
-                subscription=_subscription_out(row, publisher=publisher),
-                is_live=False,
-            )
-            for row, publisher in rows
-        ],
-        total,
+    latest = await _latest_post_stats(
+        db, [publisher.id for _, publisher in rows]
     )
+    items = [
+        SubscriptionWithStatusOut(
+            subscription=_subscription_out(row, publisher=publisher),
+            is_live=False,
+            latest_content_at=latest.get(publisher.id),
+            has_new_content=(
+                latest.get(publisher.id) is not None
+                and (
+                    row.last_read_at is None
+                    or latest[publisher.id] > row.last_read_at
+                )
+            ),
+        )
+        for row, publisher in rows
+    ]
+    if order == "latest_posted_at":
+        items.sort(
+            key=lambda item: item.latest_content_at
+            or datetime.datetime.min.replace(tzinfo=datetime.UTC),
+            reverse=True,
+        )
+    return items, total
 
 
 async def get_read_status(
