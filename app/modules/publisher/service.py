@@ -1145,10 +1145,13 @@ async def stats(db: AsyncSession, publisher: Publisher) -> StatsOut:
     totals = await content_port.author_totals(db, author_ids)
     posts = sum(count for count, _ in totals.values())
     likes = sum(likes for _, likes in totals.values())
+    from app.modules.stickers.service import sticker_stats
+
+    sticker_packs, stickers = await sticker_stats(db, [publisher.id])
     return StatsOut(
         posts_created=posts,
-        sticker_packs_created=0,
-        stickers_created=0,
+        sticker_packs_created=sticker_packs,
+        stickers_created=stickers,
         upvote_received=likes,
         downvote_received=0,
     )

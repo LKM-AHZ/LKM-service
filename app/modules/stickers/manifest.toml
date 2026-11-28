@@ -1,0 +1,5 @@
+# stickers 模块装配清单；读取方 app/modules/spec.py。
+name = "stickers"
+models = [
+    "app.modules.stickers.models",
+]
