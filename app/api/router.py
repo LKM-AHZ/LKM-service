@@ -2,6 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from app.api.compat import router as compat_router
 from app.api.quota import router as quota_router
 from app.modules import registry
 from app.ws.router import router as ws_router
@@ -27,3 +28,5 @@ for _name in registry.MODULES:
 # auth 路由只由独立 AUTH 进程提供。
 api_router.include_router(quota_router)
 api_router.include_router(ws_router)
+# 桌面兼容面：链接预览与域名信任校验。
+api_router.include_router(compat_router)

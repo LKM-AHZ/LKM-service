@@ -11,7 +11,7 @@ import uuid
 from collections.abc import Mapping
 from typing import Any
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 from jwt import PyJWTError
 
 from core.config import settings
@@ -111,12 +111,35 @@ def _parse_bearer(
     raise BizError(CommonErr.FORBIDDEN, "Invalid authorization header format")
 
 
-async def get_current_user(token: str = Depends(_parse_bearer)) -> CurrentUser:
+def assert_oauth_method_scope(token: str, method: str) -> None:
+    """第三方（``azp``）令牌按 HTTP 方法收紧：读需 ``read``、写需 ``write``。
+
+    首方令牌没有 ``azp``，不受限。scope 判定只看方法，不看具体路由——这是刻意的
+    粗粒度上限（ponytail），要按端点细分再把 scope 映射沉到各 router。
+    """
+    try:
+        payload = decode_access_token(token)
+    except (PyJWTError, ValueError):
+        return
+    if not payload.get("azp"):
+        return
+    scopes = set(str(payload.get("scope", "")).split())
+    required = "read" if method.upper() in {"GET", "HEAD", "OPTIONS"} else "write"
+    if required not in scopes:
+        raise BizError(CommonErr.FORBIDDEN, f"OAuth scope {required} required")
+
+
+async def get_current_user(
+    request: Request, token: str = Depends(_parse_bearer)
+) -> CurrentUser:
     """必选 JWT 认证依赖。"""
-    return await get("authz").resolve_current_user(token)
+    cur = await get("authz").resolve_current_user(token)
+    assert_oauth_method_scope(token, request.method)
+    return cur
 
 
 async def get_optional_user(
+    request: Request,
     authorization: str | None = Header(None, alias="Authorization"),
 ) -> CurrentUser | None:
     """可选 JWT 认证依赖（无令牌/令牌无效均返回 None，不抛错）。"""
@@ -124,7 +147,9 @@ async def get_optional_user(
     if token is None:
         return None
     try:
-        return await get("authz").resolve_current_user(token)
+        cur = await get("authz").resolve_current_user(token)
+        assert_oauth_method_scope(token, request.method)
+        return cur
     except (BizError, PyJWTError) as exc:
         import logging
 

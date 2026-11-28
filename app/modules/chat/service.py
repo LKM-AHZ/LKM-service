@@ -845,14 +845,23 @@ async def invite_to_call(
     inviter_id: uuid.UUID,
     invitee_id: uuid.UUID,
 ) -> None:
-    """通话邀请：给被邀请者落一条站内通知（实时推送由通知域负责）。"""
+    """通话邀请：给被邀请者落一条站内通知（实时推送由通知域负责）。
+
+    payload 带 ``call_id``/``caller_id``：桌面端把这条通知还原成来电面板，
+    只靠 ``room_id`` 既无法去重也拿不到发起人。
+    """
     from core.ports import notification as notification_port
 
+    call = await _active_call(db, room_id)
     await notification_port.create(
         db,
         user_id=invitee_id,
         type="call_invited",
-        payload={"room_id": room_id},
+        payload={
+            "room_id": room_id,
+            "call_id": call.call_id if call else "",
+            "caller_id": str(inviter_id),
+        },
         actor_id=inviter_id,
     )
     await db.flush()

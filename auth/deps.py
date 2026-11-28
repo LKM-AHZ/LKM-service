@@ -225,11 +225,22 @@ async def _resolve_via_seam(
     )
 
 
+def _reject_oauth_token(token: str) -> None:
+    """第三方令牌不得操作 auth 域本身（改密/设备批准/授权他人）。
+
+    ``azp`` 令牌只给业务 API 用；auth 进程的依赖面直接拒绝，避免 token 自我提权。
+    """
+    _, payload, _ = parse_access_claims(token)
+    if payload.get("azp"):
+        raise BizError(CommonErr.FORBIDDEN, "oauth token cannot access auth endpoints")
+
+
 async def get_current_user(
     token: str = Depends(_parse_bearer),
     db: AsyncSession = Depends(get_auth_session),
 ) -> CurrentUser:
     """必选 JWT 认证依赖。抛出ERROR"""
+    _reject_oauth_token(token)
     return await _resolve_current_user(token, db)
 
 
@@ -242,6 +253,7 @@ async def get_optional_user(
     if token is None:
         return None
     try:
+        _reject_oauth_token(token)
         return await _resolve_current_user(token, db)
     except (BizError, PyJWTError) as exc:
         logger.debug("optional auth ignored: %s", exc)

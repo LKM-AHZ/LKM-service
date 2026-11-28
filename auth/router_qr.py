@@ -153,6 +153,21 @@ async def get_qr(
     return data
 
 
+@router.get("/{qr_id}/status")
+async def get_qr_status(
+    qr_id: str, db: AsyncSession = Depends(get_auth_session)
+) -> dict[str, Any]:
+    """审批设备轮询用：只回状态，不取走新设备的令牌。
+
+    ``GET /auth/qr/{id}`` 在 approved 后会一次性交付 token 并置 ``consumed_at``；
+    审批端若用同一个端点轮询，会把本该属于新设备的令牌抢走。
+    """
+    row = await _get_row(db, qr_id)
+    await _expire_if_stale(db, row)
+    await db.flush()
+    return _wire(row)
+
+
 @router.post("/{qr_id}/scan")
 async def scan_qr(
     qr_id: str,
@@ -197,6 +212,17 @@ async def get_device_code(
     data = _consume_token(row)
     await db.flush()
     return data
+
+
+@router.get("/device-code/{code}/status")
+async def get_device_code_status(
+    code: str, db: AsyncSession = Depends(get_auth_session)
+) -> dict[str, Any]:
+    """设备码审批端轮询用（不交付令牌，理由同 ``/{qr_id}/status``）。"""
+    row = await _get_by_code(db, code)
+    await _expire_if_stale(db, row)
+    await db.flush()
+    return _wire(row)
 
 
 @router.post("/device-code/{code}/approve")

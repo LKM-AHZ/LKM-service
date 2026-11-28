@@ -338,6 +338,14 @@ class Settings(BaseSettings):
     # 900s 足够且限制链接泄漏窗口。
     bot_media_url_ttl_s: int = 900
 
+    # 外链信任策略（桌面远程图片校验 ``/stargate/domain-blocks/check``）：
+    # 逗号分隔主机名，匹配自身及其子域。命中 blocklist 一律拒绝；命中 trusted 免确认。
+    domain_blocklist: str = ""
+    domain_trusted: str = ""
+    # 链接预览抓取（``/scrap/link``）：只认 http(s)、拒绝内网地址、最多 3 次重定向。
+    link_preview_timeout_s: float = 4.0
+    link_preview_max_bytes: int = 512 * 1024
+
     # 仅 dev/local/test：允许 ``/auth/internal/dev-code`` 为 register 用途铸造验证码并回明文。
     # 供金路径脚本走真实验证码注册；生产（非宽松环境）启动即拒绝。默认关闭。
     dev_code_sink: bool = False

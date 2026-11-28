@@ -105,6 +105,8 @@ async def store_refresh_token(
     mfa_at: datetime.datetime | None = None,
     active_roles: tuple[str, ...] | None = None,
     session_expires_at: datetime.datetime | None = None,
+    client_id: str | None = None,
+    scopes: list[str] | None = None,
 ) -> datetime.datetime:
     """持久化哈希后的刷新令牌并返回其过期时间（timezone-aware datetime）。"""
     days = settings.refresh_token_expire_days
@@ -115,6 +117,8 @@ async def store_refresh_token(
         mfa_verified=mfa_verified,
         mfa_at=mfa_at,
         active_roles=list(active_roles) if active_roles is not None else None,
+        client_id=client_id,
+        scopes=scopes,
         expires_at=expires_str,
     )
     return expires_str
@@ -129,6 +133,8 @@ async def issue_session_tokens(
     mfa_at: datetime.datetime | None = None,
     active_roles: tuple[str, ...] | None = None,
     session_expires_at: datetime.datetime | None = None,
+    client_id: str | None = None,
+    scopes: list[str] | None = None,
 ) -> tuple[str, str]:
     """发放访问令牌 + 刷新令牌，返回 (access_token, raw_refresh)。
 
@@ -172,6 +178,8 @@ async def issue_session_tokens(
         if session_expires_at is not None
         else None,
         refresh_token_hash=hash_refresh_token(raw_refresh),
+        oauth_client_id=client_id,
+        oauth_scopes=scopes,
     )
     await store_refresh_token(
         db,
@@ -181,6 +189,8 @@ async def issue_session_tokens(
         mfa_at=verified_at if mfa_verified else None,
         active_roles=active_roles,
         session_expires_at=session_expires_at,
+        client_id=client_id,
+        scopes=scopes,
     )
     return access_token, raw_refresh
 
@@ -841,6 +851,8 @@ async def refresh_access_token(db: DbSession, raw_refresh: str) -> dict[str, Any
         mfa_at=stored.mfa_at,
         active_roles=selected_roles,
         session_expires_at=stored.expires_at,
+        client_id=stored.client_id,
+        scopes=list(stored.scopes) if stored.scopes else None,
     )
     return {"access_token": access_token, "refresh_token": raw_new}
 

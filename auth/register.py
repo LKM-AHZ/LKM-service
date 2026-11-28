@@ -14,7 +14,8 @@ def register_models() -> None:
     导入 ``auth.models`` 使 ``AuthBase.metadata`` 填满，随后 ``configure()`` 解析
     relationship 字符串引用；重复调用由 registry 的 ``_configured`` 标志保护。
     """
-    import auth.models  # noqa: F401
+    import auth.models
+    import auth.models_oauth  # noqa: F401
     from auth.db.base import AuthBase
 
     if not getattr(AuthBase.registry, "_configured", False):

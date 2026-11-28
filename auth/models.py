@@ -36,6 +36,13 @@ class RefreshToken(UUIDPrimaryKeyMixin, AuthBase):
     # step-up 2FA 信任原点（epoch）：随刷新轮换继承，保留 1 小时信任窗口不被 15min access 轮换重置
     mfa_at: Mapped[datetime.datetime | None] = mapped_column(UTCDateTime, nullable=True)
     active_roles: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    # 第三方 OAuth 会话：绑定的客户端与 scope。首方会话两者为 NULL。
+    client_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    scopes: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    # step-up 提权截止时刻（sudo 完成时写入；刷新轮换不继承）。
+    sudo_until: Mapped[datetime.datetime | None] = mapped_column(
+        UTCDateTime, nullable=True
+    )
     expires_at: Mapped[datetime.datetime] = mapped_column(UTCDateTime, nullable=False)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
@@ -239,6 +246,8 @@ class AuthChallenge(UUIDPrimaryKeyMixin, AuthBase):
     # 用户输入的账号（用户名/邮箱/手机号）；建挑战时不查库，避免账号枚举。
     account: Mapped[str] = mapped_column(String(200), nullable=False)
     purpose: Mapped[str] = mapped_column(String(20), nullable=False, default="login")
+    # step-up 挑战绑定的会话（refresh token 哈希）：提权只作用于发起它的那台设备。
+    session_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # 绑定客户端设备而非 IP：桌面端换网络时绑 IP 会把合法挑战判成 404。
     device_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")

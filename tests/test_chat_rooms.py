@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.e2ee.models import E2eeGroupDevice
+from app.modules.notification.models import Notification
 from tests.conftest import AuthUser, Client, auth_user_uid
 
 
@@ -176,6 +177,7 @@ async def test_room_mls_enable_and_device_registration(
 async def test_realtime_call_lifecycle(
     client: Client,
     auth_db: AsyncSession,
+    db: AsyncSession,
     auth_seam_realm: None,
     monkeypatch,
 ) -> None:
@@ -210,6 +212,24 @@ async def test_realtime_call_lifecycle(
     )
     assert current.status_code == 200
     assert current.json()["id"] == body["call_id"]
+
+    bob = await _user(auth_db, "bob")
+    invited = await client.post(
+        f"/api/v1/chat/realtime/roomA/invite/{bob.id}", headers=_h(alice)
+    )
+    assert invited.status_code == 200, invited.text
+    note = await db.scalar(
+        select(Notification)
+        .where(
+            Notification.user_id == bob.id,
+            Notification.type == "call_invited",
+        )
+        .order_by(Notification.created_at.desc())
+    )
+    assert note is not None
+    assert note.payload["room_id"] == "roomA"
+    assert note.payload["call_id"] == body["call_id"]
+    assert note.payload["caller_id"] == str(alice.id)
 
     ended = await client.delete(
         "/api/v1/chat/realtime/roomA", headers=_h(alice)

@@ -61,6 +61,15 @@ def upgrade() -> None:
         "ALTER TABLE profiles ADD COLUMN IF NOT EXISTS "
         "contact_links JSON NOT NULL DEFAULT '[]'::json"
     )
+    # OAuth/sudo：既有库补齐 refresh_tokens 与 auth_challenges 的新列（新库由
+    # create_all 带出，这里 IF NOT EXISTS 兜底）。
+    for _ddl in (
+        "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS client_id VARCHAR(64)",
+        "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS scopes JSON",
+        "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS sudo_until TIMESTAMPTZ",
+        "ALTER TABLE auth_challenges ADD COLUMN IF NOT EXISTS session_hash VARCHAR(64)",
+    ):
+        op.execute(_ddl)
     # 旧建号脚本写入 admin:admin；RBAC 已没有该角色，导致密码登录后 /me 403。
     # 与 create_all 通道（auth/db/init.py::_create_auth_all）各留一份是有意的：两条通道互不依赖。
     op.execute(

@@ -77,6 +77,8 @@ def create_access_token(
     active_roles: tuple[str, ...] | None = None,
     session_expires_at: int | None = None,
     refresh_token_hash: str | None = None,
+    oauth_client_id: str | None = None,
+    oauth_scopes: list[str] | None = None,
 ) -> str:
     now = int(time.time())
     verified_at = mfa_at if mfa_at is not None else now
@@ -108,6 +110,10 @@ def create_access_token(
         payload["active_roles"] = list(active_roles)
     if refresh_token_hash is not None:
         payload["rt_hash"] = refresh_token_hash
+    if oauth_client_id is not None:
+        # 第三方令牌标记：业务侧按 azp + scope 收紧到 read/write 方法面。
+        payload["azp"] = oauth_client_id
+        payload["scope"] = " ".join(oauth_scopes or [])
     return jwt_keys.encode(payload)
 
 

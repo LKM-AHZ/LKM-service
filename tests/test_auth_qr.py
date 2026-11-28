@@ -43,6 +43,12 @@ async def test_qr_login_flow(
     )
     assert approved.status_code == 200, approved.text
 
+    # 审批端用 status 轮询：可见 approved，但不会抢走新设备的令牌
+    status = await auth_app_client.get(f"/api/v1/auth/qr/{qr_id}/status")
+    assert status.status_code == 200
+    assert status.json()["status"] == "approved"
+    assert "access_token" not in status.json()
+
     # 新设备轮询一次性取走令牌
     taken = await auth_app_client.get(f"/api/v1/auth/qr/{qr_id}")
     body = taken.json()
@@ -76,6 +82,12 @@ async def test_device_code_flow(
         headers={"Authorization": f"Bearer {bob.token}"},
     )
     assert approved.status_code == 200, approved.text
+
+    status = await auth_app_client.get(
+        f"/api/v1/auth/qr/device-code/{code}/status"
+    )
+    assert status.json()["status"] == "approved"
+    assert "access_token" not in status.json()
 
     taken = await auth_app_client.get(f"/api/v1/auth/qr/device-code/{code}")
     assert taken.json()["access_token"]

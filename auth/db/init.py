@@ -73,6 +73,16 @@ async def _create_auth_all() -> None:
                 "contact_links JSON NOT NULL DEFAULT '[]'::json"
             )
         )
+        for _ddl in (
+            "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS "
+            "client_id VARCHAR(64)",
+            "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS scopes JSON",
+            "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS "
+            "sudo_until TIMESTAMPTZ",
+            "ALTER TABLE auth_challenges ADD COLUMN IF NOT EXISTS "
+            "session_hash VARCHAR(64)",
+        ):
+            await conn.execute(sa.text(_ddl))
         await conn.execute(
             sa.text(
                 """

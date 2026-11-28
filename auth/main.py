@@ -26,16 +26,19 @@ from auth import (
     router_authz,
     router_bot_sso,
     router_challenge,
+    router_develop,
     router_internal_tinode,
     router_internal_verify,
     router_jwks,
     router_oauth,
     router_onboarding,
+    router_open,
     router_passkey,
     router_qr,
     router_read,
     router_recovery,
     router_settings,
+    router_sudo,
 )
 from auth import health as health_auth
 from auth import (
@@ -117,6 +120,9 @@ _AUTH_ROUTERS = [
     router_onboarding.router,
     router_passkey.router,
     router_qr.router,  # 扫码 / 设备码登录（新设备轮询，已登录设备批准）
+    router_open.router,  # OAuth 第三方授权码 + Connect 会话（桌面授权页/Web Connect）
+    router_develop.router,  # 应用公开资料 + Connect 签名校验
+    router_sudo.router,  # SDK 形状的 step-up 提权（/stargate/auth/*）
     router_read.router,  # B1.2：AUTH 进程同样 serve 内部读缝（供消费进程序扣真值/sv）
     router_recovery.router,
     router_settings.router,
