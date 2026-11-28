@@ -16,6 +16,9 @@ Revises:
 2026-11-21 再次压平：``0002_auth_challenges``、``0003_auth_oauth_desktop``、
 ``0004_tinode_links`` 三张表/列已由 ``auth_metadata`` 的 ``create_all`` 带出，增量文件
 一并删除；新库直接 ``upgrade head``，旧库按 README 先 ``stamp 0001_auth_baseline``。
+
+2026-11-28 压平：``0002_auth_qr``（``auth_qr_sessions`` 扫码/设备码登录会话）同样由
+``auth_metadata`` 的 ``create_all`` 带出，增量文件已删除，``versions/`` 只留本基线。
 """
 
 from collections.abc import Sequence
