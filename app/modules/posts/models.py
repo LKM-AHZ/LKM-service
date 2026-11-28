@@ -12,6 +12,8 @@ import uuid
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -283,6 +285,46 @@ class PostSubscription(UUIDPrimaryKeyMixin, Base):
     account_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     target_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso
+    )
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso, onupdate=now_iso
+    )
+
+
+class DiscoverySignal(UUIDPrimaryKeyMixin, Base):
+    """探索画像信号：每个账号对某对象（publisher/账号/标签）的累计兴趣与屏蔽。
+
+    一次 ``(account, kind, reference)`` 只有一行，重复反馈累加分数与互动次数。
+    ``uninterested`` 为真表示已屏蔽，画像里作为 suppressed 返回。
+    """
+
+    __tablename__: str = "discovery_signals"
+    __table_args__: tuple[Any, ...] = (
+        UniqueConstraint(
+            "account_id",
+            "kind",
+            "reference_id",
+            name="uq_discovery_signals_slot",
+        ),
+        Index("ix_discovery_signals_account", "account_id"),
+    )
+
+    account_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    reference_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    label: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    interaction_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
+    last_signal_type: Mapped[str] = mapped_column(
+        String(32), nullable=False, default=""
+    )
+    uninterested: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )

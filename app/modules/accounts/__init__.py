@@ -37,9 +37,9 @@ def __getattr__(name: str) -> Any:
     global _exported_routers
     if name == "ROUTERS":
         if _exported_routers is None:
-            from app.modules.accounts.router import router
+            from app.modules.accounts.router import develop_router, router
 
-            _exported_routers = [router]
+            _exported_routers = [router, develop_router]
         return _exported_routers
     if name == "GRAPHQL":
         return []

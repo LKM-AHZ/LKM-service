@@ -20,6 +20,7 @@ from app.modules.posts.models import (
     SUB_KIND_CATEGORY,
     SUB_KIND_COLLECTION,
     SUB_KIND_TAG,
+    DiscoverySignal,
     Post,
     PostBookmark,
     PostBoost,
@@ -1906,3 +1907,205 @@ async def publisher_subscription_post_stats(
         )
         result[publisher_id] = (latest_at, has_new)
     return result
+
+
+async def autocomplete(
+    db: AsyncSession, content: str, base_url: str
+) -> list[dict[str, Any]]:
+    """作者联想：``@`` 前缀按 publisher handle 前缀匹配，返回 SDK 可解析的裸 JSON。
+
+    ``:`` 触发符（表情/贴纸短码）与账号补全暂无数据源（账号在 auth 库、贴纸短码
+    未建模），返回空列表让编辑器静默降级。
+    """
+    token = (content or "").strip()
+    if not token.startswith("@"):
+        return []
+    prefix = token[1:]
+    if not prefix or len(prefix) > 64:
+        return []
+    publishers = (
+        await db.scalars(
+            select(Publisher)
+            .where(
+                Publisher.name.ilike(f"{prefix}%"),
+                Publisher.deleted_at.is_(None),
+            )
+            .order_by(Publisher.name)
+            .limit(10)
+        )
+    ).all()
+    return [
+        {
+            "type": "publisher",
+            "keyword": f"@{publisher.name}",
+            "data": _publisher_dict(publisher, None, base_url),
+        }
+        for publisher in publishers
+    ]
+
+
+async def publishing_settings(
+    db: AsyncSession, account_id: uuid.UUID
+) -> dict[str, Any]:
+    """默认发布者设置。桌面只在快速回复里读取，故按账号的个人 publisher 动态推导。"""
+    personal = (
+        await db.scalars(
+            select(Publisher)
+            .join(
+                PublisherMember,
+                PublisherMember.publisher_id == Publisher.id,
+            )
+            .where(
+                PublisherMember.account_id == account_id,
+                PublisherMember.role == ROLE_OWNER,
+                PublisherMember.joined_at.is_not(None),
+                Publisher.type == 0,
+                Publisher.deleted_at.is_(None),
+            )
+            .order_by(Publisher.created_at)
+            .limit(1)
+        )
+    ).first()
+    now = datetime.datetime.now(datetime.UTC)
+    publisher_id = str(personal.id) if personal is not None else None
+    return {
+        "id": str(account_id),
+        "account_id": str(account_id),
+        "default_posting_publisher_id": publisher_id,
+        "default_reply_publisher_id": publisher_id,
+        "default_fediverse_publisher_id": None,
+        "created_at": personal.created_at if personal is not None else now,
+        "updated_at": personal.updated_at if personal is not None else None,
+    }
+
+
+async def _get_or_create_signal(
+    db: AsyncSession,
+    account_id: uuid.UUID,
+    kind: str,
+    reference_id: str,
+) -> DiscoverySignal:
+    signal = await db.scalar(
+        select(DiscoverySignal).where(
+            DiscoverySignal.account_id == account_id,
+            DiscoverySignal.kind == kind,
+            DiscoverySignal.reference_id == reference_id,
+        )
+    )
+    if signal is None:
+        signal = DiscoverySignal(
+            account_id=account_id,
+            kind=kind,
+            reference_id=reference_id,
+            label=reference_id,
+            score=0.0,
+            interaction_count=0,
+            last_signal_type="",
+            uninterested=False,
+        )
+        db.add(signal)
+    return signal
+
+
+async def discovery_profile(
+    db: AsyncSession, account_id: uuid.UUID
+) -> dict[str, Any]:
+    signals = (
+        await db.scalars(
+            select(DiscoverySignal)
+            .where(DiscoverySignal.account_id == account_id)
+            .order_by(DiscoverySignal.score.desc())
+            .limit(200)
+        )
+    ).all()
+    interests = [
+        {
+            "kind": s.kind,
+            "reference_id": s.reference_id,
+            "label": s.label or s.reference_id,
+            "score": s.score,
+            "interaction_count": s.interaction_count,
+            "last_interacted_at": s.updated_at,
+            "last_signal_type": s.last_signal_type,
+        }
+        for s in signals
+        if not s.uninterested and s.score > 0
+    ]
+    suppressed = [
+        {"kind": s.kind, "reference_id": s.reference_id}
+        for s in signals
+        if s.uninterested
+    ]
+    return {
+        "generated_at": datetime.datetime.now(datetime.UTC),
+        "interests": interests,
+        "suggested_publishers": [],
+        "suggested_accounts": [],
+        "suggested_realms": [],
+        "suppressed": suppressed,
+    }
+
+
+async def discovery_feedback(
+    db: AsyncSession,
+    account_id: uuid.UUID,
+    *,
+    kind: str,
+    reference_id: str,
+    feedback: str,
+    reason: str | None,
+    suppress: bool | None,
+) -> None:
+    signal = await _get_or_create_signal(db, account_id, kind, reference_id)
+    # 正反馈加分、负反馈减分；具体幅度按反馈别名收敛在 ±1，避免单次点击主导画像。
+    delta = (
+        -1.0
+        if feedback in {"bad", "negative", "not_interested", "less"}
+        else 1.0
+    )
+    signal.score = round(signal.score + delta, 4)
+    signal.interaction_count += 1
+    signal.last_signal_type = feedback
+    if reason:
+        signal.label = signal.label or reference_id
+    if suppress is not None:
+        signal.uninterested = suppress
+    await db.flush()
+
+
+async def discovery_weight(
+    db: AsyncSession,
+    account_id: uuid.UUID,
+    *,
+    kind: str,
+    reference_id: str,
+    score_delta: float,
+    interaction_count: int,
+    signal_type: str | None,
+) -> None:
+    signal = await _get_or_create_signal(db, account_id, kind, reference_id)
+    signal.score = round(signal.score + score_delta, 4)
+    signal.interaction_count += max(interaction_count, 0)
+    if signal_type:
+        signal.last_signal_type = signal_type
+    await db.flush()
+
+
+async def discovery_uninterested(
+    db: AsyncSession,
+    account_id: uuid.UUID,
+    *,
+    kind: str,
+    reference_id: str,
+    uninterested: bool,
+) -> None:
+    signal = await _get_or_create_signal(db, account_id, kind, reference_id)
+    signal.uninterested = uninterested
+    await db.flush()
+
+
+async def discovery_reset(db: AsyncSession, account_id: uuid.UUID) -> None:
+    await db.execute(
+        delete(DiscoverySignal).where(DiscoverySignal.account_id == account_id)
+    )
+    await db.flush()

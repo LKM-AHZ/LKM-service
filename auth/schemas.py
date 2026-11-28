@@ -339,3 +339,13 @@ class OnboardingStepRequest(BaseModel):
     """PUT /auth/onboarding/steps/{step} —— 提交某一步的分步数据。"""
 
     data: dict[str, Any] = Field(default_factory=dict)
+
+
+# ── 扫码 / 设备码登录 ───────────────────────────────────────────
+
+
+class QrCreate(BaseModel):
+    """POST /auth/qr —— 新设备登记扫码登录会话。"""
+
+    device_name: str = Field(default="", max_length=128)
+    platform: int = 0

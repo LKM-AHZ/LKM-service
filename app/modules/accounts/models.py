@@ -283,3 +283,30 @@ class AccountNfcTag(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     updated_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=_created, onupdate=_created
     )
+
+
+class DevelopApp(UUIDPrimaryKeyMixin, Base):
+    """看板小组件来源应用（``/develop/apps/board``）。
+
+    桌面只读：按 slug 列出应用及其可放置到账号看板的 widget 定义（JSON 数组，
+    元素形状由应用开发者声明）。
+    """
+
+    __tablename__: str = "develop_apps"
+    __table_args__: tuple[Any, ...] = (
+        UniqueConstraint("slug", name="uq_develop_apps_slug"),
+    )
+
+    slug: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    picture_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    board_widgets: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=_created
+    )
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=_created, onupdate=_created
+    )

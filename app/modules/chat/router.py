@@ -27,6 +27,7 @@ from app.modules.chat.schemas import (
     GroupPatch,
     InviteCreateRequest,
     MemberStateIn,
+    MessagesIndexIn,
     ProfileResolveRequest,
     RoomGroupIn,
     TimeoutIn,
@@ -342,6 +343,45 @@ async def clear_timeout(
     return _json(await service.clear_timeout(db, room_id, account_id))
 
 
+# ── 消息搜索索引 ────────────────────────────────────────────────────────
+@router.post("/messages/index")
+async def index_messages(
+    payload: MessagesIndexIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    indexed = await service.index_messages(db, cur.id, payload.messages)
+    return _json({"indexed": indexed})
+
+
+@router.get("/messages/search")
+async def search_messages(
+    query: str = Query(..., min_length=1, max_length=200),
+    room_ids: list[str] | None = Query(default=None),
+    sender: str | None = Query(default=None),
+    after: datetime.datetime | None = Query(default=None),
+    before: datetime.datetime | None = Query(default=None),
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=100),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> JSONResponse:
+    items, total = await service.search_messages(
+        db,
+        cur.id,
+        query=query,
+        room_ids=room_ids,
+        sender=sender,
+        after=after,
+        before=before,
+        offset=offset,
+        take=take,
+    )
+    return JSONResponse(
+        content=jsonable_encoder(items), headers={"X-Total": str(total)}
+    )
+
+
 # ── 房间 MLS ────────────────────────────────────────────────────────────
 @router.post("/rooms/{room_id}/mls/enable")
 async def enable_mls(
@@ -444,9 +484,12 @@ async def current_realtime_call(
 @router.delete("/realtime/{room_id}")
 async def end_realtime_call(
     room_id: str,
-    _cur: CurrentUser = Depends(get_current_user),
+    cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
+    await service.require_call_manager(
+        db, room_id, cur.id, is_admin=cur.role == "admin"
+    )
     await service.end_call(db, room_id)
     return _json({"ok": True})
 
@@ -458,8 +501,9 @@ async def mute_participant(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
-    if cur.role != "admin":
-        raise BizError(CommonErr.FORBIDDEN, "admin only")
+    await service.require_call_manager(
+        db, room_id, cur.id, is_admin=cur.role == "admin"
+    )
     await service.set_participant_publish(
         db, room_id, account_id, enabled=False
     )
@@ -473,8 +517,9 @@ async def unmute_participant(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
-    if cur.role != "admin":
-        raise BizError(CommonErr.FORBIDDEN, "admin only")
+    await service.require_call_manager(
+        db, room_id, cur.id, is_admin=cur.role == "admin"
+    )
     await service.set_participant_publish(
         db, room_id, account_id, enabled=True
     )
@@ -488,8 +533,9 @@ async def kick_participant(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
-    if cur.role != "admin":
-        raise BizError(CommonErr.FORBIDDEN, "admin only")
+    await service.require_call_manager(
+        db, room_id, cur.id, is_admin=cur.role == "admin"
+    )
     await service.kick_participant(db, room_id, account_id)
     return _json({"ok": True})
 
@@ -498,8 +544,14 @@ async def kick_participant(
 async def invite_to_call(
     room_id: str,
     account_id: str,
-    _cur: CurrentUser = Depends(get_current_user),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
-    # 桌面只把邀请当作「加入同一 LiveKit 房」，被邀请者由通知系统触达；
-    # 这里不额外推送，加入时 join 会实时出现在参与者列表。
+    try:
+        invitee_id = uuid.UUID(account_id)
+    except ValueError:
+        raise BizError(CommonErr.INVALID_INPUT, "invalid account id") from None
+    await service.invite_to_call(
+        db, room_id, inviter_id=cur.id, invitee_id=invitee_id
+    )
     return _json({"ok": True})

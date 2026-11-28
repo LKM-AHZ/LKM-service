@@ -336,6 +336,7 @@ class TestService:
             NotificationType.PROJECT_JOIN_APPROVED,
             NotificationType.PROJECT_JOIN_REJECTED,
             NotificationType.PROJECT_MEMBER_REMOVED,
+            NotificationType.CALL_INVITED,
             NotificationType.REVIEW_DIGEST,
         }
         assert await is_type_enabled(db, uid, NotificationType.CONTENT_LIKED)

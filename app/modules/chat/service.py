@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 import jwt
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.chat.models import (
@@ -21,12 +21,14 @@ from app.modules.chat.models import (
     ChatGroupRoom,
     ChatInvite,
     ChatMemberState,
+    ChatMessageIndex,
     ChatRoomMls,
 )
 from app.modules.chat.schemas import (
     ChatReportRequest,
     GroupIn,
     GroupPatch,
+    IndexMessageIn,
     InviteCreateRequest,
     MemberStateIn,
 )
@@ -736,6 +738,124 @@ async def current_call(
     if row is None:
         raise BizError(CommonErr.NOT_FOUND, "no active call")
     return _call_json(row)
+
+
+async def index_messages(
+    db: AsyncSession, account_id: uuid.UUID, rows: list[IndexMessageIn]
+) -> int:
+    """把客户端同步到的明文消息写入搜索索引（幂等 upsert）。"""
+    for payload in rows:
+        row = await db.scalar(
+            select(ChatMessageIndex).where(
+                ChatMessageIndex.account_id == account_id,
+                ChatMessageIndex.room_id == payload.room_id,
+                ChatMessageIndex.message_id == payload.message_id,
+            )
+        )
+        if row is None:
+            db.add(
+                ChatMessageIndex(
+                    account_id=account_id,
+                    room_id=payload.room_id,
+                    message_id=payload.message_id,
+                    sender_uid=payload.sender_uid,
+                    content=payload.content,
+                    sent_at=payload.sent_at,
+                    message_json=payload.message,
+                    room_json=payload.room,
+                )
+            )
+        else:
+            row.sender_uid = payload.sender_uid
+            row.content = payload.content
+            row.sent_at = payload.sent_at
+            row.message_json = payload.message
+            if payload.room is not None:
+                row.room_json = payload.room
+    await db.flush()
+    return len(rows)
+
+
+async def search_messages(
+    db: AsyncSession,
+    account_id: uuid.UUID,
+    *,
+    query: str,
+    room_ids: list[str] | None,
+    sender: str | None,
+    after: datetime.datetime | None,
+    before: datetime.datetime | None,
+    offset: int,
+    take: int,
+) -> tuple[list[dict[str, Any]], int]:
+    """按账号在已索引消息中检索，按房间分组返回原始消息 JSON。"""
+    where = [
+        ChatMessageIndex.account_id == account_id,
+        ChatMessageIndex.content.ilike(f"%{query}%"),
+    ]
+    if room_ids:
+        where.append(ChatMessageIndex.room_id.in_(room_ids))
+    if sender:
+        where.append(ChatMessageIndex.sender_uid == sender)
+    if after is not None:
+        where.append(ChatMessageIndex.sent_at >= after)
+    if before is not None:
+        where.append(ChatMessageIndex.sent_at <= before)
+
+    total = await db.scalar(
+        select(func.count()).select_from(ChatMessageIndex).where(*where)
+    )
+    rows = (
+        await db.scalars(
+            select(ChatMessageIndex)
+            .where(*where)
+            .order_by(ChatMessageIndex.sent_at.desc())
+            .offset(offset)
+            .limit(take)
+        )
+    ).all()
+    groups: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        group = groups.setdefault(
+            row.room_id, {"room": row.room_json, "messages": []}
+        )
+        group["messages"].append(row.message_json)
+    return list(groups.values()), int(total or 0)
+
+
+async def require_call_manager(
+    db: AsyncSession,
+    room_id: str,
+    user_id: uuid.UUID,
+    *,
+    is_admin: bool,
+) -> None:
+    """通话发起人或平台管理员才能管理当前通话。"""
+    row = await _active_call(db, room_id)
+    if row is None:
+        raise BizError(CommonErr.NOT_FOUND, "no active call")
+    if not is_admin and row.created_by != user_id:
+        raise BizError(CommonErr.FORBIDDEN, "仅通话发起人可管理参与者")
+
+
+async def invite_to_call(
+    db: AsyncSession,
+    room_id: str,
+    *,
+    inviter_id: uuid.UUID,
+    invitee_id: uuid.UUID,
+) -> None:
+    """通话邀请：给被邀请者落一条站内通知（实时推送由通知域负责）。"""
+    from core.ports import notification as notification_port
+
+    await notification_port.create(
+        db,
+        user_id=invitee_id,
+        type="call_invited",
+        payload={"room_id": room_id},
+        actor_id=inviter_id,
+    )
+    await db.flush()
 
 
 async def end_call(db: AsyncSession, room_id: str) -> None:

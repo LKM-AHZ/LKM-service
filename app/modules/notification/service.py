@@ -54,6 +54,8 @@ class NotificationType(StrEnum):
     PROJECT_JOIN_APPROVED = "project_join_approved"
     PROJECT_JOIN_REJECTED = "project_join_rejected"
     PROJECT_MEMBER_REMOVED = "project_member_removed"
+    # 通话邀请（chat 发起，被邀请者为收件人）
+    CALL_INVITED = "call_invited"
     # 管理员每日待办摘要（系统通知，actor/target 均为 None）
     REVIEW_DIGEST = "review_digest"
 

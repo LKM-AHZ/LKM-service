@@ -32,6 +32,7 @@ from auth import (
     router_oauth,
     router_onboarding,
     router_passkey,
+    router_qr,
     router_read,
     router_recovery,
     router_settings,
@@ -115,6 +116,7 @@ _AUTH_ROUTERS = [
     router_oauth.router,
     router_onboarding.router,
     router_passkey.router,
+    router_qr.router,  # 扫码 / 设备码登录（新设备轮询，已登录设备批准）
     router_read.router,  # B1.2：AUTH 进程同样 serve 内部读缝（供消费进程序扣真值/sv）
     router_recovery.router,
     router_settings.router,

@@ -387,6 +387,36 @@ class _ChatIdentityImpl:
         return await list_bans(db, offset=offset, limit=limit)
 
 
+class _AuthSessionsImpl:
+    """登录会话读/撤销缝（refresh_tokens 在 auth 库）。"""
+
+    async def list_sessions(
+        self,
+        db: Any,
+        user_id: uuid.UUID,
+        *,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> Any:
+        from auth.auth_sessions import list_sessions
+
+        return await list_sessions(db, user_id, offset=offset, limit=limit)
+
+    async def revoke_session(
+        self, db: Any, user_id: uuid.UUID, session_id: str
+    ) -> bool:
+        from auth.auth_sessions import revoke_session
+
+        return await revoke_session(db, user_id, session_id)
+
+    async def revoke_other_sessions(
+        self, db: Any, user_id: uuid.UUID, *, keep_id: str | None = None
+    ) -> int:
+        from auth.auth_sessions import revoke_other_sessions
+
+        return await revoke_other_sessions(db, user_id, keep_id=keep_id)
+
+
 def bind_all() -> None:
     """把全部 auth 侧端口实现绑定进 core.ports（幂等）。"""
     from core import ports
@@ -397,3 +427,4 @@ def bind_all() -> None:
     ports.install("users", _UsersImpl())
     ports.install("verify_keys", _VerifyKeysImpl())
     ports.install("chat_identity", _ChatIdentityImpl())
+    ports.install("auth_sessions", _AuthSessionsImpl())

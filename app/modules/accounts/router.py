@@ -7,12 +7,15 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.accounts import service
+from app.modules.accounts.models import DevelopApp
 from app.modules.accounts.schemas import (
     AffiliationConsumeIn,
     AffiliationCreateIn,
@@ -30,10 +33,145 @@ from app.modules.accounts.schemas import (
 from core.contracts import CurrentUser
 from core.db.session import get_read_session, get_session
 from core.err import BizError, CommonErr
+from core.ports import auth_sessions as auth_sessions_port
+from core.ports.audit import new_auth_session
 from core.ports.authz import get_current_user, get_optional_user
 from core.ports.snapshot import get_user_snapshot_by_username
 
 router = APIRouter()
+
+#: 看板小组件应用目录（``/develop`` 根，独立于 ``/stargate``）。
+develop_router = APIRouter(prefix="/develop", tags=["develop"])
+
+
+async def _auth_read_session() -> AsyncIterator[AsyncSession]:
+    sess = await new_auth_session()
+    try:
+        yield sess
+    finally:
+        await sess.close()
+
+
+async def _auth_write_session() -> AsyncIterator[AsyncSession]:
+    sess = await new_auth_session()
+    try:
+        yield sess
+        await sess.commit()
+    except BaseException:
+        await sess.rollback()
+        raise
+    finally:
+        await sess.close()
+
+
+async def _push_friend_event(
+    db: AsyncSession,
+    sender_id: uuid.UUID,
+    event: str,
+    payload: dict[str, Any],
+) -> None:
+    """向发件人的好友推送实时事件（fail-open：好友查询或推送失败都不影响主流程）。"""
+    from app.modules.interaction.friends_service import list_friends
+    from app.ws.broker import publish_notification
+
+    try:
+        friend_ids = await list_friends(db, sender_id)
+    except Exception:
+        return
+    for friend_id in friend_ids:
+        await publish_notification(friend_id, {"event": event, **payload})
+
+
+def _session_json(row: dict[str, Any], account_id: uuid.UUID) -> dict[str, Any]:
+    created = row["created_at"]
+    return {
+        "id": row["id"],
+        "label": row["kind"],
+        "last_granted_at": created,
+        "expired_at": row["expires_at"],
+        "audiences": [],
+        "scopes": [],
+        "ip_address": None,
+        "user_agent": None,
+        "location": None,
+        "type": 0,
+        "account_id": str(account_id),
+        "created_at": created,
+        "updated_at": created,
+        "deleted_at": row["revoked_at"],
+        "is_current": False,
+        "children_count": None,
+        "category": "device",
+        "trusted": False,
+        "is_online": False,
+    }
+
+
+def _device_json(row: dict[str, Any], account_id: uuid.UUID) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "device_id": row["id"],
+        "device_name": row["kind"],
+        "device_label": None,
+        "account_id": str(account_id),
+        "platform": 0,
+        "is_current": False,
+        "category": "device",
+        "trusted": False,
+        "is_online": False,
+    }
+
+
+@develop_router.get("/apps/board")
+async def develop_board(
+    slug: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    """桌面账号看板的可用小组件来源应用（只读）。"""
+    stmt = select(DevelopApp).order_by(DevelopApp.slug)
+    if slug is not None:
+        stmt = stmt.where(DevelopApp.slug == slug)
+    rows = (await db.scalars(stmt)).all()
+    return [
+        {
+            "id": str(app.id),
+            "slug": app.slug,
+            "name": app.name,
+            "description": app.description,
+            "picture": str(app.picture_id) if app.picture_id else None,
+            "board_widgets": app.board_widgets,
+        }
+        for app in rows
+    ]
+
+
+def _activation_payload(cur: CurrentUser) -> dict[str, Any]:
+    """激活进度：以「是否绑定并验证联系方式」为唯一要求，无测试项。"""
+    has_contact = bool(cur.email or cur.phone)
+    return {
+        "is_activated": has_contact,
+        "tests_enabled": False,
+        "tests_bypassed": True,
+        "require_verified_contact": True,
+        "has_verified_contact": has_contact,
+        "required_requirement_count": 0 if has_contact else 1,
+        "completed_requirement_count": 1 if has_contact else 0,
+        "tests": [],
+    }
+
+
+@router.get("/passport/accounts/me/activation/progress")
+async def activation_progress(
+    cur: CurrentUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    return _activation_payload(cur)
+
+
+@router.post("/passport/tests/activation/recheck")
+async def activation_recheck(
+    cur: CurrentUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    return _activation_payload(cur)
 
 
 def _page(response: Response, rows: list[dict], total: int) -> list[dict]:
@@ -152,6 +290,12 @@ async def create_status(
     await service.log_action(
         db, cur.id, "status.set", request_meta=_client_meta(request)
     )
+    await _push_friend_event(
+        db,
+        cur.id,
+        "account.status.updated",
+        {"account_id": str(cur.id), "status": status},
+    )
     return status
 
 
@@ -166,6 +310,12 @@ async def patch_status(
     await service.log_action(
         db, cur.id, "status.update", request_meta=_client_meta(request)
     )
+    await _push_friend_event(
+        db,
+        cur.id,
+        "account.status.updated",
+        {"account_id": str(cur.id), "status": status},
+    )
     return status
 
 
@@ -178,6 +328,12 @@ async def delete_status(
     await service.clear_status(db, cur.id)
     await service.log_action(
         db, cur.id, "status.clear", request_meta=_client_meta(request)
+    )
+    await _push_friend_event(
+        db,
+        cur.id,
+        "account.status.updated",
+        {"account_id": str(cur.id), "status": None},
     )
     return {}
 
@@ -629,7 +785,48 @@ async def activate_badge(
     return {}
 
 
-# ── 设备 / 会话 / 授权应用（桌面端目前只读；auth 会话不跨库读）─────────
+# ── 账号时间线 ────────────────────────────────────────────────────────
+@router.get("/stargate/accounts/{username}/timeline")
+async def account_timeline(
+    username: str,
+    response: Response,
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=100),
+    cur: CurrentUser | None = Depends(get_optional_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    """账号公开时间线：以 activity 会话（正在播放/收听历史）为事件源。"""
+    from app.modules.activity.models import ActivitySession
+    from app.modules.activity.service import session_json
+
+    user_id = await _uid_for(db, cur, username)
+    where = ActivitySession.account_id == user_id
+    total = await db.scalar(
+        select(func.count()).select_from(ActivitySession).where(where)
+    )
+    rows = (
+        await db.scalars(
+            select(ActivitySession)
+            .where(where)
+            .order_by(ActivitySession.started_at.desc())
+            .offset(offset)
+            .limit(take)
+        )
+    ).all()
+    response.headers["X-Total"] = str(total or 0)
+    return [
+        {
+            "id": str(row.id),
+            "created_at": row.started_at,
+            "event_type": 0,
+            "activity": session_json(row),
+            "status": None,
+        }
+        for row in rows
+    ]
+
+
+# ── 设备 / 会话 / 授权应用（会话读 auth 库 refresh_tokens）─────────────
 @router.get("/stargate/sessions")
 async def sessions(
     response: Response,
@@ -639,10 +836,14 @@ async def sessions(
     clientId: str | None = Query(default=None),
     includeChildren: bool | None = Query(default=None),
     cur: CurrentUser = Depends(get_current_user),
+    auth: AsyncSession = Depends(_auth_read_session),
 ) -> list[dict[str, Any]]:
-    del offset, take, type, clientId, includeChildren, cur
-    response.headers["X-Total"] = "0"
-    return []
+    del type, clientId, includeChildren
+    rows = await auth_sessions_port.list_sessions(
+        auth, cur.id, offset=offset, limit=take
+    )
+    response.headers["X-Total"] = str(len(rows))
+    return [_session_json(row, cur.id) for row in rows]
 
 
 @router.get("/stargate/sessions/{session_id}/children")
@@ -661,18 +862,20 @@ async def session_children(
 @router.delete("/stargate/sessions/other")
 async def revoke_other_sessions(
     cur: CurrentUser = Depends(get_current_user),
+    auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
-    del cur
-    return {}
+    revoked = await auth_sessions_port.revoke_other_sessions(auth, cur.id)
+    return {"revoked": revoked}
 
 
 @router.delete("/stargate/sessions/{session_id}")
 async def revoke_session(
     session_id: str,
     cur: CurrentUser = Depends(get_current_user),
+    auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
-    del session_id, cur
-    return {}
+    revoked = await auth_sessions_port.revoke_session(auth, cur.id, session_id)
+    return {"revoked": revoked}
 
 
 @router.get("/stargate/devices")
@@ -681,18 +884,22 @@ async def devices(
     offset: int = Query(default=0, ge=0),
     take: int = Query(default=20, ge=1, le=100),
     cur: CurrentUser = Depends(get_current_user),
+    auth: AsyncSession = Depends(_auth_read_session),
 ) -> list[dict[str, Any]]:
-    del offset, take, cur
-    response.headers["X-Total"] = "0"
-    return []
+    rows = await auth_sessions_port.list_sessions(
+        auth, cur.id, offset=offset, limit=take
+    )
+    response.headers["X-Total"] = str(len(rows))
+    return [_device_json(row, cur.id) for row in rows]
 
 
 @router.delete("/stargate/devices/other")
 async def revoke_other_devices(
     cur: CurrentUser = Depends(get_current_user),
+    auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
-    del cur
-    return {}
+    revoked = await auth_sessions_port.revoke_other_sessions(auth, cur.id)
+    return {"revoked": revoked}
 
 
 @router.patch("/stargate/devices/{device_id}/label")
@@ -709,9 +916,10 @@ async def update_device_label(
 async def revoke_device(
     device_id: str,
     cur: CurrentUser = Depends(get_current_user),
+    auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
-    del device_id, cur
-    return {}
+    revoked = await auth_sessions_port.revoke_session(auth, cur.id, device_id)
+    return {"revoked": revoked}
 
 
 @router.get("/stargate/authorized-apps")

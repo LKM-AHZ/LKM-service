@@ -23,6 +23,22 @@ class ProfileResolveRequest(BaseModel):
         return self
 
 
+class IndexMessageIn(BaseModel):
+    """客户端同步到本地的单条消息（明文，E2EE 房间不上报）。"""
+
+    room_id: str = Field(min_length=1, max_length=64)
+    message_id: str = Field(min_length=1, max_length=128)
+    sender_uid: str | None = Field(default=None, max_length=64)
+    content: str = Field(default="", max_length=100_000)
+    sent_at: datetime.datetime
+    message: dict[str, object]
+    room: dict[str, object] | None = None
+
+
+class MessagesIndexIn(BaseModel):
+    messages: list[IndexMessageIn] = Field(min_length=1, max_length=500)
+
+
 class GroupIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     color: str | None = Field(default=None, max_length=32)

@@ -12,10 +12,13 @@ import uuid
 from typing import Any
 
 from sqlalchemy import (
+    JSON,
     ForeignKey,
     Index,
     Integer,
     String,
+    Text,
+    UniqueConstraint,
     Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -150,6 +153,44 @@ class ChatCall(UUIDPrimaryKeyMixin, Base):
     )
     ended_at: Mapped[datetime.datetime | None] = mapped_column(
         UTCDateTime, nullable=True
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso
+    )
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso, onupdate=now_iso
+    )
+
+
+class ChatMessageIndex(UUIDPrimaryKeyMixin, Base):
+    """聊天消息的服务端搜索索引（Tinode 无全文索引，由客户端同步时上报）。
+
+    只存明文（E2EE 房间不上报）；``message_json`` 保留原始 SnChatMessage，命中后
+    原样回给桌面解析，避免服务端重建消息形状。按账号隔离，跨账号不可见。
+    """
+
+    __tablename__: str = "chat_message_index"
+    __table_args__: tuple[Any, ...] = (
+        UniqueConstraint(
+            "account_id",
+            "room_id",
+            "message_id",
+            name="uq_chat_message_index_slot",
+        ),
+        Index("ix_chat_message_index_lookup", "account_id", "sent_at"),
+    )
+
+    account_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    room_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    message_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    sender_uid: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    sent_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso
+    )
+    message_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    room_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON, nullable=True
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso

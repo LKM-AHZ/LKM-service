@@ -35,6 +35,18 @@ from core.err import BizError, CommonErr
 _MIN_KEY_PACKAGES = 3
 
 
+async def _push_e2ee_event(
+    account_ids: set[uuid.UUID], event: str, group_id: str
+) -> None:
+    """把 MLS 控制面事件推给受影响账号（fail-open，Redis 缺失时静默）。"""
+    from app.ws.broker import publish_notification
+
+    for account_id in account_ids:
+        await publish_notification(
+            account_id, {"event": event, "group_id": group_id}
+        )
+
+
 async def _get_or_create_device(
     db: AsyncSession, account_id: uuid.UUID, device_id: str
 ) -> E2eeDevice:
@@ -272,6 +284,9 @@ async def welcome_fanout(
             )
         )
     await db.flush()
+    await _push_e2ee_event(
+        {payload.recipient_account_id}, "e2ee.envelope", group_id
+    )
 
 
 async def _group_recipients(
@@ -313,6 +328,11 @@ async def commit_fanout(
             )
         )
     await db.flush()
+    await _push_e2ee_event(
+        {recipient.account_id for recipient in recipients},
+        "e2ee.envelope",
+        group_id,
+    )
 
 
 async def put_group_info(

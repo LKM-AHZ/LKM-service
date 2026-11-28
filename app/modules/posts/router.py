@@ -599,14 +599,27 @@ async def unsubscribe_collection(
 # ── 杂项兼容端点 ─────────────────────────────────────────────────────
 
 
+@router.get("/account/publishing")
+async def account_publishing(
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> dict[str, Any]:
+    """桌面快速回复回填默认发布者（`/sphere/account/publishing`）。"""
+    return await service.publishing_settings(db, cur.id)
+
+
 @router.post("/autocomplete")
 async def autocomplete(
+    request: Request,
     payload: dict[str, Any] = Body(...),
     cur: CurrentUser | None = Depends(get_optional_user),
+    db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    """提及/标签联想在 LKM 侧无索引数据，返回空列表（前端静默降级）。"""
-    del payload, cur
-    return []
+    """``@`` 前缀的作者联想；``:`` 短码等无数据源时返回空列表。"""
+    del cur
+    return await service.autocomplete(
+        db, str(payload.get("content") or ""), _base_url(request)
+    )
 
 
 @router.post("/translate")
@@ -617,6 +630,94 @@ async def translate(
     """无翻译供应商时原样返回，避免帖子详情翻译按钮直接报错。"""
     del to
     return text
+
+
+# ── 探索画像 / 发现反馈 ─────────────────────────────────────────────
+
+
+@router.get("/timeline/discovery/profile")
+async def discovery_profile(
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> dict[str, Any]:
+    return await service.discovery_profile(db, cur.id)
+
+
+@router.post("/timeline/discovery/reset")
+async def discovery_reset(
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.discovery_reset(db, cur.id)
+    return {}
+
+
+@router.post("/timeline/discovery/feedback")
+async def discovery_feedback(
+    payload: dict[str, Any] = Body(...),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.discovery_feedback(
+        db,
+        cur.id,
+        kind=str(payload.get("kind") or ""),
+        reference_id=str(payload.get("reference_id") or ""),
+        feedback=str(payload.get("feedback") or ""),
+        reason=payload.get("reason"),
+        suppress=payload.get("suppress"),
+    )
+    return {}
+
+
+@router.put("/timeline/discovery/weights")
+async def discovery_weights(
+    payload: dict[str, Any] = Body(...),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.discovery_weight(
+        db,
+        cur.id,
+        kind=str(payload.get("kind") or ""),
+        reference_id=str(payload.get("reference_id") or ""),
+        score_delta=float(payload.get("score_delta") or 0.0),
+        interaction_count=int(payload.get("interaction_count") or 1),
+        signal_type=payload.get("signal_type"),
+    )
+    return {}
+
+
+@router.post("/timeline/discovery/uninterested")
+async def discovery_mark_uninterested(
+    payload: dict[str, Any] = Body(...),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.discovery_uninterested(
+        db,
+        cur.id,
+        kind=str(payload.get("kind") or ""),
+        reference_id=str(payload.get("reference_id") or ""),
+        uninterested=True,
+    )
+    return {}
+
+
+@router.delete("/timeline/discovery/uninterested")
+async def discovery_clear_uninterested(
+    payload: dict[str, Any] = Body(...),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.discovery_uninterested(
+        db,
+        cur.id,
+        kind=str(payload.get("kind") or ""),
+        reference_id=str(payload.get("reference_id") or ""),
+        uninterested=False,
+    )
+    return {}
 
 
 # ── 单帖（动态路径，必须最后）───────────────────────────────────────

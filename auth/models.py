@@ -577,3 +577,43 @@ class ChatBan(AuthBase):
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )
+
+
+class AuthQrSession(UUIDPrimaryKeyMixin, AuthBase):
+    """扫码/设备码登录会话（Solar QR 登录兼容面）。
+
+    新设备创建会话并轮询；已登录设备扫码后批准，批准时把签发的令牌暂存于此，
+    新设备下次轮询一次性取走（``consumed_at`` 置位后清空令牌）。
+    """
+
+    __tablename__ = "auth_qr_sessions"
+    __table_args__ = (
+        UniqueConstraint("user_code", name="uq_auth_qr_sessions_code"),
+        Index("ix_auth_qr_sessions_device", "device_hash", "status"),
+    )
+
+    device_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    device_name: Mapped[str] = mapped_column(
+        String(128), nullable=False, default=""
+    )
+    platform: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="pending"
+    )
+    user_code: Mapped[str] = mapped_column(String(16), nullable=False)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    token_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON, nullable=True
+    )
+    expires_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False
+    )
+    approved_at: Mapped[datetime.datetime | None] = mapped_column(
+        UTCDateTime, nullable=True
+    )
+    consumed_at: Mapped[datetime.datetime | None] = mapped_column(
+        UTCDateTime, nullable=True
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso
+    )

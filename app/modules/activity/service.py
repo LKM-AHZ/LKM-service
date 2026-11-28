@@ -233,6 +233,27 @@ async def resolve_account(
 
 
 # ── 在线会话 ────────────────────────────────────────────────────────────
+async def _push_presence(db: AsyncSession, account_id: uuid.UUID) -> None:
+    """把当前正在播放列表推给好友（fail-open）。"""
+    from app.modules.interaction.friends_service import list_friends
+    from app.ws.broker import publish_notification
+
+    try:
+        friend_ids = await list_friends(db, account_id)
+        activities = await list_now_playing(db, account_id)
+    except Exception:
+        return
+    for friend_id in friend_ids:
+        await publish_notification(
+            friend_id,
+            {
+                "event": "account.presence.activities.updated",
+                "account_id": str(account_id),
+                "activities": activities,
+            },
+        )
+
+
 async def list_now_playing(
     db: AsyncSession, account_id: uuid.UUID
 ) -> list[dict[str, Any]]:
@@ -285,6 +306,7 @@ async def upsert_now_playing(
     row.lease_minutes = payload.lease_minutes
     row.lease_expires_at = lease
     await db.flush()
+    await _push_presence(db, account_id)
     return session_json(row)
 
 
@@ -300,6 +322,7 @@ async def end_now_playing(
         )
         .values(ended_at=now_iso(), updated_at=now_iso())
     )
+    await _push_presence(db, account_id)
 
 
 # ── 播放记录 ────────────────────────────────────────────────────────────
