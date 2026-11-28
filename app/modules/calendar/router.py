@@ -178,7 +178,6 @@ async def search(
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> JSONResponse:
-    del notable_day_tag  # 本服务没有节假日数据
     if cur is None and account_id is None:
         return _json([])
     rows = await service.search(
@@ -189,6 +188,7 @@ async def search(
         tags=tags,
         start_time=start_time,
         end_time=end_time,
+        notable_day_tag=notable_day_tag,
         offset=offset,
         take=take,
     )

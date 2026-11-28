@@ -21,6 +21,7 @@ from core.err import BizError
 from core.ports.interaction import get_following_ids
 from core.ports.snapshot import get_user_snapshot_batch
 
+from . import notable
 from .errors import CalendarErr
 from .models import CalendarEvent, CalendarSubscription
 from .schemas import VISIBILITIES, EventCreate, EventUpdate, RecurrenceIn
@@ -587,8 +588,7 @@ async def month_entries(
     month: int,
     include_notable_days: bool,
 ) -> list[dict[str, Any]]:
-    """月历：按天分组的 ``SnEventCalendarEntry`` 列表（无 notable days 数据源）。"""
-    del include_notable_days  # 本服务没有节假日数据，字段保持空列表
+    """月历：按天分组的 ``SnEventCalendarEntry`` 列表。"""
     target = owner_id if owner_id is not None else viewer_id
     if target is None:
         return []
@@ -620,10 +620,18 @@ async def month_entries(
             while day <= last:
                 by_day.setdefault(day, {})[str(event.id)] = wire
                 day += datetime.timedelta(days=1)
+    notable_by_day: dict[datetime.date, list[dict[str, Any]]] = {}
+    if include_notable_days:
+        for day, item in notable.between(
+            window_start.date(), month_end_day
+        ):
+            notable_by_day.setdefault(day, []).append(
+                notable.day_wire(day, item)
+            )
     entries = []
-    for day in sorted(by_day):
+    for day in sorted(set(by_day) | set(notable_by_day)):
         user_events = sorted(
-            by_day[day].values(),
+            by_day.get(day, {}).values(),
             key=lambda row: (not row["is_all_day"], row["start_time"]),
         )
         entries.append(
@@ -633,7 +641,7 @@ async def month_entries(
                 "check_in_result": None,
                 "statuses": [],
                 "user_events": user_events,
-                "notable_days": [],
+                "notable_days": notable_by_day.get(day, []),
                 "merged_events": None,
             }
         )
@@ -676,12 +684,18 @@ async def merged_view(
                     }
                 )
     merged.sort(key=lambda row: row["start_time"])
+    notable_days = [
+        notable.day_wire(day, item)
+        for day, item in notable.between(
+            window_start.date(), (window_end - datetime.timedelta(days=1)).date()
+        )
+    ]
     return {
         "date": window_start,
         "check_in_result": None,
         "statuses": [],
         "user_events": [],
-        "notable_days": [],
+        "notable_days": notable_days,
         "merged_events": merged,
     }
 
@@ -696,7 +710,6 @@ async def countdown(
     offset: int,
     take: int,
 ) -> tuple[list[dict[str, Any]], int]:
-    del include_notable_days, tag  # 无 notable days 数据源
     now = datetime.datetime.now(UTC)
     my_calendar = owner_id is None or owner_id == viewer_id
     events = await _fetch_events(
@@ -733,6 +746,37 @@ async def countdown(
                 "account": accounts.get(event.owner_id),
             }
         )
+    if include_notable_days:
+        horizon = now.date() + datetime.timedelta(days=COUNTDOWN_HORIZON_DAYS)
+        for day, item in notable.between(now.date(), horizon):
+            if tag and tag not in item.tags:
+                continue
+            start = datetime.datetime(day.year, day.month, day.day, tzinfo=UTC)
+            end = start + datetime.timedelta(days=1)
+            delta = start - now
+            items.append(
+                {
+                    "event_id": notable.occurrence_key(day, item),
+                    "event_type": 1,  # NotableDay
+                    "title": item.local_name,
+                    "description": item.description,
+                    "location": None,
+                    "start_time": start,
+                    "end_time": end,
+                    "is_all_day": True,
+                    "days_remaining": max(delta.days, 0),
+                    "hours_remaining": max(
+                        int(delta.total_seconds() // 3600), 0
+                    ),
+                    "is_ongoing": start <= now < end,
+                    "meta": {
+                        "occurrence_key": notable.occurrence_key(day, item)
+                    },
+                    "account_id": None,
+                    "background": None,
+                    "icon": None,
+                }
+            )
     items.sort(key=lambda row: row["start_time"])
     return items[offset : offset + take], len(items)
 
@@ -746,6 +790,7 @@ async def search(
     tags: list[str],
     start_time: datetime.datetime | None,
     end_time: datetime.datetime | None,
+    notable_day_tag: int | None,
     offset: int,
     take: int,
 ) -> list[dict[str, Any]]:
@@ -797,6 +842,25 @@ async def search(
                         start_time=start,
                         end_time=end,
                     ),
+                }
+            )
+    if query or notable_day_tag is not None:
+        start_day = window[0].date() if window is not None else None
+        end_day = window[1].date() if window is not None else None
+        for day, item in notable.search(
+            query=query,
+            tag=notable_day_tag,
+            start=start_day,
+            end=end_day,
+        ):
+            start = datetime.datetime(day.year, day.month, day.day, tzinfo=UTC)
+            end = start + datetime.timedelta(days=1)
+            rows.append(
+                {
+                    "type": 1,  # NotableDay
+                    "start_time": start,
+                    "end_time": end,
+                    "notable_day": notable.detail_wire(day, item),
                 }
             )
     rows.sort(key=lambda row: row["start_time"])

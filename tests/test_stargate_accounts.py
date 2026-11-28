@@ -118,7 +118,8 @@ async def test_experience_from_earned_points(
     assert history.status_code == 200, history.text
     assert history.headers["x-total"] == "2"
     assert {item["delta"] for item in history.json()} == {100, 50}
-    assert history.json()[0]["bonusMultiplier"] == 1.0
+    assert history.json()[0]["bonus_multiplier"] == 1.0
+    assert history.json()[0]["reason_type"] in {"post", "comment"}
 
 
 @pytest.mark.asyncio

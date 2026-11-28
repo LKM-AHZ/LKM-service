@@ -1,0 +1,5 @@
+# accounts 模块装配清单；读取方 app/modules/spec.py。
+name = "accounts"
+models = [
+    "app.modules.accounts.models",
+]

@@ -1,0 +1,746 @@
+"""账户增强兼容 REST 面（``/stargate``），裸 JSON + 分页总数放 ``X-Total``。
+
+固定路径（``.../overview``、``.../created``、``.../claim``、``.../other``）必须排在
+带 ``{...}`` 的路由之前，否则会被当作实体 id。
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, Body, Depends, Query, Request, Response
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.accounts import service
+from app.modules.accounts.schemas import (
+    AffiliationConsumeIn,
+    AffiliationCreateIn,
+    AffiliationResultIn,
+    ContactIn,
+    NfcAdminRegisterIn,
+    NfcClaimIn,
+    NfcTagIn,
+    NfcTagUpdate,
+    PunishmentCreateIn,
+    PunishmentUpdateIn,
+    StatusIn,
+    VisibilityIn,
+)
+from core.contracts import CurrentUser
+from core.db.session import get_read_session, get_session
+from core.err import BizError, CommonErr
+from core.ports.authz import get_current_user, get_optional_user
+from core.ports.snapshot import get_user_snapshot_by_username
+
+router = APIRouter()
+
+
+def _page(response: Response, rows: list[dict], total: int) -> list[dict]:
+    response.headers["X-Total"] = str(total)
+    return rows
+
+
+def _admin(cur: CurrentUser) -> None:
+    if cur.role != "admin":
+        raise BizError(CommonErr.FORBIDDEN, "admin only")
+
+
+def _client_meta(request: Request) -> dict[str, str | None]:
+    return {
+        "user_agent": request.headers.get("user-agent"),
+        "ip_address": request.client.host if request.client else None,
+    }
+
+
+async def _uid_for(
+    db: AsyncSession, cur: CurrentUser | None, username: str
+) -> uuid.UUID:
+    if username in {"me", "self"}:
+        if cur is None:
+            raise BizError(CommonErr.UNAUTHORIZED, "login required")
+        return cur.id
+    snapshot = await get_user_snapshot_by_username(db, username=username)
+    if snapshot is None:
+        raise BizError(CommonErr.NOT_FOUND, "account not found")
+    return snapshot.user_id
+
+
+def _parse_uuid(value: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        raise BizError(CommonErr.NOT_FOUND, "not found") from None
+
+
+# ── 徽章清单 ─────────────────────────────────────────────────────────
+@router.get("/.well-known/badges")
+async def badges_manifest() -> dict[str, Any]:
+    return {"badges": service.badge_manifest()}
+
+
+@router.get("/stargate/security/preferences")
+async def security_preferences(
+    cur: CurrentUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    del cur
+    return {"mode": "default"}
+
+
+@router.patch("/stargate/security/preferences")
+async def update_security_preferences(
+    payload: dict[str, Any] = Body(...),
+    cur: CurrentUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    del cur
+    return {"mode": payload.get("mode", "default")}
+
+
+# ── 看板 ──────────────────────────────────────────────────────────────
+@router.get("/stargate/accounts/me/board")
+async def get_my_board(
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    return await service.get_board(db, cur.id)
+
+
+@router.put("/stargate/accounts/me/board")
+async def put_my_board(
+    request: Request,
+    items: list[dict[str, Any]] = Body(...),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    saved = await service.put_board(db, cur.id, items)
+    await service.log_action(
+        db, cur.id, "board.update", request_meta=_client_meta(request)
+    )
+    return saved
+
+
+@router.get("/stargate/accounts/{username}/board")
+async def get_board(
+    username: str,
+    cur: CurrentUser | None = Depends(get_optional_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    user_id = await _uid_for(db, cur, username)
+    return await service.get_board(db, user_id)
+
+
+# ── 状态 ──────────────────────────────────────────────────────────────
+@router.get("/stargate/accounts/me/statuses")
+async def get_my_status(
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> dict[str, Any]:
+    status = await service.get_status(db, cur.id)
+    if status is None:
+        raise BizError(CommonErr.NOT_FOUND, "no status")
+    return status
+
+
+@router.post("/stargate/accounts/me/statuses")
+async def create_status(
+    request: Request,
+    payload: StatusIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    status = await service.set_status(db, cur.id, payload, partial=False)
+    await service.log_action(
+        db, cur.id, "status.set", request_meta=_client_meta(request)
+    )
+    return status
+
+
+@router.patch("/stargate/accounts/me/statuses")
+async def patch_status(
+    request: Request,
+    payload: StatusIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    status = await service.set_status(db, cur.id, payload, partial=True)
+    await service.log_action(
+        db, cur.id, "status.update", request_meta=_client_meta(request)
+    )
+    return status
+
+
+@router.delete("/stargate/accounts/me/statuses")
+async def delete_status(
+    request: Request,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.clear_status(db, cur.id)
+    await service.log_action(
+        db, cur.id, "status.clear", request_meta=_client_meta(request)
+    )
+    return {}
+
+
+@router.get("/stargate/accounts/{username}/statuses")
+async def get_status(
+    username: str,
+    cur: CurrentUser | None = Depends(get_optional_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> dict[str, Any]:
+    user_id = await _uid_for(db, cur, username)
+    status = await service.get_status(db, user_id)
+    if status is None:
+        raise BizError(CommonErr.NOT_FOUND, "no status")
+    return status
+
+
+# ── 社会信用 ──────────────────────────────────────────────────────────
+@router.get("/stargate/accounts/me/credits")
+async def my_credits(
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> float:
+    return await service.credit_balance(db, cur.id)
+
+
+@router.get("/stargate/accounts/me/credits/history")
+async def my_credit_history(
+    response: Response,
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=100),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    rows, total = await service.credit_history(
+        db, cur.id, offset=offset, take=take
+    )
+    return _page(response, rows, total)
+
+
+# ── 操作日志 ──────────────────────────────────────────────────────────
+@router.get("/stargate/actions")
+async def action_logs(
+    response: Response,
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=100),
+    action: str | None = Query(default=None, max_length=200),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    rows, total = await service.list_actions(
+        db, cur.id, action=action, offset=offset, take=take
+    )
+    return _page(response, rows, total)
+
+
+# ── 处罚 ──────────────────────────────────────────────────────────────
+@router.get("/stargate/accounts/{username}/punishments/overview")
+async def punishment_overview(
+    username: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> dict[str, Any]:
+    del cur
+    row = await service.punishment_overview(db, username)
+    if row is None:
+        raise BizError(CommonErr.NOT_FOUND, "no active punishment")
+    return row
+
+
+@router.get("/stargate/accounts/{username}/punishments")
+async def list_punishments(
+    username: str,
+    response: Response,
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=100),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    del cur
+    rows, total = await service.list_punishments(
+        db, username, offset=offset, take=take
+    )
+    return _page(response, rows, total)
+
+
+@router.get("/stargate/admin/accounts/punishments/created")
+async def created_punishments(
+    response: Response,
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=100),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    _admin(cur)
+    rows, total = await service.created_punishments(
+        db, cur.id, offset=offset, take=take
+    )
+    return _page(response, rows, total)
+
+
+@router.post("/stargate/admin/accounts/{username}/punishments")
+async def create_punishment(
+    username: str,
+    payload: PunishmentCreateIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _admin(cur)
+    return await service.create_punishment(db, username, cur, payload)
+
+
+@router.patch("/stargate/admin/accounts/{username}/punishments/{punishment_id}")
+async def update_punishment(
+    username: str,
+    punishment_id: uuid.UUID,
+    payload: PunishmentUpdateIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _admin(cur)
+    return await service.update_punishment(db, username, punishment_id, payload)
+
+
+@router.delete("/stargate/admin/accounts/{username}/punishments/{punishment_id}")
+async def delete_punishment(
+    username: str,
+    punishment_id: uuid.UUID,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _admin(cur)
+    await service.delete_punishment(db, username, punishment_id, cur)
+    return {}
+
+
+# ── 从属咒语 ──────────────────────────────────────────────────────────
+@router.get("/stargate/affiliations")
+async def list_affiliations(
+    response: Response,
+    order: str = Query(default="date", pattern="^(date|usage)$"),
+    desc: bool = Query(default=False),
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=100),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    rows, total = await service.list_affiliations(
+        db, cur.id, order=order, desc=desc, offset=offset, take=take
+    )
+    return _page(response, rows, total)
+
+
+@router.post("/stargate/affiliations")
+async def create_affiliation(
+    payload: AffiliationCreateIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _admin(cur)
+    return await service.create_affiliation(db, cur.id, payload)
+
+
+@router.post("/stargate/affiliations/purchase")
+async def purchase_affiliation(
+    cur: CurrentUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    del cur
+    raise BizError(CommonErr.BAD_REQUEST, "积分购买邀请暂未开放")
+
+
+@router.post("/stargate/affiliations/registration-invites/consume")
+async def consume_invite(
+    payload: AffiliationConsumeIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    return await service.consume_invite(db, cur.id, payload.spell)
+
+
+@router.get("/stargate/affiliations/{spell_id}/results")
+async def list_affiliation_results(
+    spell_id: str,
+    response: Response,
+    desc: bool = Query(default=False),
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=100),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    del cur
+    rows, total = await service.list_affiliation_results(
+        db, _parse_uuid(spell_id), desc=desc, offset=offset, take=take
+    )
+    return _page(response, rows, total)
+
+
+@router.post("/stargate/affiliations/{spell}/results")
+async def record_affiliation_result(
+    spell: str,
+    payload: AffiliationResultIn,
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    return await service.record_affiliation_result(
+        db, spell, payload.resource_identifier
+    )
+
+
+@router.get("/stargate/affiliations/{spell_id}")
+async def get_affiliation(
+    spell_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> dict[str, Any]:
+    del cur
+    return await service.get_affiliation(db, _parse_uuid(spell_id))
+
+
+@router.delete("/stargate/affiliations/{spell_id}")
+async def delete_affiliation(
+    spell_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _admin(cur)
+    await service.delete_affiliation(db, _parse_uuid(spell_id), cur)
+    return {}
+
+
+# ── 联系人 ────────────────────────────────────────────────────────────
+@router.get("/stargate/contacts")
+async def list_contacts(
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    return await service.list_contacts(db, cur)
+
+
+@router.post("/stargate/contacts")
+async def add_contact(
+    payload: ContactIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    return await service.add_contact(db, cur, payload)
+
+
+@router.post("/stargate/contacts/{contact_id}/verify")
+async def verify_contact(
+    contact_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.update_contact(db, cur, contact_id, mark_verified=True)
+    return {}
+
+
+@router.post("/stargate/contacts/{contact_id}/primary")
+async def primary_contact(
+    contact_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.update_contact(db, cur, contact_id, make_primary=True)
+    return {}
+
+
+@router.post("/stargate/contacts/{contact_id}/public")
+async def make_contact_public(
+    contact_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.update_contact(db, cur, contact_id, public=True)
+    return {}
+
+
+@router.delete("/stargate/contacts/{contact_id}/public")
+async def make_contact_private(
+    contact_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.update_contact(db, cur, contact_id, public=False)
+    return {}
+
+
+@router.delete("/stargate/contacts/{contact_id}")
+async def delete_contact(
+    contact_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.delete_contact(db, cur, contact_id)
+    return {}
+
+
+# ── 连接 ──────────────────────────────────────────────────────────────
+@router.get("/stargate/connections")
+async def list_connections(
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    return await service.list_connections(db, cur)
+
+
+@router.get("/stargate/accounts/{username}/connections")
+async def public_connections(
+    username: str,
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    return await service.public_connections(db, username)
+
+
+@router.post("/stargate/connections/{connection_id}/visibility")
+async def connection_visibility(
+    connection_id: uuid.UUID,
+    payload: VisibilityIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.set_connection_visibility(
+        db, cur, connection_id, is_public=payload.is_public
+    )
+    return {}
+
+
+@router.delete("/stargate/connections/{connection_id}")
+async def delete_connection(
+    connection_id: uuid.UUID,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.delete_connection(db, cur, connection_id)
+    return {}
+
+
+# ── NFC 护照 ──────────────────────────────────────────────────────────
+@router.get("/stargate/nfc/tags")
+async def list_tags(
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    return await service.list_my_tags(db, cur.id)
+
+
+@router.post("/stargate/nfc/tags")
+async def register_tag(
+    payload: NfcTagIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    return await service.register_tag(db, cur.id, payload)
+
+
+@router.post("/stargate/nfc/tags/claim")
+async def claim_tag(
+    payload: NfcClaimIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.claim_tag(db, cur.id, payload.uid, payload.record_id)
+    return {}
+
+
+@router.get("/stargate/nfc/tags/{tag_id}")
+async def scan_tag(
+    tag_id: str,
+    request: Request,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    del cur
+    return await service.scan_tag(db, tag_id, str(request.base_url))
+
+
+@router.patch("/stargate/nfc/tags/{tag_id}")
+async def update_tag(
+    tag_id: str,
+    payload: NfcTagUpdate,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    return await service.update_tag(db, cur.id, tag_id, payload)
+
+
+@router.post("/stargate/nfc/tags/{tag_id}/lock")
+async def lock_tag(
+    tag_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.lock_tag(db, cur.id, tag_id)
+    return {}
+
+
+@router.delete("/stargate/nfc/tags/{tag_id}")
+async def delete_tag(
+    tag_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.delete_tag(db, cur.id, tag_id)
+    return {}
+
+
+@router.get("/stargate/nfc")
+async def scan_by_params(
+    request: Request,
+    uid: str | None = Query(default=None),
+    tag: str | None = Query(default=None),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    del cur
+    value = uid or tag
+    if not value:
+        raise BizError(CommonErr.INVALID_INPUT, "uid required")
+    return await service.scan_by_uid(db, value, str(request.base_url))
+
+
+@router.post("/stargate/admin/nfc/tags")
+async def admin_register_tag(
+    payload: NfcAdminRegisterIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _admin(cur)
+    return await service.admin_register_tag(db, cur, payload)
+
+
+# ── 徽章 ──────────────────────────────────────────────────────────────
+@router.get("/stargate/accounts/{username}/badges")
+async def account_badges(
+    username: str,
+    cur: CurrentUser | None = Depends(get_optional_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    user_id = await _uid_for(db, cur, username)
+    return await service.account_badges(db, user_id)
+
+
+@router.post("/stargate/accounts/me/badges/{badge_id}/active")
+async def activate_badge(
+    badge_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    del badge_id, cur
+    return {}
+
+
+# ── 设备 / 会话 / 授权应用（桌面端目前只读；auth 会话不跨库读）─────────
+@router.get("/stargate/sessions")
+async def sessions(
+    response: Response,
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=100),
+    type: int | None = Query(default=None),
+    clientId: str | None = Query(default=None),
+    includeChildren: bool | None = Query(default=None),
+    cur: CurrentUser = Depends(get_current_user),
+) -> list[dict[str, Any]]:
+    del offset, take, type, clientId, includeChildren, cur
+    response.headers["X-Total"] = "0"
+    return []
+
+
+@router.get("/stargate/sessions/{session_id}/children")
+async def session_children(
+    session_id: str,
+    response: Response,
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=100),
+    cur: CurrentUser = Depends(get_current_user),
+) -> list[dict[str, Any]]:
+    del session_id, offset, take, cur
+    response.headers["X-Total"] = "0"
+    return []
+
+
+@router.delete("/stargate/sessions/other")
+async def revoke_other_sessions(
+    cur: CurrentUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    del cur
+    return {}
+
+
+@router.delete("/stargate/sessions/{session_id}")
+async def revoke_session(
+    session_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    del session_id, cur
+    return {}
+
+
+@router.get("/stargate/devices")
+async def devices(
+    response: Response,
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=100),
+    cur: CurrentUser = Depends(get_current_user),
+) -> list[dict[str, Any]]:
+    del offset, take, cur
+    response.headers["X-Total"] = "0"
+    return []
+
+
+@router.delete("/stargate/devices/other")
+async def revoke_other_devices(
+    cur: CurrentUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    del cur
+    return {}
+
+
+@router.patch("/stargate/devices/{device_id}/label")
+async def update_device_label(
+    device_id: str,
+    label: str = Body(...),
+    cur: CurrentUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    del device_id, label, cur
+    return {}
+
+
+@router.delete("/stargate/devices/{device_id}")
+async def revoke_device(
+    device_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    del device_id, cur
+    return {}
+
+
+@router.get("/stargate/authorized-apps")
+async def authorized_apps(
+    response: Response,
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=100),
+    type: int | None = Query(default=None),
+    cur: CurrentUser = Depends(get_current_user),
+) -> list[dict[str, Any]]:
+    del offset, take, type, cur
+    response.headers["X-Total"] = "0"
+    return []
+
+
+@router.post("/stargate/authorized-apps/{app_id}/scopes")
+async def authorize_app_scopes(
+    app_id: str,
+    payload: dict[str, Any] = Body(...),
+    cur: CurrentUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    del app_id, payload, cur
+    return {}
+
+
+@router.delete("/stargate/authorized-apps/{app_id}")
+async def deauthorize_app(
+    app_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    del app_id, cur
+    return {}

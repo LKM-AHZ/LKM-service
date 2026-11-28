@@ -11,8 +11,11 @@ def __getattr__(name: str) -> Any:
     global _exported_routers
     if name == "ROUTERS":
         if _exported_routers is None:
+            from app.modules.calendar.notable_router import (
+                router as notable_router,
+            )
             from app.modules.calendar.router import router
 
-            _exported_routers = [router]
+            _exported_routers = [router, notable_router]
         return _exported_routers
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -178,7 +178,7 @@ class TestCalendarViews:
             owner_id=None,
             year=2026,
             month=11,
-            include_notable_days=True,
+            include_notable_days=False,
         )
         december = await service.month_entries(
             db,
@@ -186,7 +186,7 @@ class TestCalendarViews:
             owner_id=None,
             year=2026,
             month=12,
-            include_notable_days=True,
+            include_notable_days=False,
         )
         assert [entry["date"].day for entry in november] == [30]
         assert [entry["date"].day for entry in december] == [1]
@@ -220,7 +220,7 @@ class TestCalendarViews:
             db,
             viewer_id=alice.id,
             owner_id=None,
-            include_notable_days=True,
+            include_notable_days=False,
             tag=None,
             offset=0,
             take=10,
@@ -228,6 +228,19 @@ class TestCalendarViews:
         assert total == 1
         assert rows[0]["title"] == "future"
         assert rows[0]["event_type"] == 0
+
+        with_notable, notable_total = await service.countdown(
+            db,
+            viewer_id=alice.id,
+            owner_id=None,
+            include_notable_days=True,
+            tag="Holiday",
+            offset=0,
+            take=100,
+        )
+        assert notable_total > 1
+        assert any(row["event_type"] == 1 for row in with_notable)
+        assert any(row["event_type"] == 0 for row in with_notable)
 
         found = await service.search(
             db,
@@ -237,6 +250,7 @@ class TestCalendarViews:
             tags=[],
             start_time=None,
             end_time=None,
+            notable_day_tag=None,
             offset=0,
             take=10,
         )

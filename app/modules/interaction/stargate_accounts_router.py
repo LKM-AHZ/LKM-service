@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts import badge_rows, credit_balance, credit_level
 from core.contracts import CurrentUser, UserSnapshot
 from core.db.session import get_read_session
 from core.err import BizError, CommonErr
@@ -43,6 +44,8 @@ def _account_payload(
     experience: int = 0,
     level: int = 1,
     leveling_progress: float = 0.0,
+    badges: list[dict[str, Any]] | None = None,
+    social_credits: float = 100.0,
 ) -> dict[str, Any]:
     """``SnAccount`` 的最小兼容形状（必填字段齐全，其余走 SDK 默认值）。
 
@@ -64,8 +67,8 @@ def _account_payload(
         "links": [],
         "experience": experience,
         "level": level,
-        "social_credits": 100.0,
-        "social_credits_level": 0,
+        "social_credits": social_credits,
+        "social_credits_level": credit_level(social_credits),
         "leveling_progress": leveling_progress,
         "created_at": timestamp,
         "updated_at": timestamp,
@@ -81,7 +84,7 @@ def _account_payload(
         "automated_id": None,
         "profile": profile,
         "perk_subscription": None,
-        "badges": [],
+        "badges": badges or [],
         "contacts": [],
         "activated_at": None,
         "created_at": timestamp,
@@ -108,6 +111,8 @@ async def get_my_account(
         experience=experience,
         level=level,
         leveling_progress=progress,
+        badges=badge_rows(cur.id, level),
+        social_credits=await credit_balance(db, cur.id),
     )
 
 
@@ -128,12 +133,12 @@ async def list_my_leveling(
         {
             "id": row["id"],
             "delta": row["delta"],
-            "reasonType": row["ref_type"],
+            "reason_type": row["ref_type"],
             "reason": row["reason"],
-            "bonusMultiplier": 1.0,
-            "createdAt": row["created_at"],
-            "updatedAt": row["created_at"],
-            "deletedAt": None,
+            "bonus_multiplier": 1.0,
+            "created_at": row["created_at"],
+            "updated_at": row["created_at"],
+            "deleted_at": None,
         }
         for row in rows
     ]
@@ -160,4 +165,6 @@ async def get_account_by_username(
         experience=experience,
         level=level,
         leveling_progress=progress,
+        badges=badge_rows(snapshot.user_id, level),
+        social_credits=await credit_balance(db, snapshot.user_id),
     )
