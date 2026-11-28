@@ -10,11 +10,27 @@ import datetime
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+import httpx
+import jwt
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.chat.models import ChatInvite
-from app.modules.chat.schemas import ChatReportRequest, InviteCreateRequest
+from app.modules.chat.models import (
+    ChatCall,
+    ChatGroup,
+    ChatGroupRoom,
+    ChatInvite,
+    ChatMemberState,
+    ChatRoomMls,
+)
+from app.modules.chat.schemas import (
+    ChatReportRequest,
+    GroupIn,
+    GroupPatch,
+    InviteCreateRequest,
+    MemberStateIn,
+)
+from core.config import settings
 from core.db.base import now_iso
 from core.err import BizError, CommonErr
 from core.ports import chat_identity as chat_identity_port
@@ -96,31 +112,44 @@ async def resolve_uids(
     ]
 
 
+def _profile_json(row: dict[str, Any], base_url: str) -> dict[str, Any]:
+    user_id = row["user_id"]
+    tinode_uid = row["tinode_uid"]
+    return {
+        "tinode_uid": f"usr{tinode_uid}" if tinode_uid else None,
+        "account_id": str(user_id),
+        "username": row["username"],
+        "name": row["nickname"] or row["username"],
+        "nickname": row["nickname"],
+        "avatar_url": (
+            f"{base_url}api/v1/auth/avatar/{user_id}"
+            f"?v={row['avatar']}"
+            if row["avatar"]
+            else None
+        ),
+    }
+
+
 async def resolve_profiles(
-    auth_db: AsyncSession, tinode_uids: list[str], *, base_url: str
+    auth_db: AsyncSession,
+    *,
+    tinode_uids: list[str],
+    account_ids: list[uuid.UUID],
+    base_url: str,
 ) -> list[dict[str, Any]]:
-    rows = await chat_identity_port.profiles_by_tinode_uids(
-        auth_db, tinode_uids
-    )
-    out: list[dict[str, Any]] = []
-    for row in rows:
-        user_id = row["user_id"]
-        out.append(
-            {
-                "tinode_uid": f"usr{row['tinode_uid']}",
-                "account_id": str(user_id),
-                "username": row["username"],
-                "name": row["nickname"] or row["username"],
-                "nickname": row["nickname"],
-                "avatar_url": (
-                    f"{base_url}api/v1/auth/avatar/{user_id}"
-                    f"?v={row['avatar']}"
-                    if row["avatar"]
-                    else None
-                ),
-            }
-        )
-    return out
+    """按 Tinode uid 和/或账号 id 解析展示资料；同一用户只返回一次。"""
+    by_user: dict[uuid.UUID, dict[str, Any]] = {}
+    if tinode_uids:
+        for row in await chat_identity_port.profiles_by_tinode_uids(
+            auth_db, tinode_uids
+        ):
+            by_user[row["user_id"]] = row
+    if account_ids:
+        for row in await chat_identity_port.profiles_by_user_ids(
+            auth_db, account_ids
+        ):
+            by_user[row["user_id"]] = row
+    return [_profile_json(row, base_url) for row in by_user.values()]
 
 
 def _invite_json(
@@ -285,3 +314,474 @@ def ban_json(row: dict[str, Any]) -> dict[str, Any]:
         ),
         "active": row["active"],
     }
+
+
+# ── 房间分组 ────────────────────────────────────────────────────────────
+def group_json(
+    row: ChatGroup, room_ids: list[str]
+) -> dict[str, Any]:
+    return {
+        "id": str(row.id),
+        "account_id": str(row.account_id),
+        "name": row.name,
+        "color": row.color,
+        "icon": row.icon,
+        "order": row.order_index,
+        "room_ids": room_ids,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+    }
+
+
+async def list_groups(
+    db: AsyncSession, account_id: uuid.UUID
+) -> list[dict[str, Any]]:
+    groups = (
+        await db.scalars(
+            select(ChatGroup)
+            .where(ChatGroup.account_id == account_id)
+            .order_by(ChatGroup.order_index, ChatGroup.created_at)
+        )
+    ).all()
+    if not groups:
+        return []
+    links = (
+        await db.scalars(
+            select(ChatGroupRoom)
+            .where(ChatGroupRoom.group_id.in_([row.id for row in groups]))
+            .order_by(ChatGroupRoom.position)
+        )
+    ).all()
+    by_group: dict[uuid.UUID, list[str]] = {}
+    for link in links:
+        by_group.setdefault(link.group_id, []).append(link.room_id)
+    return [group_json(row, by_group.get(row.id, [])) for row in groups]
+
+
+async def create_group(
+    db: AsyncSession, account_id: uuid.UUID, payload: GroupIn
+) -> dict[str, Any]:
+    row = ChatGroup(
+        account_id=account_id,
+        name=payload.name,
+        color=payload.color,
+        icon=payload.icon,
+        order_index=payload.order,
+    )
+    db.add(row)
+    await db.flush()
+    return group_json(row, [])
+
+
+async def _own_group(
+    db: AsyncSession, account_id: uuid.UUID, group_id: uuid.UUID
+) -> ChatGroup:
+    row = await db.scalar(
+        select(ChatGroup).where(
+            ChatGroup.id == group_id,
+            ChatGroup.account_id == account_id,
+        )
+    )
+    if row is None:
+        raise BizError(CommonErr.NOT_FOUND, "group not found")
+    return row
+
+
+async def patch_group(
+    db: AsyncSession,
+    account_id: uuid.UUID,
+    group_id: uuid.UUID,
+    payload: GroupPatch,
+) -> dict[str, Any]:
+    row = await _own_group(db, account_id, group_id)
+    fields = payload.model_fields_set
+    if "name" in fields and payload.name is not None:
+        row.name = payload.name
+    if "color" in fields:
+        row.color = payload.color
+    if "icon" in fields:
+        row.icon = payload.icon
+    if "order" in fields and payload.order is not None:
+        row.order_index = payload.order
+    await db.flush()
+    room_ids = (
+        await db.scalars(
+            select(ChatGroupRoom.room_id)
+            .where(ChatGroupRoom.group_id == row.id)
+            .order_by(ChatGroupRoom.position)
+        )
+    ).all()
+    return group_json(row, list(room_ids))
+
+
+async def delete_group(
+    db: AsyncSession, account_id: uuid.UUID, group_id: uuid.UUID
+) -> None:
+    row = await _own_group(db, account_id, group_id)
+    await db.execute(
+        delete(ChatGroupRoom).where(ChatGroupRoom.group_id == row.id)
+    )
+    await db.delete(row)
+    await db.flush()
+
+
+async def set_room_group(
+    db: AsyncSession,
+    account_id: uuid.UUID,
+    room_id: str,
+    group_id: uuid.UUID | None,
+) -> None:
+    if group_id is not None:
+        await _own_group(db, account_id, group_id)
+    own_ids = (
+        await db.scalars(
+            select(ChatGroup.id).where(ChatGroup.account_id == account_id)
+        )
+    ).all()
+    if own_ids:
+        await db.execute(
+            delete(ChatGroupRoom).where(
+                ChatGroupRoom.room_id == room_id,
+                ChatGroupRoom.group_id.in_(own_ids),
+            )
+        )
+    if group_id is not None:
+        db.add(ChatGroupRoom(group_id=group_id, room_id=room_id))
+    await db.flush()
+
+
+# ── 成员状态 / 禁言 ─────────────────────────────────────────────────────
+def _member_state_json(
+    row: ChatMemberState | None, uid: str
+) -> dict[str, Any]:
+    return {
+        "account_id": uid,
+        "notify": row.notify_level if row and row.notify_level is not None else 3,
+        "break_until": row.break_until if row else None,
+        "timeout_until": row.timeout_until if row else None,
+        "nick": row.nick if row else None,
+    }
+
+
+async def list_member_states(
+    db: AsyncSession, room_id: str
+) -> list[dict[str, Any]]:
+    rows = (
+        await db.scalars(
+            select(ChatMemberState).where(ChatMemberState.room_id == room_id)
+        )
+    ).all()
+    return [_member_state_json(row, row.account_id) for row in rows]
+
+
+async def _get_state(
+    db: AsyncSession, room_id: str, uid: str
+) -> ChatMemberState | None:
+    return await db.get(ChatMemberState, (room_id, uid))
+
+
+async def _get_or_create_state(
+    db: AsyncSession, room_id: str, uid: str
+) -> ChatMemberState:
+    row = await _get_state(db, room_id, uid)
+    if row is None:
+        row = ChatMemberState(room_id=room_id, account_id=uid)
+        db.add(row)
+        await db.flush()
+    return row
+
+
+async def patch_member_state(
+    db: AsyncSession, room_id: str, uid: str, payload: MemberStateIn
+) -> dict[str, Any]:
+    row = await _get_or_create_state(db, room_id, uid)
+    fields = payload.model_fields_set
+    if "notify_level" in fields:
+        row.notify_level = payload.notify_level
+    if "break_until" in fields:
+        row.break_until = payload.break_until
+    if "nick" in fields:
+        row.nick = payload.nick
+    await db.flush()
+    return _member_state_json(row, uid)
+
+
+async def clear_member_nick(
+    db: AsyncSession, room_id: str, uid: str
+) -> dict[str, Any]:
+    row = await _get_or_create_state(db, room_id, uid)
+    row.nick = None
+    await db.flush()
+    return _member_state_json(row, uid)
+
+
+async def set_timeout(
+    db: AsyncSession, room_id: str, uid: str, until: datetime.datetime
+) -> dict[str, Any]:
+    row = await _get_or_create_state(db, room_id, uid)
+    row.timeout_until = until
+    await db.flush()
+    return _member_state_json(row, uid)
+
+
+async def clear_timeout(
+    db: AsyncSession, room_id: str, uid: str
+) -> dict[str, Any]:
+    row = await _get_or_create_state(db, room_id, uid)
+    row.timeout_until = None
+    await db.flush()
+    return _member_state_json(row, uid)
+
+
+# ── 房间 MLS 标记 ───────────────────────────────────────────────────────
+def _mls_json(row: ChatRoomMls | None, room_id: str) -> dict[str, Any]:
+    return {
+        "room_id": room_id,
+        "encryption_mode": row.encryption_mode if row else 0,
+        "mls_group_id": row.mls_group_id if row else None,
+    }
+
+
+async def get_mls(db: AsyncSession, room_id: str) -> dict[str, Any]:
+    return _mls_json(await db.get(ChatRoomMls, room_id), room_id)
+
+
+async def list_mls_rooms(db: AsyncSession) -> list[dict[str, Any]]:
+    rows = (
+        await db.scalars(
+            select(ChatRoomMls).where(ChatRoomMls.encryption_mode > 0)
+        )
+    ).all()
+    return [_mls_json(row, row.room_id) for row in rows]
+
+
+async def enable_mls(db: AsyncSession, room_id: str) -> dict[str, Any]:
+    row = await db.get(ChatRoomMls, room_id)
+    if row is None:
+        row = ChatRoomMls(room_id=room_id, encryption_mode=3)
+        db.add(row)
+    else:
+        row.encryption_mode = 3
+    await db.flush()
+    return _mls_json(row, room_id)
+
+
+# ── 通话（LiveKit）─────────────────────────────────────────────────────
+def _livekit_config() -> tuple[str, str, str] | None:
+    url = settings.livekit_url.strip().rstrip("/")
+    key = settings.livekit_api_key.strip()
+    secret = settings.livekit_api_secret.get_secret_value()
+    if not (url and key and secret):
+        return None
+    return url, key, secret
+
+
+def _livekit_token(
+    identity: str,
+    name: str,
+    *,
+    room_name: str,
+    admin: bool,
+    ttl_hours: int = 6,
+) -> str:
+    config = _livekit_config()
+    assert config is not None
+    _, key, secret = config
+    video: dict[str, Any] = {
+        "room": room_name,
+        "roomJoin": True,
+        "canPublish": True,
+        "canSubscribe": True,
+    }
+    if admin:
+        # roomAdmin 管参与者读写；DeleteRoom 另需 roomCreate（LiveKit 1.13 实测）。
+        video = {"roomAdmin": True, "room": room_name, "roomCreate": True}
+    now = datetime.datetime.now(datetime.UTC)
+    return jwt.encode(
+        {
+            "iss": key,
+            "sub": identity,
+            "name": name,
+            "nbf": int(now.timestamp()),
+            "exp": int(
+                (now + datetime.timedelta(hours=ttl_hours)).timestamp()
+            ),
+            "video": video,
+        },
+        secret,
+        algorithm="HS256",
+    )
+
+
+def _call_json(row: ChatCall) -> dict[str, Any]:
+    return {
+        "id": row.call_id,
+        "created_at": row.started_at,
+        "updated_at": row.updated_at,
+        "ended_at": row.ended_at,
+        "sender_id": str(row.created_by),
+        "sender": None,
+        "room_id": row.room_id,
+        "room": None,
+        "upstream_config": None,
+        "provider_name": "livekit",
+        "session_id": row.call_id,
+    }
+
+
+async def _active_call(db: AsyncSession, room_id: str) -> ChatCall | None:
+    return await db.scalar(
+        select(ChatCall)
+        .where(ChatCall.room_id == room_id, ChatCall.ended_at.is_(None))
+        .order_by(ChatCall.started_at.desc())
+        .limit(1)
+    )
+
+
+async def _livekit_twirp(
+    method: str, body: dict[str, Any], *, room_name: str
+) -> dict[str, Any]:
+    config = _livekit_config()
+    if config is None:
+        return {}
+    url, _, _ = config
+    token = _livekit_token(
+        "server", "server", room_name=room_name, admin=True
+    )
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.post(
+                f"{url}/twirp/livekit.RoomService/{method}",
+                json=body,
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            response.raise_for_status()
+            return response.json()
+    except httpx.HTTPError:
+        return {}
+
+
+def _participants_json(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    out = []
+    for row in payload.get("participants", []) or []:
+        if not isinstance(row, dict):
+            continue
+        out.append(
+            {
+                "identity": row.get("identity", ""),
+                "name": row.get("name") or row.get("identity", ""),
+                "joined_at": row.get("joinedAt") or row.get("joined_at"),
+            }
+        )
+    return out
+
+
+async def join_call(
+    db: AsyncSession,
+    room_id: str,
+    *,
+    user_id: uuid.UUID,
+    identity: str,
+    name: str,
+    is_admin: bool,
+) -> dict[str, Any]:
+    config = _livekit_config()
+    if config is None:
+        raise BizError(CommonErr.UNAVAILABLE, "通话服务未配置")
+    url, _, _ = config
+    row = await _active_call(db, room_id)
+    if row is None:
+        row = ChatCall(
+            room_id=room_id,
+            call_id=uuid.uuid4().hex,
+            created_by=user_id,
+        )
+        db.add(row)
+        await db.flush()
+    room_name = f"call:{row.call_id}"
+    payload = await _livekit_twirp(
+        "ListParticipants", {"room": room_name}, room_name=room_name
+    )
+    return {
+        "provider": "livekit",
+        "endpoint": settings.livekit_public_url.strip() or url,
+        "token": _livekit_token(
+            identity, name, room_name=room_name, admin=is_admin
+        ),
+        "call_id": row.call_id,
+        "room_name": room_name,
+        "is_admin": is_admin,
+        "participants": _participants_json(payload),
+    }
+
+
+async def call_participants(
+    db: AsyncSession, room_id: str
+) -> list[dict[str, Any]]:
+    row = await _active_call(db, room_id)
+    if row is None or _livekit_config() is None:
+        return []
+    payload = await _livekit_twirp(
+        "ListParticipants",
+        {"room": f"call:{row.call_id}"},
+        room_name=f"call:{row.call_id}",
+    )
+    return _participants_json(payload)
+
+
+async def current_call(
+    db: AsyncSession, room_id: str
+) -> dict[str, Any]:
+    row = await _active_call(db, room_id)
+    if row is None:
+        raise BizError(CommonErr.NOT_FOUND, "no active call")
+    return _call_json(row)
+
+
+async def end_call(db: AsyncSession, room_id: str) -> None:
+    row = await _active_call(db, room_id)
+    if row is None:
+        return
+    row.ended_at = now_iso()
+    await db.flush()
+    await _livekit_twirp(
+        "DeleteRoom",
+        {"room": f"call:{row.call_id}"},
+        room_name=f"call:{row.call_id}",
+    )
+
+
+async def set_participant_publish(
+    db: AsyncSession, room_id: str, identity: str, *, enabled: bool
+) -> None:
+    row = await _active_call(db, room_id)
+    if row is None:
+        raise BizError(CommonErr.NOT_FOUND, "no active call")
+    room_name = f"call:{row.call_id}"
+    await _livekit_twirp(
+        "UpdateParticipant",
+        {
+            "room": room_name,
+            "identity": identity,
+            "permission": {
+                "canPublish": enabled,
+                "canSubscribe": True,
+                "canPublishData": enabled,
+            },
+        },
+        room_name=room_name,
+    )
+
+
+async def kick_participant(
+    db: AsyncSession, room_id: str, identity: str
+) -> None:
+    row = await _active_call(db, room_id)
+    if row is None:
+        raise BizError(CommonErr.NOT_FOUND, "no active call")
+    room_name = f"call:{row.call_id}"
+    await _livekit_twirp(
+        "RemoveParticipant",
+        {"room": room_name, "identity": identity},
+        room_name=room_name,
+    )

@@ -1,0 +1,5 @@
+# activity 模块装配清单；读取方 app/modules/spec.py。
+name = "activity"
+models = [
+    "app.modules.activity.models",
+]

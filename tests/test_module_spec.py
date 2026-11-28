@@ -22,6 +22,7 @@ from core.plugins.manifest import ManifestError
 # ── 拆分前的字面量（顺序即语义：路由注册顺序 / 错误码导入顺序）─────────────
 _LEGACY_MODULES = (
     "accounts",
+    "activity",
     "admin",
     "blog",
     "calendar",
@@ -29,6 +30,7 @@ _LEGACY_MODULES = (
     "columns",
     "comment",
     "content",
+    "e2ee",
     "exam",
     "feed",
     "files",
@@ -67,6 +69,7 @@ _LEGACY_ERROR_MODULES = (
 
 _LEGACY_MODEL_MODULES = (
     "app.modules.accounts.models",
+    "app.modules.activity.models",
     "app.modules.admin.models",
     # 步骤 9 切片 3：博客模型迁出 content（表名不变，无需迁移）
     "app.modules.blog.models",
@@ -77,6 +80,7 @@ _LEGACY_MODEL_MODULES = (
     "app.modules.comment.models",
     "app.modules.content.articles.models",
     "app.modules.content.models",
+    "app.modules.e2ee.models",
     "app.modules.exam.models",
     "app.modules.feed.models",
     "app.modules.files.models",

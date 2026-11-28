@@ -1,0 +1,5 @@
+# e2ee 模块装配清单；读取方 app/modules/spec.py。
+name = "e2ee"
+models = [
+    "app.modules.e2ee.models",
+]

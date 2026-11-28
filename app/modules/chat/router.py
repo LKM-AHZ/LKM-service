@@ -23,10 +23,16 @@ from app.modules.chat import service
 from app.modules.chat.schemas import (
     ChatBanRequest,
     ChatReportRequest,
+    GroupIn,
+    GroupPatch,
     InviteCreateRequest,
+    MemberStateIn,
     ProfileResolveRequest,
+    RoomGroupIn,
+    TimeoutIn,
     UidResolveRequest,
 )
+from app.modules.e2ee import register_group_device
 from core.contracts import CurrentUser
 from core.db.session import get_read_session, get_session
 from core.err import BizError, CommonErr
@@ -97,7 +103,10 @@ async def resolve_profiles(
 ) -> JSONResponse:
     return _json(
         await service.resolve_profiles(
-            auth, payload.tinode_uids, base_url=str(request.base_url)
+            auth,
+            tinode_uids=payload.tinode_uids,
+            account_ids=payload.account_ids,
+            base_url=str(request.base_url),
         )
     )
 
@@ -218,3 +227,279 @@ async def clear_ban(
     auth: AsyncSession = Depends(get_chat_auth_session),
 ) -> JSONResponse:
     return _json({"removed": await chat_identity_port.clear_ban(auth, user_id)})
+
+
+# ── 房间分组 ────────────────────────────────────────────────────────────
+@router.get("/groups")
+async def list_groups(
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> JSONResponse:
+    return _json(await service.list_groups(db, cur.id))
+
+
+@router.post("/groups")
+async def create_group(
+    payload: GroupIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    return _json(await service.create_group(db, cur.id, payload))
+
+
+@router.patch("/groups/{group_id}")
+async def patch_group(
+    group_id: uuid.UUID,
+    payload: GroupPatch,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    return _json(await service.patch_group(db, cur.id, group_id, payload))
+
+
+@router.delete("/groups/{group_id}")
+async def delete_group(
+    group_id: uuid.UUID,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    await service.delete_group(db, cur.id, group_id)
+    return _json({"ok": True})
+
+
+@router.patch("/rooms/{room_id}/group")
+async def set_room_group(
+    room_id: str,
+    payload: RoomGroupIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    await service.set_room_group(db, cur.id, room_id, payload.group_id)
+    return _json({"ok": True})
+
+
+# ── 成员状态 / 禁言 ─────────────────────────────────────────────────────
+@router.get("/rooms/{room_id}/members/state")
+async def list_member_states(
+    room_id: str,
+    _cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> JSONResponse:
+    return _json(await service.list_member_states(db, room_id))
+
+
+@router.patch("/rooms/{room_id}/members/{account_id}/state")
+async def patch_member_state(
+    room_id: str,
+    account_id: str,
+    payload: MemberStateIn,
+    _cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    return _json(
+        await service.patch_member_state(db, room_id, account_id, payload)
+    )
+
+
+@router.delete("/rooms/{room_id}/members/{account_id}/nick")
+async def clear_member_nick(
+    room_id: str,
+    account_id: str,
+    _cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    return _json(await service.clear_member_nick(db, room_id, account_id))
+
+
+@router.post("/rooms/{room_id}/members/{account_id}/timeout")
+async def set_timeout(
+    room_id: str,
+    account_id: str,
+    payload: TimeoutIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    # LKM 拿不到 Tinode 的房主/管理员位；在接入 Tinode 管理面前只允许平台管理员，
+    # 避免任意登录用户禁言他人。
+    if cur.role != "admin":
+        raise BizError(CommonErr.FORBIDDEN, "admin only")
+    return _json(
+        await service.set_timeout(
+            db, room_id, account_id, payload.timeout_until
+        )
+    )
+
+
+@router.delete("/rooms/{room_id}/members/{account_id}/timeout")
+async def clear_timeout(
+    room_id: str,
+    account_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    if cur.role != "admin":
+        raise BizError(CommonErr.FORBIDDEN, "admin only")
+    return _json(await service.clear_timeout(db, room_id, account_id))
+
+
+# ── 房间 MLS ────────────────────────────────────────────────────────────
+@router.post("/rooms/{room_id}/mls/enable")
+async def enable_mls(
+    room_id: str,
+    _cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    return _json(await service.enable_mls(db, room_id))
+
+
+@router.get("/rooms/mls")
+async def list_mls_rooms(
+    _cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> JSONResponse:
+    return _json(await service.list_mls_rooms(db))
+
+
+@router.get("/rooms/{room_id}/mls")
+async def get_mls(
+    room_id: str,
+    _cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> JSONResponse:
+    return _json(await service.get_mls(db, room_id))
+
+
+@router.post("/rooms/{room_id}/devices/me/joined")
+async def register_mls_device(
+    room_id: str,
+    payload: dict[str, object],
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    device_id = payload.get("mls_device_id")
+    if not isinstance(device_id, str) or not device_id:
+        raise BizError(CommonErr.INVALID_INPUT, "mls_device_id required")
+    epoch = payload.get("epoch")
+    await register_group_device(
+        db,
+        account_id=cur.id,
+        room_id=room_id,
+        device_id=device_id,
+        epoch=epoch if isinstance(epoch, int) else 0,
+    )
+    return _json({"ok": True})
+
+
+# ── 通话（LiveKit）───────────────────────────────────────────────────────
+async def _call_identity(
+    cur: CurrentUser, auth: AsyncSession
+) -> tuple[str, str]:
+    uid = (await chat_identity_port.resolve_uids(auth, [cur.id])).get(cur.id)
+    identity = f"usr{uid}" if uid else str(cur.id)
+    profiles = await chat_identity_port.profiles_by_user_ids(auth, [cur.id])
+    name = identity
+    if profiles:
+        name = profiles[0]["nickname"] or profiles[0]["username"]
+    return identity, name
+
+
+@router.get("/realtime/{room_id}/join")
+async def join_realtime_call(
+    room_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+    auth: AsyncSession = Depends(get_chat_auth_read_session),
+) -> JSONResponse:
+    identity, name = await _call_identity(cur, auth)
+    return _json(
+        await service.join_call(
+            db,
+            room_id,
+            user_id=cur.id,
+            identity=identity,
+            name=name,
+            is_admin=cur.role == "admin",
+        )
+    )
+
+
+@router.get("/realtime/{room_id}/participants")
+async def realtime_participants(
+    room_id: str,
+    _cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> JSONResponse:
+    return _json(await service.call_participants(db, room_id))
+
+
+@router.get("/realtime/{room_id}")
+async def current_realtime_call(
+    room_id: str,
+    _cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> JSONResponse:
+    return _json(await service.current_call(db, room_id))
+
+
+@router.delete("/realtime/{room_id}")
+async def end_realtime_call(
+    room_id: str,
+    _cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    await service.end_call(db, room_id)
+    return _json({"ok": True})
+
+
+@router.post("/realtime/{room_id}/mute/{account_id}")
+async def mute_participant(
+    room_id: str,
+    account_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    if cur.role != "admin":
+        raise BizError(CommonErr.FORBIDDEN, "admin only")
+    await service.set_participant_publish(
+        db, room_id, account_id, enabled=False
+    )
+    return _json({"ok": True})
+
+
+@router.post("/realtime/{room_id}/unmute/{account_id}")
+async def unmute_participant(
+    room_id: str,
+    account_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    if cur.role != "admin":
+        raise BizError(CommonErr.FORBIDDEN, "admin only")
+    await service.set_participant_publish(
+        db, room_id, account_id, enabled=True
+    )
+    return _json({"ok": True})
+
+
+@router.post("/realtime/{room_id}/kick/{account_id}")
+async def kick_participant(
+    room_id: str,
+    account_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    if cur.role != "admin":
+        raise BizError(CommonErr.FORBIDDEN, "admin only")
+    await service.kick_participant(db, room_id, account_id)
+    return _json({"ok": True})
+
+
+@router.post("/realtime/{room_id}/invite/{account_id}")
+async def invite_to_call(
+    room_id: str,
+    account_id: str,
+    _cur: CurrentUser = Depends(get_current_user),
+) -> JSONResponse:
+    # 桌面只把邀请当作「加入同一 LiveKit 房」，被邀请者由通知系统触达；
+    # 这里不额外推送，加入时 join 会实时出现在参与者列表。
+    return _json({"ok": True})

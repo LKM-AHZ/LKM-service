@@ -322,6 +322,14 @@ class Settings(BaseSettings):
     # ``/api/v1/auth/internal/tinode/*``，未配置 → 该面 fail-closed 401。
     # 网关已拦截 ``/api/v1/auth/internal/``，这是内网第二道。
     tinode_auth_token: SecretStr = SecretStr("")
+    # LiveKit 通话：``/chat/realtime/*`` 需要签发房间 token 并调用 RoomService。
+    # 未配置 → 通话接口 fail-closed 503，不静默假装成功。
+    livekit_url: str = ""
+    # 下发给客户端的 WebSocket 地址（ws:// 或 wss://）。容器内地址通常无法被客户端
+    # 解析，故与 livekit_url 分开；留空则回落到 livekit_url。
+    livekit_public_url: str = ""
+    livekit_api_key: str = ""
+    livekit_api_secret: SecretStr = SecretStr("")
     # bot 产出媒体的入库约束：单对象上限与保留期（小时，0 = 不自动过期）。
     # 保留期到点后由清理任务删除；对象本身仍受 ``storage`` 后端（Local/S3）生命周期约束。
     bot_media_max_bytes: int = 32 * 1024 * 1024
@@ -466,6 +474,18 @@ class Settings(BaseSettings):
         tinode_token = reveal(self.tinode_auth_token)
         if tinode_token and (len(tinode_token) < 32 or _bad(tinode_token)):
             insecure.append("tinode_auth_token(too short or placeholder)")
+        # LiveKit 签名密钥：启用通话即必须达到 HS256 推荐强度。
+        livekit_secret = reveal(self.livekit_api_secret)
+        if livekit_secret and (
+            len(livekit_secret) < 32 or _bad(livekit_secret)
+        ):
+            insecure.append("livekit_api_secret(too short or placeholder)")
+        if self.livekit_url and not (
+            self.livekit_api_key and livekit_secret
+        ):
+            insecure.append(
+                "livekit_api_key/livekit_api_secret(required with livekit_url)"
+            )
         if self.prefect_enabled and (
             not self.prefect_api_url or not self.prefect_deployment
         ):

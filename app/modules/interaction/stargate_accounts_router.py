@@ -144,6 +144,33 @@ async def list_my_leveling(
     ]
 
 
+@router.get("/id/{user_id}")
+async def get_account_by_id(
+    user_id: uuid.UUID,
+    request: Request,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> dict[str, Any]:
+    """``SnAccount`` by uuid（桌面 ``accounts.getAccountById`` 的路径）。"""
+    snapshot = await get_user_snapshot(db, user_id=user_id)
+    if snapshot is None:
+        raise BizError(CommonErr.NOT_FOUND, "account not found")
+    experience, level, progress = await points_port.experience_progress(
+        db, user_id=user_id
+    )
+    return _account_payload(
+        snapshot,
+        user_id,
+        base_url=str(request.base_url),
+        timestamp=datetime.datetime.now(datetime.UTC),
+        experience=experience,
+        level=level,
+        leveling_progress=progress,
+        badges=badge_rows(user_id, level),
+        social_credits=await credit_balance(db, user_id),
+    )
+
+
 @router.get("/{username}")
 async def get_account_by_username(
     username: str,

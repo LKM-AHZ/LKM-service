@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime
 import uuid
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class UidResolveRequest(BaseModel):
@@ -13,7 +13,42 @@ class UidResolveRequest(BaseModel):
 
 
 class ProfileResolveRequest(BaseModel):
-    tinode_uids: list[str] = Field(min_length=1, max_length=200)
+    tinode_uids: list[str] = Field(default_factory=list, max_length=200)
+    account_ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)
+
+    @model_validator(mode="after")
+    def _at_least_one(self) -> ProfileResolveRequest:
+        if not self.tinode_uids and not self.account_ids:
+            raise ValueError("tinode_uids 与 account_ids 至少提供一个")
+        return self
+
+
+class GroupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    color: str | None = Field(default=None, max_length=32)
+    icon: str | None = Field(default=None, max_length=200)
+    order: int = 0
+
+
+class GroupPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    color: str | None = Field(default=None, max_length=32)
+    icon: str | None = Field(default=None, max_length=200)
+    order: int | None = None
+
+
+class RoomGroupIn(BaseModel):
+    group_id: uuid.UUID | None = None
+
+
+class MemberStateIn(BaseModel):
+    notify_level: int | None = Field(default=None, ge=0, le=3)
+    break_until: datetime.datetime | None = None
+    nick: str | None = Field(default=None, max_length=100)
+
+
+class TimeoutIn(BaseModel):
+    timeout_until: datetime.datetime
 
 
 class InviteCreateRequest(BaseModel):
