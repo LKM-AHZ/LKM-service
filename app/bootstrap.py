@@ -443,6 +443,27 @@ class _ContentReadImpl:
 
         return await get_item_info(db, item_id)
 
+    async def author_totals(
+        self, db: AsyncSession, author_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, tuple[int, int]]:
+        from app.modules.content.read_api import author_totals
+
+        return await author_totals(db, author_ids)
+
+    async def daily_published_counts(
+        self,
+        db: AsyncSession,
+        author_ids: list[uuid.UUID],
+        *,
+        start: Any,
+        end: Any,
+    ) -> dict[Any, int]:
+        from app.modules.content.read_api import daily_published_counts
+
+        return await daily_published_counts(
+            db, author_ids, start=start, end=end
+        )
+
     async def find_board_id(self, db: AsyncSession, slug: str) -> uuid.UUID | None:
         from app.modules.content.read_api import find_board_id
 

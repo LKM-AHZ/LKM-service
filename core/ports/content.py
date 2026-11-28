@@ -199,6 +199,26 @@ async def get_item_info(db: AsyncSession, item_id: uuid.UUID) -> Any:
     return await get("content_read").get_item_info(db, item_id)
 
 
+async def author_totals(
+    db: AsyncSession, author_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, tuple[int, int]]:
+    """按作者汇总已发布内容的 ``(条目数, 点赞数)``；无作者返回空表。"""
+    return await get("content_read").author_totals(db, author_ids)
+
+
+async def daily_published_counts(
+    db: AsyncSession,
+    author_ids: list[uuid.UUID],
+    *,
+    start: Any,
+    end: Any,
+) -> dict[Any, int]:
+    """作者集合在窗口内按 UTC 日期分桶的已发布条目数。"""
+    return await get("content_read").daily_published_counts(
+        db, author_ids, start=start, end=end
+    )
+
+
 async def ensure_board(db: AsyncSession, slug: str) -> uuid.UUID:
     """按 slug 取板块 id，不存在则原子创建（博客发布用）。"""
     return await get("content_write").ensure_board(db, slug)

@@ -16,6 +16,319 @@
         "title": "AcceptIn",
         "type": "object"
       },
+      "AccountOut": {
+        "description": "``SnAccount`` 的最小兼容形状（desktop 解析要求必填字段均在）。",
+        "properties": {
+          "activated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activated At"
+          },
+          "automated_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Automated Id"
+          },
+          "badges": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Badges",
+            "type": "array"
+          },
+          "contacts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Contacts",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_superuser": {
+            "default": false,
+            "title": "Is Superuser",
+            "type": "boolean"
+          },
+          "language": {
+            "default": "zh_CN",
+            "title": "Language",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nick": {
+            "title": "Nick",
+            "type": "string"
+          },
+          "perk_subscription": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Perk Subscription"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/AccountProfileOut"
+          },
+          "region": {
+            "default": "",
+            "title": "Region",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "nick",
+          "profile",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AccountOut",
+        "type": "object"
+      },
+      "AccountProfileOut": {
+        "description": "``SnAccountProfile`` 的最小兼容形状（必填字段齐全）。",
+        "properties": {
+          "active_badge": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Badge"
+          },
+          "background": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background"
+          },
+          "bio": {
+            "default": "",
+            "title": "Bio",
+            "type": "string"
+          },
+          "birthday": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birthday"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "experience": {
+            "default": 0,
+            "title": "Experience",
+            "type": "integer"
+          },
+          "first_name": {
+            "default": "",
+            "title": "First Name",
+            "type": "string"
+          },
+          "gender": {
+            "default": "",
+            "title": "Gender",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_name": {
+            "default": "",
+            "title": "Last Name",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "level": {
+            "default": 0,
+            "title": "Level",
+            "type": "integer"
+          },
+          "leveling_progress": {
+            "default": 0,
+            "title": "Leveling Progress",
+            "type": "number"
+          },
+          "links": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "location": {
+            "default": "",
+            "title": "Location",
+            "type": "string"
+          },
+          "middle_name": {
+            "default": "",
+            "title": "Middle Name",
+            "type": "string"
+          },
+          "picture": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picture"
+          },
+          "pronouns": {
+            "default": "",
+            "title": "Pronouns",
+            "type": "string"
+          },
+          "social_credits": {
+            "default": 100,
+            "title": "Social Credits",
+            "type": "number"
+          },
+          "social_credits_level": {
+            "default": 0,
+            "title": "Social Credits Level",
+            "type": "integer"
+          },
+          "time_zone": {
+            "default": "",
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "username_color": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username Color"
+          },
+          "verification": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AccountProfileOut",
+        "type": "object"
+      },
       "AchievementOut": {
         "properties": {
           "category": {
@@ -6755,6 +7068,24 @@
         "title": "Body_review_uploaded_file_api_v1_files__file_id__review_post",
         "type": "object"
       },
+      "Body_update_read_status_api_v1_sphere_publishers__publisher_name__subscription_read_status_put": {
+        "properties": {
+          "last_read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Read At"
+          }
+        },
+        "title": "Body_update_read_status_api_v1_sphere_publishers__publisher_name__subscription_read_status_put",
+        "type": "object"
+      },
       "Body_upload_file_api_v1_files_post": {
         "properties": {
           "category_id": {
@@ -8455,6 +8786,21 @@
         "title": "DimUserRow",
         "type": "object"
       },
+      "DomainCreate": {
+        "properties": {
+          "domain": {
+            "maxLength": 253,
+            "minLength": 1,
+            "title": "Domain",
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain"
+        ],
+        "title": "DomainCreate",
+        "type": "object"
+      },
       "DownloadUrlInfo": {
         "description": "下载 URL 描述对象：frontend 依 kind 分叉下载方式。",
         "properties": {
@@ -9669,6 +10015,19 @@
         "title": "FavoriteState",
         "type": "object"
       },
+      "FeatureToggle": {
+        "properties": {
+          "flag": {
+            "title": "Flag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "flag"
+        ],
+        "title": "FeatureToggle",
+        "type": "object"
+      },
       "FeaturesPatch": {
         "description": "``{feature_key: bool}``；键长 1-40、字符集 ``[a-z0-9_.-]``，最多 50 个。\n\nPATCH 语义为**合并**：只覆盖请求里给出的键，未给出的保持原值；置 false 即关闭。",
         "patternProperties": {
@@ -10015,6 +10374,47 @@
         "title": "FileInfo",
         "type": "object"
       },
+      "FileRefOut": {
+        "description": "``SnCloudFileReference`` 的最小兼容形状；desktop 用 ``id`` 走 LKM 文件预览。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "mime_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime Type"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "FileRefOut",
+        "type": "object"
+      },
       "FileStatus": {
         "enum": [
           "pending",
@@ -10337,6 +10737,57 @@
         "title": "HealthData",
         "type": "object"
       },
+      "HeatmapItemOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "count"
+        ],
+        "title": "HeatmapItemOut",
+        "type": "object"
+      },
+      "HeatmapOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HeatmapItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "period_end": {
+            "format": "date-time",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date-time",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "unit": {
+            "default": "day",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period_start",
+          "period_end"
+        ],
+        "title": "HeatmapOut",
+        "type": "object"
+      },
       "HistoryItem": {
         "properties": {
           "board_id": {
@@ -10405,6 +10856,71 @@
         "title": "ImportQuestionsRequest",
         "type": "object"
       },
+      "IndividualPublisherCreate": {
+        "properties": {
+          "background_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Id"
+          },
+          "bio": {
+            "default": "",
+            "title": "Bio",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 32,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "nick": {
+            "default": "",
+            "title": "Nick",
+            "type": "string"
+          },
+          "picture_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picture Id"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "IndividualPublisherCreate",
+        "type": "object"
+      },
+      "InviteCreate": {
+        "properties": {
+          "related_user_id": {
+            "title": "Related User Id",
+            "type": "string"
+          },
+          "role": {
+            "default": 0,
+            "title": "Role",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "related_user_id"
+        ],
+        "title": "InviteCreate",
+        "type": "object"
+      },
       "InviteCreateRequest": {
         "properties": {
           "role": {
@@ -10442,6 +10958,59 @@
           "user_id"
         ],
         "title": "InviteCreateRequest",
+        "type": "object"
+      },
+      "LeaderboardEntryOut": {
+        "properties": {
+          "grade": {
+            "title": "Grade",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nick": {
+            "title": "Nick",
+            "type": "string"
+          },
+          "percentile": {
+            "title": "Percentile",
+            "type": "number"
+          },
+          "picture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publisher_id": {
+            "title": "Publisher Id",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "number"
+          }
+        },
+        "required": [
+          "publisher_id",
+          "name",
+          "nick",
+          "rating",
+          "rank",
+          "percentile",
+          "grade"
+        ],
+        "title": "LeaderboardEntryOut",
         "type": "object"
       },
       "LedgerEntry": {
@@ -10906,6 +11475,85 @@
         "title": "MemberClaim",
         "type": "object"
       },
+      "MemberOut": {
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "joined_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Joined At"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublisherOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publisher_id": {
+            "title": "Publisher Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "publisher_id",
+          "account_id",
+          "role",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "MemberOut",
+        "type": "object"
+      },
       "MemberRoleUpdate": {
         "properties": {
           "role": {
@@ -11088,6 +11736,19 @@
           "created_at"
         ],
         "title": "NotificationOut",
+        "type": "object"
+      },
+      "NotifyUpdate": {
+        "properties": {
+          "notify": {
+            "title": "Notify",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "notify"
+        ],
+        "title": "NotifyUpdate",
         "type": "object"
       },
       "PageData_AdminAttemptOut_": {
@@ -12733,6 +13394,154 @@
         "title": "ProjectUpdateOut",
         "type": "object"
       },
+      "PublisherOut": {
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "background": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bio": {
+            "default": "",
+            "title": "Bio",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nick": {
+            "title": "Nick",
+            "type": "string"
+          },
+          "picture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "default": 0,
+            "title": "Type",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "nick",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PublisherOut",
+        "type": "object"
+      },
+      "PublisherUpdate": {
+        "properties": {
+          "background_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Id"
+          },
+          "bio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bio"
+          },
+          "nick": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nick"
+          },
+          "picture_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picture Id"
+          }
+        },
+        "title": "PublisherUpdate",
+        "type": "object"
+      },
       "QuestionDetail": {
         "properties": {
           "accepted_answer_id": {
@@ -13136,6 +13945,80 @@
         "title": "QuotaItem",
         "type": "object"
       },
+      "QuotaOut": {
+        "properties": {
+          "level": {
+            "default": 0,
+            "title": "Level",
+            "type": "integer"
+          },
+          "perk_level": {
+            "default": 0,
+            "title": "Perk Level",
+            "type": "integer"
+          },
+          "records": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "remaining": {
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "used",
+          "remaining"
+        ],
+        "title": "QuotaOut",
+        "type": "object"
+      },
+      "RatingOverviewOut": {
+        "properties": {
+          "grade": {
+            "title": "Grade",
+            "type": "string"
+          },
+          "percentile": {
+            "title": "Percentile",
+            "type": "number"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "number"
+          },
+          "total_publishers": {
+            "title": "Total Publishers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rating",
+          "rank",
+          "total_publishers",
+          "percentile",
+          "grade"
+        ],
+        "title": "RatingOverviewOut",
+        "type": "object"
+      },
       "ReadyData": {
         "description": "readiness 响应：复合硬依赖（DB/Redis/Pulsar/AUTH/验签公钥）状态 + 软依赖告知。",
         "properties": {
@@ -13311,6 +14194,23 @@
           "registered_at"
         ],
         "title": "RegistrationOut",
+        "type": "object"
+      },
+      "RejectFollowRequest": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "title": "RejectFollowRequest",
         "type": "object"
       },
       "RelationshipAliasUpdate": {
@@ -14695,6 +15595,37 @@
         "title": "StargateRelationshipOut",
         "type": "object"
       },
+      "StatsOut": {
+        "properties": {
+          "downvote_received": {
+            "default": 0,
+            "title": "Downvote Received",
+            "type": "integer"
+          },
+          "posts_created": {
+            "default": 0,
+            "title": "Posts Created",
+            "type": "integer"
+          },
+          "sticker_packs_created": {
+            "default": 0,
+            "title": "Sticker Packs Created",
+            "type": "integer"
+          },
+          "stickers_created": {
+            "default": 0,
+            "title": "Stickers Created",
+            "type": "integer"
+          },
+          "upvote_received": {
+            "default": 0,
+            "title": "Upvote Received",
+            "type": "integer"
+          }
+        },
+        "title": "StatsOut",
+        "type": "object"
+      },
       "SubmitAnswersRequest": {
         "properties": {
           "answers": {
@@ -14788,6 +15719,28 @@
         "title": "SubmitResult",
         "type": "object"
       },
+      "SubscriberOut": {
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subscription": {
+            "$ref": "#/components/schemas/SubscriptionOut"
+          }
+        },
+        "required": [
+          "subscription"
+        ],
+        "title": "SubscriberOut",
+        "type": "object"
+      },
       "SubscriptionItem": {
         "description": "「我的订阅」列表项。",
         "properties": {
@@ -14816,6 +15769,213 @@
           "created_at"
         ],
         "title": "SubscriptionItem",
+        "type": "object"
+      },
+      "SubscriptionOut": {
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_pending": {
+            "default": false,
+            "title": "Is Pending",
+            "type": "boolean"
+          },
+          "last_read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Read At"
+          },
+          "notify": {
+            "default": true,
+            "title": "Notify",
+            "type": "boolean"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublisherOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publisher_id": {
+            "title": "Publisher Id",
+            "type": "string"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Reason"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewed_by_account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed By Account Id"
+          },
+          "state": {
+            "default": 1,
+            "title": "State",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "publisher_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SubscriptionOut",
+        "type": "object"
+      },
+      "SubscriptionStatusOut": {
+        "properties": {
+          "follow_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_active": {
+            "default": false,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_pending": {
+            "default": false,
+            "title": "Is Pending",
+            "type": "boolean"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "notify": {
+            "default": true,
+            "title": "Notify",
+            "type": "boolean"
+          },
+          "requires_approval": {
+            "default": false,
+            "title": "Requires Approval",
+            "type": "boolean"
+          },
+          "status": {
+            "default": "none",
+            "title": "Status",
+            "type": "string"
+          },
+          "subscription": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "SubscriptionStatusOut",
         "type": "object"
       },
       "SubscriptionTarget": {
@@ -14860,6 +16020,328 @@
           "subscribed"
         ],
         "title": "SubscriptionToggle",
+        "type": "object"
+      },
+      "SubscriptionWithStatusOut": {
+        "properties": {
+          "has_new_content": {
+            "default": false,
+            "title": "Has New Content",
+            "type": "boolean"
+          },
+          "is_live": {
+            "default": false,
+            "title": "Is Live",
+            "type": "boolean"
+          },
+          "latest_content_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Content At"
+          },
+          "subscription": {
+            "$ref": "#/components/schemas/SubscriptionOut"
+          }
+        },
+        "required": [
+          "subscription"
+        ],
+        "title": "SubscriptionWithStatusOut",
+        "type": "object"
+      },
+      "TagCreate": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "slug": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug"
+        ],
+        "title": "TagCreate",
+        "type": "object"
+      },
+      "TagOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "event_ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Ends At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_event": {
+            "default": false,
+            "title": "Is Event",
+            "type": "boolean"
+          },
+          "is_protected": {
+            "default": false,
+            "title": "Is Protected",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "owner_publisher": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublisherOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "owner_publisher_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Publisher Id"
+          },
+          "posts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Posts",
+            "type": "array"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "usage": {
+            "default": 0,
+            "title": "Usage",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "TagOut",
+        "type": "object"
+      },
+      "TagProtectionUpdate": {
+        "properties": {
+          "is_protected": {
+            "title": "Is Protected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_protected"
+        ],
+        "title": "TagProtectionUpdate",
+        "type": "object"
+      },
+      "TagQuotaOut": {
+        "properties": {
+          "level": {
+            "default": 0,
+            "title": "Level",
+            "type": "integer"
+          },
+          "perk_level": {
+            "default": 0,
+            "title": "Perk Level",
+            "type": "integer"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/TagRecordOut"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "remaining": {
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "used",
+          "remaining"
+        ],
+        "title": "TagQuotaOut",
+        "type": "object"
+      },
+      "TagRecordOut": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "event_ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Ends At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_event": {
+            "default": false,
+            "title": "Is Event",
+            "type": "boolean"
+          },
+          "is_protected": {
+            "default": false,
+            "title": "Is Protected",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug"
+        ],
+        "title": "TagRecordOut",
+        "type": "object"
+      },
+      "TagUpdate": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "TagUpdate",
         "type": "object"
       },
       "TaskOut": {
@@ -15192,6 +16674,86 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VerifiedDomainOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "failed_attempts": {
+            "default": 0,
+            "title": "Failed Attempts",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "publisher_id": {
+            "title": "Publisher Id",
+            "type": "string"
+          },
+          "status": {
+            "default": 0,
+            "title": "Status",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          }
+        },
+        "required": [
+          "id",
+          "publisher_id",
+          "domain",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "VerifiedDomainOut",
         "type": "object"
       },
       "ViewState": {
@@ -30933,6 +32495,3089 @@
         "summary": "Search Status",
         "tags": [
           "search"
+        ]
+      }
+    },
+    "/api/v1/sphere/posts/tags": {
+      "post": {
+        "operationId": "create_tag_api_v1_sphere_posts_tags_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pub",
+            "required": true,
+            "schema": {
+              "title": "Pub",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Tag",
+        "tags": [
+          "publisher-tags"
+        ]
+      }
+    },
+    "/api/v1/sphere/posts/tags/quota": {
+      "get": {
+        "operationId": "tag_quota_api_v1_sphere_posts_tags_quota_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pub",
+            "required": true,
+            "schema": {
+              "title": "Pub",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagQuotaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tag Quota",
+        "tags": [
+          "publisher-tags"
+        ]
+      }
+    },
+    "/api/v1/sphere/posts/tags/{slug}": {
+      "get": {
+        "operationId": "get_tag_api_v1_sphere_posts_tags__slug__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Tag",
+        "tags": [
+          "publisher-tags"
+        ]
+      },
+      "patch": {
+        "operationId": "update_tag_api_v1_sphere_posts_tags__slug__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pub",
+            "required": true,
+            "schema": {
+              "title": "Pub",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Tag",
+        "tags": [
+          "publisher-tags"
+        ]
+      }
+    },
+    "/api/v1/sphere/posts/tags/{slug}/claim": {
+      "post": {
+        "operationId": "claim_tag_api_v1_sphere_posts_tags__slug__claim_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pub",
+            "required": true,
+            "schema": {
+              "title": "Pub",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Claim Tag",
+        "tags": [
+          "publisher-tags"
+        ]
+      }
+    },
+    "/api/v1/sphere/posts/tags/{slug}/protect": {
+      "patch": {
+        "operationId": "set_tag_protection_api_v1_sphere_posts_tags__slug__protect_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pub",
+            "required": true,
+            "schema": {
+              "title": "Pub",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagProtectionUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Tag Protection",
+        "tags": [
+          "publisher-tags"
+        ]
+      }
+    },
+    "/api/v1/sphere/posts/tags/{slug}/release": {
+      "post": {
+        "operationId": "release_tag_api_v1_sphere_posts_tags__slug__release_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pub",
+            "required": true,
+            "schema": {
+              "title": "Pub",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Release Tag",
+        "tags": [
+          "publisher-tags"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers": {
+      "get": {
+        "operationId": "list_managed_api_v1_sphere_publishers_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublisherOut"
+                  },
+                  "title": "Response List Managed Api V1 Sphere Publishers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Managed",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/individual": {
+      "post": {
+        "operationId": "create_individual_api_v1_sphere_publishers_individual_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IndividualPublisherCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Individual",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/invites": {
+      "get": {
+        "operationId": "list_invites_api_v1_sphere_publishers_invites_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MemberOut"
+                  },
+                  "title": "Response List Invites Api V1 Sphere Publishers Invites Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Invites",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/invites/{publisher_name}": {
+      "post": {
+        "operationId": "invite_member_api_v1_sphere_publishers_invites__publisher_name__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Invite Member Api V1 Sphere Publishers Invites  Publisher Name  Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Invite Member",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/invites/{publisher_name}/accept": {
+      "post": {
+        "operationId": "accept_invite_api_v1_sphere_publishers_invites__publisher_name__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Accept Invite Api V1 Sphere Publishers Invites  Publisher Name  Accept Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Invite",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/invites/{publisher_name}/decline": {
+      "post": {
+        "operationId": "decline_invite_api_v1_sphere_publishers_invites__publisher_name__decline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Decline Invite Api V1 Sphere Publishers Invites  Publisher Name  Decline Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decline Invite",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/leaderboard": {
+      "get": {
+        "operationId": "publisher_leaderboard_api_v1_sphere_publishers_leaderboard_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Take",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LeaderboardEntryOut"
+                  },
+                  "title": "Response Publisher Leaderboard Api V1 Sphere Publishers Leaderboard Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publisher Leaderboard",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/of/{account_id}": {
+      "get": {
+        "operationId": "list_account_publishers_api_v1_sphere_publishers_of__account_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublisherOut"
+                  },
+                  "title": "Response List Account Publishers Api V1 Sphere Publishers Of  Account Id  Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Account Publishers",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/quota": {
+      "get": {
+        "operationId": "publisher_quota_api_v1_sphere_publishers_quota_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publisher Quota",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/search": {
+      "get": {
+        "operationId": "search_publishers_api_v1_sphere_publishers_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Take",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublisherOut"
+                  },
+                  "title": "Response Search Publishers Api V1 Sphere Publishers Search Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Publishers",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/subscriptions": {
+      "get": {
+        "operationId": "my_subscriptions_api_v1_sphere_publishers_subscriptions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Take",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubscriptionWithStatusOut"
+                  },
+                  "title": "Response My Subscriptions Api V1 Sphere Publishers Subscriptions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "My Subscriptions",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/subscriptions/read-status": {
+      "put": {
+        "operationId": "mark_all_read_api_v1_sphere_publishers_subscriptions_read_status_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Mark All Read Api V1 Sphere Publishers Subscriptions Read Status Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark All Read",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{identifier}": {
+      "get": {
+        "operationId": "get_publisher_api_v1_sphere_publishers__identifier__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "identifier",
+            "required": true,
+            "schema": {
+              "title": "Identifier",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Publisher",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}": {
+      "delete": {
+        "operationId": "delete_publisher_api_v1_sphere_publishers__publisher_name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Delete Publisher Api V1 Sphere Publishers  Publisher Name  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Publisher",
+        "tags": [
+          "publisher"
+        ]
+      },
+      "patch": {
+        "operationId": "update_publisher_api_v1_sphere_publishers__publisher_name__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublisherUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Publisher",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/domains": {
+      "get": {
+        "operationId": "list_domains_api_v1_sphere_publishers__publisher_name__domains_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VerifiedDomainOut"
+                  },
+                  "title": "Response List Domains Api V1 Sphere Publishers  Publisher Name  Domains Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Domains",
+        "tags": [
+          "publisher"
+        ]
+      },
+      "post": {
+        "operationId": "add_domain_api_v1_sphere_publishers__publisher_name__domains_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifiedDomainOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Domain",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/domains/{domain_id}": {
+      "delete": {
+        "operationId": "delete_domain_api_v1_sphere_publishers__publisher_name__domains__domain_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domain_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Domain Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Delete Domain Api V1 Sphere Publishers  Publisher Name  Domains  Domain Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Domain",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/domains/{domain_id}/recheck": {
+      "post": {
+        "operationId": "recheck_domain_api_v1_sphere_publishers__publisher_name__domains__domain_id__recheck_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domain_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Domain Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifiedDomainOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recheck Domain",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/features": {
+      "delete": {
+        "operationId": "disable_publisher_feature_api_v1_sphere_publishers__publisher_name__features_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "flag",
+            "required": true,
+            "schema": {
+              "title": "Flag",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Disable Publisher Feature Api V1 Sphere Publishers  Publisher Name  Features Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable Publisher Feature",
+        "tags": [
+          "publisher"
+        ]
+      },
+      "get": {
+        "operationId": "publisher_features_api_v1_sphere_publishers__publisher_name__features_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Publisher Features Api V1 Sphere Publishers  Publisher Name  Features Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publisher Features",
+        "tags": [
+          "publisher"
+        ]
+      },
+      "post": {
+        "operationId": "enable_publisher_feature_api_v1_sphere_publishers__publisher_name__features_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeatureToggle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Enable Publisher Feature Api V1 Sphere Publishers  Publisher Name  Features Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable Publisher Feature",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/heatmap": {
+      "get": {
+        "operationId": "publisher_heatmap_api_v1_sphere_publishers__publisher_name__heatmap_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeatmapOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publisher Heatmap",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/members": {
+      "get": {
+        "operationId": "list_members_api_v1_sphere_publishers__publisher_name__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Take",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MemberOut"
+                  },
+                  "title": "Response List Members Api V1 Sphere Publishers  Publisher Name  Members Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Members",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/members/me": {
+      "delete": {
+        "operationId": "leave_publisher_api_v1_sphere_publishers__publisher_name__members_me_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Leave Publisher Api V1 Sphere Publishers  Publisher Name  Members Me Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Leave Publisher",
+        "tags": [
+          "publisher"
+        ]
+      },
+      "get": {
+        "operationId": "member_me_api_v1_sphere_publishers__publisher_name__members_me_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Member Me",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/members/{account_id}": {
+      "delete": {
+        "operationId": "remove_member_api_v1_sphere_publishers__publisher_name__members__account_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Remove Member Api V1 Sphere Publishers  Publisher Name  Members  Account Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Member",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/members/{account_id}/role": {
+      "patch": {
+        "operationId": "update_member_role_api_v1_sphere_publishers__publisher_name__members__account_id__role_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Role",
+                "type": "integer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Update Member Role Api V1 Sphere Publishers  Publisher Name  Members  Account Id  Role Patch",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Member Role",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/rating/overview": {
+      "get": {
+        "operationId": "publisher_rating_overview_api_v1_sphere_publishers__publisher_name__rating_overview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingOverviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publisher Rating Overview",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/stats": {
+      "get": {
+        "operationId": "publisher_stats_api_v1_sphere_publishers__publisher_name__stats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publisher Stats",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/subscribe": {
+      "post": {
+        "operationId": "subscribe_api_v1_sphere_publishers__publisher_name__subscribe_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Subscribe",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/subscribers": {
+      "get": {
+        "operationId": "list_subscribers_api_v1_sphere_publishers__publisher_name__subscribers_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Take",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubscriberOut"
+                  },
+                  "title": "Response List Subscribers Api V1 Sphere Publishers  Publisher Name  Subscribers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Subscribers",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/subscribers/{account_id}": {
+      "delete": {
+        "operationId": "remove_subscriber_api_v1_sphere_publishers__publisher_name__subscribers__account_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Remove Subscriber Api V1 Sphere Publishers  Publisher Name  Subscribers  Account Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Subscriber",
+        "tags": [
+          "publisher"
+        ]
+      },
+      "post": {
+        "operationId": "add_subscriber_api_v1_sphere_publishers__publisher_name__subscribers__account_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Add Subscriber Api V1 Sphere Publishers  Publisher Name  Subscribers  Account Id  Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Subscriber",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/subscription": {
+      "get": {
+        "operationId": "subscription_status_api_v1_sphere_publishers__publisher_name__subscription_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Subscription Status",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/subscription/me/notify": {
+      "patch": {
+        "operationId": "update_subscription_notify_api_v1_sphere_publishers__publisher_name__subscription_me_notify_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotifyUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Subscription Notify",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/subscription/read-status": {
+      "get": {
+        "operationId": "get_read_status_api_v1_sphere_publishers__publisher_name__subscription_read_status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Read Status Api V1 Sphere Publishers  Publisher Name  Subscription Read Status Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Read Status",
+        "tags": [
+          "publisher"
+        ]
+      },
+      "put": {
+        "operationId": "update_read_status_api_v1_sphere_publishers__publisher_name__subscription_read_status_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_update_read_status_api_v1_sphere_publishers__publisher_name__subscription_read_status_put"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Read Status Api V1 Sphere Publishers  Publisher Name  Subscription Read Status Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Read Status",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/subscription/requests": {
+      "get": {
+        "operationId": "list_follow_requests_api_v1_sphere_publishers__publisher_name__subscription_requests_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubscriptionOut"
+                  },
+                  "title": "Response List Follow Requests Api V1 Sphere Publishers  Publisher Name  Subscription Requests Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Follow Requests",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/subscription/requests/{request_id}/approve": {
+      "post": {
+        "operationId": "approve_follow_request_api_v1_sphere_publishers__publisher_name__subscription_requests__request_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Approve Follow Request Api V1 Sphere Publishers  Publisher Name  Subscription Requests  Request Id  Approve Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Follow Request",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/subscription/requests/{request_id}/reject": {
+      "post": {
+        "operationId": "reject_follow_request_api_v1_sphere_publishers__publisher_name__subscription_requests__request_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RejectFollowRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Reject Follow Request Api V1 Sphere Publishers  Publisher Name  Subscription Requests  Request Id  Reject Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Follow Request",
+        "tags": [
+          "publisher"
+        ]
+      }
+    },
+    "/api/v1/sphere/publishers/{publisher_name}/unsubscribe": {
+      "post": {
+        "operationId": "unsubscribe_api_v1_sphere_publishers__publisher_name__unsubscribe_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher_name",
+            "required": true,
+            "schema": {
+              "title": "Publisher Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unsubscribe",
+        "tags": [
+          "publisher"
         ]
       }
     },

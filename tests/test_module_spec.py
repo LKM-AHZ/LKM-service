@@ -36,6 +36,7 @@ _LEGACY_MODULES = (
     "notification",
     "points",
     "projects",
+    "publisher",
     "qa",
     "search",
     "treehole",
@@ -78,6 +79,7 @@ _LEGACY_MODEL_MODULES = (
     "app.modules.notification.models",
     "app.modules.points.models",
     "app.modules.projects.models",
+    "app.modules.publisher.models",
     # 步骤 9 切片 1：问答模型迁出 content（表名不变，无需迁移）
     "app.modules.qa.models",
     # 步骤 7：RolePermission 从 admin.models 迁入 rbac 域（表名不变，无需迁移）；

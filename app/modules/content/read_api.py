@@ -21,6 +21,7 @@ from app.modules.content.models import (
     BoardApplication,
     ContentItem,
     ContentLike,
+    ContentStatus,
     ContentType,
 )
 
@@ -287,3 +288,59 @@ def board_brief_view() -> Any:
     return select(Board.id.label("id"), Board.title.label("title")).subquery(
         "board_brief"
     )
+
+
+async def author_totals(
+    db: AsyncSession, author_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, tuple[int, int]]:
+    """按作者汇总已发布内容的 ``(条目数, 点赞数)``；无作者直接返回空表。"""
+    if not author_ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(
+                ContentItem.author_id,
+                func.count(),
+                func.coalesce(func.sum(ContentItem.like_count), 0),
+            )
+            .where(
+                ContentItem.author_id.in_(author_ids),
+                ContentItem.deleted_at.is_(None),
+                ContentItem.status == ContentStatus.PUBLISHED,
+            )
+            .group_by(ContentItem.author_id)
+        )
+    ).all()
+    return {
+        row[0]: (int(row[1]), int(row[2]))
+        for row in rows
+        if row[0] is not None
+    }
+
+
+async def daily_published_counts(
+    db: AsyncSession,
+    author_ids: list[uuid.UUID],
+    *,
+    start: datetime.datetime,
+    end: datetime.datetime,
+) -> dict[datetime.date, int]:
+    """作者集合在 ``[start, end)`` 内按 UTC 日分桶的已发布条目数。"""
+    if not author_ids:
+        return {}
+    day = func.date_trunc("day", ContentItem.created_at).label("day")
+    rows = (
+        await db.execute(
+            select(day, func.count())
+            .where(
+                ContentItem.author_id.in_(author_ids),
+                ContentItem.deleted_at.is_(None),
+                ContentItem.status == ContentStatus.PUBLISHED,
+                ContentItem.created_at >= start,
+                ContentItem.created_at < end,
+            )
+            .group_by(day)
+            .order_by(day)
+        )
+    ).all()
+    return {row[0].date(): int(row[1]) for row in rows}

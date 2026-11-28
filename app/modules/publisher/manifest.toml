@@ -1,0 +1,5 @@
+# publisher 模块装配清单；读取方 app/modules/spec.py。
+name = "publisher"
+models = [
+    "app.modules.publisher.models",
+]
