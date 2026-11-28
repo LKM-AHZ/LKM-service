@@ -41,6 +41,7 @@ _LEGACY_MODULES = (
     "qa",
     "search",
     "stickers",
+    "surveys",
     "treehole",
 )
 
@@ -89,6 +90,7 @@ _LEGACY_MODEL_MODULES = (
     # rbac 目录名排在 projects 与 search 之间，故此处按清单顺序插入。
     "app.modules.rbac.models",
     "app.modules.stickers.models",
+    "app.modules.surveys.models",
     "app.modules.treehole.models",
 )
 

@@ -1,0 +1,5 @@
+# surveys 模块装配清单；读取方 app/modules/spec.py。
+name = "surveys"
+models = [
+    "app.modules.surveys.models",
+]
