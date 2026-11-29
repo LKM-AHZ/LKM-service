@@ -24,6 +24,7 @@ from app.modules.accounts.models import (
     AccountContact,
     AccountNfcTag,
     AccountPunishment,
+    AccountSecurityPreference,
     AccountSocialCreditRecord,
     AccountStatus,
 )
@@ -1182,3 +1183,27 @@ async def account_badges(
 ) -> list[dict[str, Any]]:
     _, level, _ = await points_port.experience_progress(db, user_id=user_id)
     return badge_rows(user_id, level)
+
+
+# ---------------------------------------------------------------- 安全偏好
+
+_SECURITY_MODES = frozenset({"default", "lockdown", "lockoff"})
+
+
+async def get_security_mode(db: AsyncSession, user_id: uuid.UUID) -> str:
+    row = await db.get(AccountSecurityPreference, user_id)
+    return row.mode if row is not None else "default"
+
+
+async def set_security_mode(
+    db: AsyncSession, user_id: uuid.UUID, mode: Any
+) -> dict[str, Any]:
+    if mode not in _SECURITY_MODES:
+        raise BizError(CommonErr.BAD_REQUEST, "invalid security mode")
+    row = await db.get(AccountSecurityPreference, user_id)
+    if row is None:
+        db.add(AccountSecurityPreference(user_id=user_id, mode=mode))
+    else:
+        row.mode = mode
+    await db.flush()
+    return {"mode": mode}

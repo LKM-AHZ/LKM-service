@@ -307,7 +307,12 @@ def test_files_json_equivalent() -> None:
 @pytest.mark.parametrize(
     ("module_name", "service_name", "endpoint_name", "kwargs"),
     [
-        ("search", "search_items", "search", {"q": "x", "content_type": None}),
+        (
+            "search",
+            "search_items",
+            "search",
+            {"q": "x", "content_type": None, "cur": None},
+        ),
         (
             "files",
             "list_files",

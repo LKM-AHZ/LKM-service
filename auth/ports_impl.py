@@ -417,6 +417,41 @@ class _AuthSessionsImpl:
         return await revoke_other_sessions(db, user_id, keep_id=keep_id)
 
 
+class _OAuthStoreImpl:
+    """用户 OAuth 授权记录读写缝（oauth_grants/oauth_clients 在 auth 库）。"""
+
+    async def list_user_grants(
+        self,
+        db: Any,
+        user_id: uuid.UUID,
+        *,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> Any:
+        from auth.oauth_store import list_user_grants
+
+        return await list_user_grants(db, user_id, offset=offset, limit=limit)
+
+    async def count_user_grants(self, db: Any, user_id: uuid.UUID) -> int:
+        from auth.oauth_store import count_user_grants
+
+        return await count_user_grants(db, user_id)
+
+    async def update_grant_scopes(
+        self, db: Any, user_id: uuid.UUID, client_id: str, scopes: list[str]
+    ) -> Any:
+        from auth.oauth_store import update_grant_scopes
+
+        return await update_grant_scopes(db, user_id, client_id, scopes)
+
+    async def delete_grant(
+        self, db: Any, user_id: uuid.UUID, client_id: str
+    ) -> bool:
+        from auth.oauth_store import delete_grant
+
+        return await delete_grant(db, user_id, client_id)
+
+
 def bind_all() -> None:
     """把全部 auth 侧端口实现绑定进 core.ports（幂等）。"""
     from core import ports
@@ -428,3 +463,4 @@ def bind_all() -> None:
     ports.install("verify_keys", _VerifyKeysImpl())
     ports.install("chat_identity", _ChatIdentityImpl())
     ports.install("auth_sessions", _AuthSessionsImpl())
+    ports.install("oauth_store", _OAuthStoreImpl())

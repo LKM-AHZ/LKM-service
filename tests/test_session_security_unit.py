@@ -21,6 +21,8 @@ def _stored_token(*, mfa_at=None):
         mfa_verified=mfa_at is not None,
         mfa_at=mfa_at,
         active_roles=None,
+        client_id=None,
+        scopes=None,
     )
 
 

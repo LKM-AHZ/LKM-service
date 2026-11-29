@@ -70,10 +70,12 @@ async def list_posts(
     periodEnd: int | None = Query(default=None),
     query: str | None = Query(default=None),
     media: bool | None = Query(default=None),
+    searchEngine: str | None = Query(default=None),
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    del shuffle, order  # 随机/自定义排序暂不实现，固定按创建时间
+    # searchEngine：当前只有单一检索实现，接受但不分流，避免客户端带参时 422。
+    del searchEngine
     publisher_id = None
     if pub:
         publisher_id = (await get_publisher(db, pub)).id
@@ -92,6 +94,8 @@ async def list_posts(
         period_start=periodStart,
         period_end=periodEnd,
         order_desc=orderDesc,
+        order=order,
+        shuffle=shuffle,
     )
     response.headers["X-Total"] = str(total)
     return await service.serialize_posts(
@@ -627,9 +631,8 @@ async def translate(
     text: str = Body(...),
     to: str | None = Query(default=None),
 ) -> str:
-    """无翻译供应商时原样返回，避免帖子详情翻译按钮直接报错。"""
-    del to
-    return text
+    """未配置翻译端点或调用失败时原样返回，避免帖子详情翻译按钮直接报错。"""
+    return await service.translate(text, to)
 
 
 # ── 探索画像 / 发现反馈 ─────────────────────────────────────────────

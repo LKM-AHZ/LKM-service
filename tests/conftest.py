@@ -476,6 +476,12 @@ async def client(
     async def override_get_session() -> AsyncGenerator[AsyncSession]:
         yield db
 
+    from app.modules.accounts.router import (
+        _auth_read_session as accounts_auth_read,
+    )
+    from app.modules.accounts.router import (
+        _auth_write_session as accounts_auth_write,
+    )
     from app.modules.admin.users_router import (
         get_admin_auth_read_session,
     )
@@ -487,11 +493,18 @@ async def client(
     async def override_auth_read() -> AsyncGenerator[AsyncSession]:
         yield auth_db
 
+    # 账户域设备/会话/授权应用直读 auth 库：overrides 到本测 auth_db，
+    # 使其读到本测造出的 refresh_tokens / oauth_grants 真值（不 commit，靠 flush 同见）。
+    async def override_accounts_auth() -> AsyncGenerator[AsyncSession]:
+        yield auth_db
+
     app.dependency_overrides[get_session] = override_get_session
     app.dependency_overrides[get_read_session] = override_get_session
     app.dependency_overrides[get_admin_auth_read_session] = override_auth_read
     app.dependency_overrides[get_chat_auth_read_session] = override_auth_read
     app.dependency_overrides[get_chat_auth_session] = override_auth_read
+    app.dependency_overrides[accounts_auth_read] = override_accounts_auth
+    app.dependency_overrides[accounts_auth_write] = override_accounts_auth
     transport = ASGITransport(app=app)
     try:
         async with AsyncClient(transport=transport, base_url="http://test") as c:
@@ -502,6 +515,8 @@ async def client(
         app.dependency_overrides.pop(get_admin_auth_read_session, None)
         app.dependency_overrides.pop(get_chat_auth_read_session, None)
         app.dependency_overrides.pop(get_chat_auth_session, None)
+        app.dependency_overrides.pop(accounts_auth_read, None)
+        app.dependency_overrides.pop(accounts_auth_write, None)
 
 
 @pytest.fixture

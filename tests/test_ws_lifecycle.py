@@ -102,6 +102,8 @@ class _FakeManager:
 
     async def ensure_subscription(self) -> None: ...
 
+    async def touch_presence(self, *_a: Any, **_k: Any) -> None: ...
+
     async def unregister(self, *_a: Any, **_k: Any) -> None:
         self.unregistered = True
 

@@ -215,6 +215,12 @@ class Settings(BaseSettings):
     search_opensearch_password: SecretStr = SecretStr("")
     search_opensearch_index: str = "content"
 
+    # ---- 翻译 ----
+    # LibreTranslate 兼容端点；留空=不翻译，``/sphere/translate`` 原样返回原文。
+    # 配置后调用 POST {q, source:"auto", target, format:"text"}，读回 translatedText。
+    translate_endpoint: str = ""
+    translate_api_key: SecretStr = SecretStr("")
+
     # ---- 互动计数 ----
     # true（默认）：点赞/收藏/评论与明细同事务原子改计数列，读数为真值。
     # false：回退 Redis 增量 + 每分钟 flush

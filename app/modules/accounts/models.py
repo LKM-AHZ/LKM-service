@@ -81,6 +81,18 @@ class AccountStatus(UUIDPrimaryKeyMixin, Base):
     )
 
 
+class AccountSecurityPreference(Base):
+    """账户安全模式偏好（``default`` / ``lockdown`` / ``lockoff``），每人至多一条。"""
+
+    __tablename__: str = "account_security_preferences"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    mode: Mapped[str] = mapped_column(String(32), nullable=False, default="default")
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=_created, onupdate=_created
+    )
+
+
 class AccountSocialCreditRecord(UUIDPrimaryKeyMixin, Base):
     """社会信用变动流水；余额 = 基线 100 + 全部 delta。"""
 

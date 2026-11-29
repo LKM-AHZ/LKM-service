@@ -34,6 +34,7 @@ from core.contracts import CurrentUser
 from core.db.session import get_read_session, get_session
 from core.err import BizError, CommonErr
 from core.ports import auth_sessions as auth_sessions_port
+from core.ports import oauth_store as oauth_store_port
 from core.ports.audit import new_auth_session
 from core.ports.authz import get_current_user, get_optional_user
 from core.ports.snapshot import get_user_snapshot_by_username
@@ -83,40 +84,53 @@ async def _push_friend_event(
 
 
 def _session_json(row: dict[str, Any], account_id: uuid.UUID) -> dict[str, Any]:
+    """refresh_tokens 有列的字段填真值；无列字段留 null / 常量并注明原因。"""
     created = row["created_at"]
+    third_party = bool(row.get("client_id"))
     return {
         "id": row["id"],
         "label": row["kind"],
         "last_granted_at": created,
         "expired_at": row["expires_at"],
-        "audiences": [],
-        "scopes": [],
+        # audiences <- active_roles，scopes <- scopes（均来自 refresh_tokens）
+        "audiences": list(row.get("active_roles") or []),
+        "scopes": list(row.get("scopes") or []),
+        # refresh_tokens 无 ip/user-agent/geo 列，不编造
         "ip_address": None,
         "user_agent": None,
         "location": None,
-        "type": 0,
+        # 第三方（client_id 非空）OAuth 会话 vs 首方会话
+        "type": 1 if third_party else 0,
         "account_id": str(account_id),
         "created_at": created,
+        # 无 updated_at 列，按 created_at 回填
         "updated_at": created,
         "deleted_at": row["revoked_at"],
+        # CurrentUser 只有 user id，不带 refresh-token id，无法判定当前会话
         "is_current": False,
+        # refresh_tokens 无父子链
         "children_count": None,
-        "category": "device",
+        "category": "oauth" if third_party else "device",
         "trusted": False,
         "is_online": False,
     }
 
 
 def _device_json(row: dict[str, Any], account_id: uuid.UUID) -> dict[str, Any]:
+    session = _session_json(row, account_id)
     return {
         "id": row["id"],
         "device_id": row["id"],
         "device_name": row["kind"],
+        # 无 device label 列（label 端点仍是 no-op）
         "device_label": None,
         "account_id": str(account_id),
+        # 无平台列
         "platform": 0,
+        # 每个 refresh token 即一台设备，其会话就是该 token 自身
+        "sessions": [session],
         "is_current": False,
-        "category": "device",
+        "category": session["category"],
         "trusted": False,
         "is_online": False,
     }
@@ -220,18 +234,18 @@ async def badges_manifest() -> dict[str, Any]:
 @router.get("/stargate/security/preferences")
 async def security_preferences(
     cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
 ) -> dict[str, Any]:
-    del cur
-    return {"mode": "default"}
+    return {"mode": await service.get_security_mode(db, cur.id)}
 
 
 @router.patch("/stargate/security/preferences")
 async def update_security_preferences(
     payload: dict[str, Any] = Body(...),
     cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    del cur
-    return {"mode": payload.get("mode", "default")}
+    return await service.set_security_mode(db, cur.id, payload.get("mode"))
 
 
 # ── 看板 ──────────────────────────────────────────────────────────────
@@ -922,6 +936,40 @@ async def revoke_device(
     return {"revoked": revoked}
 
 
+def _authorized_app_json(row: dict[str, Any]) -> dict[str, Any]:
+    """OAuthGrant+OAuthClient → Solar ``AuthorizedApp`` 形状（SDK 字段 + 任务要求字段）。"""
+    client_id = row["client_id"]
+    return {
+        "id": client_id,
+        # 授权记录都来自 OAuth 授权码流程（Oidc = 0）
+        "type": 0,
+        "app_id": client_id,
+        "app_slug": client_id,
+        "app_name": row["name"],
+        "app_description": row["description"],
+        "name": row["name"],
+        "description": row["description"],
+        "website": row["website"],
+        # OAuthClient 无图片列
+        "picture": None,
+        "background": None,
+        "scopes": row["scopes"],
+        "last_authorized_at": row["created_at"],
+        "last_used_at": row["updated_at"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def _grant_scopes(payload: dict[str, Any]) -> list[str]:
+    scopes = payload.get("scopes")
+    if not isinstance(scopes, list) or not all(
+        isinstance(item, str) for item in scopes
+    ):
+        raise BizError(CommonErr.BAD_REQUEST, "scopes must be a list of strings")
+    return list(dict.fromkeys(scopes))
+
+
 @router.get("/stargate/authorized-apps")
 async def authorized_apps(
     response: Response,
@@ -929,10 +977,15 @@ async def authorized_apps(
     take: int = Query(default=20, ge=1, le=100),
     type: int | None = Query(default=None),
     cur: CurrentUser = Depends(get_current_user),
+    auth: AsyncSession = Depends(_auth_read_session),
 ) -> list[dict[str, Any]]:
-    del offset, take, type, cur
-    response.headers["X-Total"] = "0"
-    return []
+    del type  # 授权记录只有 Oidc 一类，暂无 AppConnect 记录可过滤
+    rows = await oauth_store_port.list_user_grants(
+        auth, cur.id, offset=offset, limit=take
+    )
+    total = await oauth_store_port.count_user_grants(auth, cur.id)
+    response.headers["X-Total"] = str(total)
+    return [_authorized_app_json(row) for row in rows]
 
 
 @router.post("/stargate/authorized-apps/{app_id}/scopes")
@@ -940,15 +993,24 @@ async def authorize_app_scopes(
     app_id: str,
     payload: dict[str, Any] = Body(...),
     cur: CurrentUser = Depends(get_current_user),
+    auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
-    del app_id, payload, cur
-    return {}
+    scopes = _grant_scopes(payload)
+    updated = await oauth_store_port.update_grant_scopes(
+        auth, cur.id, app_id, scopes
+    )
+    if updated is None:
+        raise BizError(CommonErr.NOT_FOUND, "authorized app not found")
+    return {"id": app_id, "scopes": updated["scopes"]}
 
 
 @router.delete("/stargate/authorized-apps/{app_id}")
 async def deauthorize_app(
     app_id: str,
     cur: CurrentUser = Depends(get_current_user),
+    auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
-    del app_id, cur
-    return {}
+    removed = await oauth_store_port.delete_grant(auth, cur.id, app_id)
+    if not removed:
+        raise BizError(CommonErr.NOT_FOUND, "authorized app not found")
+    return {"revoked": True}

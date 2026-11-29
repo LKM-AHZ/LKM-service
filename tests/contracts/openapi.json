@@ -38451,6 +38451,69 @@
         ]
       }
     },
+    "/api/v1/scrap/link": {
+      "get": {
+        "description": "抓取外链的标题/描述/封面，供桌面 Markdown 预览卡片使用。",
+        "operationId": "scrap_link_api_v1_scrap_link_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "url",
+            "required": true,
+            "schema": {
+              "maxLength": 2048,
+              "minLength": 8,
+              "title": "Url",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Scrap Link Api V1 Scrap Link Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scrap Link",
+        "tags": [
+          "compat"
+        ]
+      }
+    },
     "/api/v1/search": {
       "get": {
         "description": "检索端点（B6c 扩面）。\n\n``response_model`` 仅用于 OpenAPI 文档：开启 ``read_msgspec_enabled`` 时返回已用 msgspec\n预编码的 ``Response``（FastAPI 对 Response 实例直接透传），关闭时返回 Pydantic 走既有\n路径。两条路径 JSON 等价由 ``tests/test_read_msgspec.py`` 的参数化用例守。",
@@ -38975,6 +39038,22 @@
                 }
               ],
               "title": "Media"
+            }
+          },
+          {
+            "in": "query",
+            "name": "searchEngine",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Searchengine"
             }
           },
           {
@@ -48361,7 +48440,7 @@
     },
     "/api/v1/sphere/translate": {
       "post": {
-        "description": "无翻译供应商时原样返回，避免帖子详情翻译按钮直接报错。",
+        "description": "未配置翻译端点或调用失败时原样返回，避免帖子详情翻译按钮直接报错。",
         "operationId": "translate_api_v1_sphere_translate_post",
         "parameters": [
           {
@@ -51629,6 +51708,53 @@
           }
         },
         "summary": "Update Device Label"
+      }
+    },
+    "/api/v1/stargate/domain-blocks/check": {
+      "get": {
+        "description": "外链信任检查：blocklist 拒绝、trusted 免确认，其余中性。",
+        "operationId": "check_domain_api_v1_stargate_domain_blocks_check_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "url",
+            "required": true,
+            "schema": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "title": "Url",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Check Domain Api V1 Stargate Domain Blocks Check Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Domain",
+        "tags": [
+          "compat"
+        ]
       }
     },
     "/api/v1/stargate/e2ee/mls/devices/me/kps": {

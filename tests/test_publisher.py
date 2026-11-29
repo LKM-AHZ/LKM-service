@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.content.models import Board, ContentItem, ContentStatus, ContentType
+from app.modules.posts.models import Post, PostReaction
 from app.modules.publisher import service as publisher_service
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
@@ -94,6 +95,24 @@ async def test_publisher_create_list_and_stats(
     assert quota.json()["remaining"] == 2
 
     await _publish(db, alice, like_count=3)
+    # 点踩来自帖子表情（content_items 无 dislike），按成员账号名下帖子统计。
+    post = Post(
+        publisher_id=uuid.UUID(created["id"]),
+        account_id=alice.id,
+        content="downvoted",
+    )
+    db.add(post)
+    await db.flush()
+    db.add(
+        PostReaction(
+            post_id=post.id,
+            account_id=bob.id,
+            symbol="thumb_down",
+            attitude=2,
+        )
+    )
+    await db.flush()
+
     stats = await client.get(
         "/api/v1/sphere/publishers/alicepub/stats", headers=_h(alice)
     )
@@ -102,7 +121,7 @@ async def test_publisher_create_list_and_stats(
         "sticker_packs_created": 0,
         "stickers_created": 0,
         "upvote_received": 3,
-        "downvote_received": 0,
+        "downvote_received": 1,
     }
 
     heatmap = await client.get(

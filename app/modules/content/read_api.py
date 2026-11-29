@@ -318,6 +318,40 @@ async def author_totals(
     }
 
 
+async def author_reaction_totals(
+    db: AsyncSession, author_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, tuple[int, int]]:
+    """按作者汇总帖子表情的 ``(点赞, 点踩)``；无作者直接返回空表。
+
+    点踩不在内容域（``content_items`` 无 dislike 列），只在帖子表情上，故这里查询
+    ``posts`` / ``post_reactions``，按 ``attitude``（0=赞、2=踩）计数。
+    """
+    if not author_ids:
+        return {}
+    from app.modules.posts.models import Post, PostReaction
+
+    rows = (
+        await db.execute(
+            select(
+                Post.account_id,
+                func.count().filter(PostReaction.attitude == 0),
+                func.count().filter(PostReaction.attitude == 2),
+            )
+            .join(Post, Post.id == PostReaction.post_id)
+            .where(
+                Post.account_id.in_(author_ids),
+                Post.deleted_at.is_(None),
+            )
+            .group_by(Post.account_id)
+        )
+    ).all()
+    return {
+        row[0]: (int(row[1]), int(row[2]))
+        for row in rows
+        if row[0] is not None
+    }
+
+
 async def daily_published_counts(
     db: AsyncSession,
     author_ids: list[uuid.UUID],

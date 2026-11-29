@@ -302,6 +302,8 @@ async def test_refresh_preserves_selected_roles(monkeypatch) -> None:
         mfa_verified=False,
         mfa_at=None,
         active_roles=["admin:content_reviewer"],
+        client_id=None,
+        scopes=None,
     )
     monkeypatch.setattr("auth.service_auth.consume_once", AsyncMock(return_value=True))
     monkeypatch.setattr(

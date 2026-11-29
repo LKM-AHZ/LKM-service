@@ -488,6 +488,13 @@ class _ContentReadImpl:
 
         return await author_totals(db, author_ids)
 
+    async def author_reaction_totals(
+        self, db: AsyncSession, author_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, tuple[int, int]]:
+        from app.modules.content.read_api import author_reaction_totals
+
+        return await author_reaction_totals(db, author_ids)
+
     async def daily_published_counts(
         self,
         db: AsyncSession,

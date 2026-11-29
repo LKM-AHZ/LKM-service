@@ -2,7 +2,8 @@
 
 统计口径（创作者中心）：
 - ``posts_created``：该发布者**成员账号**已发布、未软删的内容条目数；
-- ``upvote_received``：这些内容的 ``like_count`` 之和（LKM 内容没有点踩，故为 0）；
+- ``upvote_received``：这些内容的 ``like_count`` 之和；
+- ``downvote_received``：成员账号名下帖子的点踩表情（``PostReaction.attitude == 2``）数；
 - 贴纸/问卷暂不在 LKM 后端，固定为 0；
 - 评级分数 = 收到的点赞总数，排名按分数降序，百分位为 ``(N-rank+1)/N``。
 """
@@ -1145,6 +1146,8 @@ async def stats(db: AsyncSession, publisher: Publisher) -> StatsOut:
     totals = await content_port.author_totals(db, author_ids)
     posts = sum(count for count, _ in totals.values())
     likes = sum(likes for _, likes in totals.values())
+    reactions = await content_port.author_reaction_totals(db, author_ids)
+    downvotes = sum(down for _, down in reactions.values())
     from app.modules.stickers.service import sticker_stats
 
     sticker_packs, stickers = await sticker_stats(db, [publisher.id])
@@ -1153,7 +1156,7 @@ async def stats(db: AsyncSession, publisher: Publisher) -> StatsOut:
         sticker_packs_created=sticker_packs,
         stickers_created=stickers,
         upvote_received=likes,
-        downvote_received=0,
+        downvote_received=downvotes,
     )
 
 

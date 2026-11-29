@@ -37,6 +37,12 @@ from auth.jwt_keys import (
 from auth.jwt_keys import (
     verification_status as verify_key_status,
 )
+from auth.oauth_store import (
+    count_user_grants,
+    delete_grant,
+    list_user_grants,
+    update_grant_scopes,
+)
 from auth.security import _totp_code as totp_code
 from auth.security import _totp_now as totp_now
 from auth.security import hashpwd, verifypwd
@@ -65,9 +71,11 @@ __all__ = [
     "block_payload_jti",
     "cleanup_expired_challenges",
     "count_admission_users",
+    "count_user_grants",
     "create_admin_access_token",
     "decide_admission",
     "decode_admin_access",
+    "delete_grant",
     "ensure_demo_user",
     "export_audit_logs",
     "get_auth_session",
@@ -80,6 +88,7 @@ __all__ = [
     "is_jti_blocked",
     "list_admin_ids",
     "list_admission_users",
+    "list_user_grants",
     "log_audit",
     "mint_bot_sso_ticket",
     "new_auth_session",
@@ -96,6 +105,7 @@ __all__ = [
     "sync_dim_for_ids",
     "totp_code",
     "totp_now",
+    "update_grant_scopes",
     "verify_key_status",
     "verify_password_via_seam",
     "verifypwd",

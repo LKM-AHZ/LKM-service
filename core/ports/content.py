@@ -206,6 +206,17 @@ async def author_totals(
     return await get("content_read").author_totals(db, author_ids)
 
 
+async def author_reaction_totals(
+    db: AsyncSession, author_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, tuple[int, int]]:
+    """按作者汇总帖子表情的 ``(点赞数, 点踩数)``；无作者返回空表。
+
+    ``author_totals`` 来自内容域的 ``like_count``（无点踩概念），点踩只有帖子表情
+    （``PostReaction.attitude == 2``）才有，故单独一个端口方法喂 ``downvote_received``。
+    """
+    return await get("content_read").author_reaction_totals(db, author_ids)
+
+
 async def daily_published_counts(
     db: AsyncSession,
     author_ids: list[uuid.UUID],

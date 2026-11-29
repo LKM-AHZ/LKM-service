@@ -8,9 +8,11 @@ account 复用 publisher 域的最小快照），desktop 直接以 SDK 模型解
 from __future__ import annotations
 
 import datetime
+import logging
 import uuid
 from typing import Any
 
+import httpx
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,16 +49,60 @@ from app.modules.publisher.service import (
     get_publisher,
     require_role,
 )
+from core.config import settings
 from core.contracts import UserSnapshot
 from core.db.base import now_iso
 from core.err import BizError, CommonErr
 from core.ports.snapshot import get_user_snapshot_batch
+from core.secrets import reveal
+
+logger = logging.getLogger(__name__)
+
+#: 翻译是帖子详情页的锦上添花，超时压短，失败即回退原文。
+_TRANSLATE_TIMEOUT_S = 5.0
 
 #: 反应符号 → attitude（0 反对/点赞，2 点踩；其余 1）。
 REACTION_ATTITUDE = {
     "thumb_up": 0,
     "thumb_down": 2,
 }
+
+
+def _translate_client() -> httpx.AsyncClient:
+    """翻译用的 HTTP 客户端工厂（测试注入 MockTransport 的挂点）。"""
+    return httpx.AsyncClient(timeout=_TRANSLATE_TIMEOUT_S)
+
+
+async def translate(text: str, to: str | None) -> str:
+    """翻译 ``text``；未配置端点或调用失败时原样返回，绝不向客户端报错。
+
+    端点按 LibreTranslate 兼容协议：``POST {q, source:"auto", target, format:"text"}``，
+    返回 ``{"translatedText": ...}``。可选 API key 走 ``Authorization: Bearer``。
+    """
+    endpoint = (settings.translate_endpoint or "").strip()
+    if not endpoint:
+        return text
+    api_key = reveal(settings.translate_api_key)
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    try:
+        async with _translate_client() as client:
+            resp = await client.post(
+                endpoint,
+                json={
+                    "q": text,
+                    "source": "auto",
+                    "target": to or "en",
+                    "format": "text",
+                },
+                headers=headers,
+            )
+            resp.raise_for_status()
+            translated = resp.json().get("translatedText")
+        if isinstance(translated, str) and translated:
+            return translated
+    except Exception:  # 外部服务任何异常都回退原文，不阻塞帖子详情
+        logger.warning("翻译调用失败，回退原文：endpoint=%s", endpoint, exc_info=True)
+    return text
 
 
 def _parse_uuid(value: str | uuid.UUID | None) -> uuid.UUID | None:
@@ -602,6 +648,42 @@ async def _posts_stmt(
     return stmt
 
 
+#: 白名单排序列：未知字段一律回落 ``created_at desc``。
+_ORDER_COLUMNS: dict[str, Any] = {
+    "created_at": Post.created_at,
+    "published_at": Post.published_at,
+    "views_total": Post.views_total,
+}
+
+
+def _resolve_order(order: str | None, order_desc: bool) -> Any:
+    """把客户端 ``order`` 串解析成白名单排序列。
+
+    接受 ``field`` / ``field desc`` / ``field asc`` / ``field_desc`` / ``field_asc`` /
+    ``-field`` / ``field:desc`` 等写法；未给方向时沿用 ``orderDesc``。未知字段回落
+    ``created_at desc``，绝不报错。
+    """
+    token = (order or "").strip().lower()
+    descending = order_desc
+    if not token:
+        return Post.created_at.desc() if descending else Post.created_at.asc()
+    if token.startswith("-"):
+        descending = True
+        token = token[1:]
+    token = token.replace(":", " ").replace("_desc", " desc").replace("_asc", " asc")
+    parts = token.split()
+    field_name = parts[0] if parts else ""
+    column = _ORDER_COLUMNS.get(field_name)
+    if column is None:
+        return Post.created_at.desc()
+    if len(parts) > 1:
+        if parts[1] in {"desc", "descending"}:
+            descending = True
+        elif parts[1] in {"asc", "ascending"}:
+            descending = False
+    return column.desc() if descending else column.asc()
+
+
 async def list_posts(
     db: AsyncSession,
     *,
@@ -618,6 +700,8 @@ async def list_posts(
     period_start: int | None,
     period_end: int | None,
     order_desc: bool = True,
+    order: str | None = None,
+    shuffle: bool = False,
 ) -> tuple[list[Post], int]:
     stmt = await _posts_stmt(
         publisher_id=publisher_id,
@@ -639,10 +723,10 @@ async def list_posts(
         )
         or 0
     )
-    order = Post.created_at.desc() if order_desc else Post.created_at.asc()
+    order_by = func.random() if shuffle else _resolve_order(order, order_desc)
     rows = (
         await db.scalars(
-            stmt.order_by(order).offset(offset).limit(take)
+            stmt.order_by(order_by).offset(offset).limit(take)
         )
     ).all()
     return list(rows), total

@@ -40,6 +40,9 @@ async def list_sessions(
         {
             "id": str(row.id),
             "kind": row.kind,
+            "client_id": row.client_id,
+            "scopes": list(row.scopes or []),
+            "active_roles": list(row.active_roles or []),
             "created_at": row.created_at,
             "expires_at": row.expires_at,
             "revoked_at": row.revoked_at,

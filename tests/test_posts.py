@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import datetime
+import uuid
 
 import pytest
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.posts.models import PostCategory
+from app.modules.posts.models import Post, PostCategory
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 
@@ -106,6 +108,61 @@ async def test_post_crud_and_listing(
         "/api/v1/sphere/posts", params={"take": 20}
     )
     assert gone.json() == []
+
+
+@pytest.mark.asyncio
+async def test_post_listing_order_and_shuffle(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    await _publisher(client, alice)
+    first = await _create_post(client, alice, "pub", content="first")
+    second = await _create_post(client, alice, "pub", content="second")
+    third = await _create_post(client, alice, "pub", content="third")
+
+    for post, views in ((first, 5), (second, 40), (third, 1)):
+        await db.execute(
+            update(Post)
+            .where(Post.id == uuid.UUID(post["id"]))
+            .values(views_total=views)
+        )
+    await db.flush()
+
+    desc = await client.get(
+        "/api/v1/sphere/posts", params={"order": "views_total"}
+    )
+    assert [p["id"] for p in desc.json()] == [
+        second["id"], first["id"], third["id"]
+    ]
+    asc = await client.get(
+        "/api/v1/sphere/posts", params={"order": "views_total asc"}
+    )
+    assert [p["id"] for p in asc.json()] == [
+        third["id"], first["id"], second["id"]
+    ]
+    unknown = await client.get(
+        "/api/v1/sphere/posts", params={"order": "bogus"}
+    )
+    # 未知字段回落 created_at desc：后发先至，且不报错。
+    assert unknown.status_code == 200
+    assert [p["id"] for p in unknown.json()] == [
+        third["id"], second["id"], first["id"]
+    ]
+
+    shuffled = await client.get(
+        "/api/v1/sphere/posts", params={"shuffle": "true"}
+    )
+    assert shuffled.status_code == 200
+    assert shuffled.headers["x-total"] == "3"
+    assert {p["id"] for p in shuffled.json()} == {
+        first["id"], second["id"], third["id"]
+    }
+
+    # 未知检索引擎要接受，不能 422。
+    engine = await client.get(
+        "/api/v1/sphere/posts", params={"searchEngine": "meilisearch"}
+    )
+    assert engine.status_code == 200
 
 
 @pytest.mark.asyncio
