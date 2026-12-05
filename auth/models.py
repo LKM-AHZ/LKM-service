@@ -43,6 +43,28 @@ class RefreshToken(UUIDPrimaryKeyMixin, AuthBase):
     sudo_until: Mapped[datetime.datetime | None] = mapped_column(
         UTCDateTime, nullable=True
     )
+    # ── 桌面「设备与会话」页的真实来源 ───────────────────────────────
+    # 客户端设备标识（X-Device-Id，桌面为 udid 的 sha256）：同一设备刷新轮换后不变，
+    # /stargate/devices 据此把多条会话聚合为一台设备。
+    device_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # 设备名/型号来自 User-Agent 解析；label 是用户自定义重命名（PATCH label 落在这里）。
+    device_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    label: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # 与桌面 SnAuthDevice.platform 同一编码：1=Web 2=iOS 3=Android 4=macOS 5=Windows
+    # 6=Linux；0=未知。
+    platform: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    ip_address: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # GeoIP 位置（仅当反代提供可信地理头时写入；无数据就是 NULL，不编造）。
+    location: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # 2FA 选择「信任此设备」时置真；租户会话页据此显示可信标记。
+    trusted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # 第三方授权（OAuth）会话从发起授权的登录会话派生：树视图的 children。
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)
+    # 最后一次刷新/使用时刻；在线判断与 last_granted_at 都基于它（无则回落到 created_at）。
+    last_used_at: Mapped[datetime.datetime | None] = mapped_column(
+        UTCDateTime, nullable=True
+    )
     expires_at: Mapped[datetime.datetime] = mapped_column(UTCDateTime, nullable=False)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
@@ -478,6 +500,11 @@ class User(UUIDPrimaryKeyMixin, AuthBase):
     last_rejected_at: Mapped[datetime.datetime | None] = mapped_column(
         UTCDateTime, nullable=True
     )
+    # 账号激活时刻：邀请码消费（或其它显式激活路径）写入；它是对外 activated_at 的
+    # 权威来源，与「已绑定联系方式」共同构成激活判据。
+    activated_at: Mapped[datetime.datetime | None] = mapped_column(
+        UTCDateTime, nullable=True
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )
@@ -526,6 +553,9 @@ class Profile(AuthBase):
     contact_links: Mapped[list[dict[str, str | None]]] = mapped_column(
         JSON, nullable=False, default=list
     )
+    # 当前展示的徽章（SnAccountBadge 形状）。徽章本身按等级里程碑计算，这里只存
+    # 用户选中的那一枚；/stargate/accounts/*/badges/active 写入。
+    active_badge: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     user: Mapped[User] = relationship(back_populates="profile")
 

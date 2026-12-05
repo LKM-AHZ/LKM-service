@@ -54,6 +54,7 @@ from auth.models import Profile, User
 from core.config import settings
 from core.contracts import (
     USER_SNAPSHOT_FIELDS,
+    USER_SNAPSHOT_OPTIONAL_DEFAULTS,
     USER_SNAPSHOT_OPTIONAL_FIELDS,
     UserManagementItem,
     UserSnapshot,
@@ -77,6 +78,8 @@ def _to_snap(user: User) -> UserSnapshot:
         banned=bool(user.is_locked),
         nickname=p.nickname if p else None,
         bio=(p.bio or "") if p else "",
+        active_badge=(p.active_badge if p else None),
+        activated_at=user.activated_at,
     )
 
 
@@ -97,6 +100,10 @@ def _snap_to_dict(snap: UserSnapshot) -> dict[str, Any]:
     data = {f: getattr(snap, f) for f in _SNAP_FIELDS}
     data.update({f: getattr(snap, f) for f in _SNAP_OPTIONAL_FIELDS})
     data["user_id"] = str(snap.user_id)
+    # datetime 进 json.dumps（缓存）会炸；wire 与 DB 两源统一用 ISO 字符串。
+    activated = data.get("activated_at")
+    if isinstance(activated, datetime.datetime):
+        data["activated_at"] = activated.isoformat()
     return data
 
 
@@ -109,7 +116,13 @@ def _snap_from_fields(fields: dict[str, Any]) -> UserSnapshot:
     data = {f: fields[f] for f in _SNAP_FIELDS}
     # 可选字段缺键（旧缓存/旧 AUTH wire）取默认值，与 dataclass 默认一致。
     for f in _SNAP_OPTIONAL_FIELDS:
-        data[f] = fields.get(f, "")
+        data[f] = fields.get(f, USER_SNAPSHOT_OPTIONAL_DEFAULTS[f])
+    activated = data.get("activated_at")
+    if isinstance(activated, str):
+        try:
+            data["activated_at"] = datetime.datetime.fromisoformat(activated)
+        except ValueError:
+            data["activated_at"] = None
     uid = data["user_id"]
     data["user_id"] = uid if isinstance(uid, uuid.UUID) else uuid.UUID(str(uid))
     return UserSnapshot(**data)

@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from auth import session_meta
 from auth.db.session import get_auth_session
 from auth.deps import get_current_user
 from auth.repository import UserRepository
@@ -70,7 +71,7 @@ async def publish_web_session(
 async def adopt_web_session(
     request: Request,
     response: Response,
-    _info: WebSessionAdoptIn | None = None,
+    info: WebSessionAdoptIn | None = None,
     db: AsyncSession = Depends(get_auth_session),
 ) -> dict[str, Any]:
     """用共享 cookie 换取新的 token pair（无 cookie/失效 → 401）。"""
@@ -92,7 +93,20 @@ async def adopt_web_session(
     if not isinstance(version, int) or version != int(user.token_version):
         raise BizError(CommonErr.UNAUTHORIZED, "Shared session revoked")
 
-    access_token, refresh_token = await issue_session_tokens(db, user)
+    # 旧桌面客户端会在 body 里带设备信息；有则覆盖 UA 解析结果，没有则沿用请求头。
+    request_ctx = session_meta.from_request(request)
+    device = info or WebSessionAdoptIn()
+    context = session_meta.build_context(
+        device_id=device.device_id or request_ctx.device_id,
+        device_name=device.device_name or request_ctx.device_name,
+        platform=device.platform or request_ctx.platform,
+        ip_address=request_ctx.ip_address,
+        user_agent=request_ctx.user_agent,
+        location=request_ctx.location,
+    )
+    access_token, refresh_token = await issue_session_tokens(
+        db, user, context=context
+    )
     # Sliding renewal: an active browser keeps the shared session alive.
     set_web_session_cookie(response, user)
     return {"access_token": access_token, "refresh_token": refresh_token}

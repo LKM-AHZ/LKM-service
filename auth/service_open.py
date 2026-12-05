@@ -23,6 +23,7 @@ from urllib.parse import urlencode
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from auth import session_meta
 from auth.models import AuthChallenge, RefreshToken, User
 from auth.models_oauth import OAuthAuthCode, OAuthClient, OAuthGrant
 from auth.service_auth import issue_session_tokens
@@ -98,6 +99,7 @@ async def create_code(
     scopes: list[str],
     code_challenge: str | None,
     code_challenge_method: str | None,
+    parent_session_id: uuid.UUID | None = None,
 ) -> str:
     raw = secrets.token_urlsafe(32)
     db.add(
@@ -109,6 +111,7 @@ async def create_code(
             scopes=scopes,
             code_challenge=code_challenge,
             code_challenge_method=code_challenge_method,
+            parent_session_id=parent_session_id,
             expires_at=now_iso() + _CODE_TTL,
         )
     )
@@ -123,7 +126,7 @@ async def exchange_code(
     raw_code: str,
     redirect_uri: str,
     code_verifier: str | None,
-) -> tuple[uuid.UUID, list[str]]:
+) -> tuple[uuid.UUID, list[str], uuid.UUID | None]:
     now = now_iso()
     row = (
         await db.execute(
@@ -148,7 +151,7 @@ async def exchange_code(
             raise BizError(CommonErr.INVALID_INPUT, "pkce verification failed")
     elif not client.secret:
         raise BizError(CommonErr.INVALID_INPUT, "pkce required for public client")
-    return row.user_id, list(row.scopes or [])
+    return row.user_id, list(row.scopes or []), row.parent_session_id
 
 
 async def upsert_grant(
@@ -168,11 +171,25 @@ async def upsert_grant(
 
 
 async def issue_client_tokens(
-    db: AsyncSession, user: User, client: OAuthClient, scopes: list[str]
+    db: AsyncSession,
+    user: User,
+    client: OAuthClient,
+    scopes: list[str],
+    *,
+    parent_session_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
     await upsert_grant(db, user.id, client.client_id, scopes)
     access, refresh = await issue_session_tokens(
-        db, user, client_id=client.client_id, scopes=scopes
+        db,
+        user,
+        client_id=client.client_id,
+        scopes=scopes,
+        # 第三方会话挂在发起授权的登录会话下；IP/UA 是 OAuth 服务端而非用户设备，
+        # 因此不继承请求元数据，只用客户端名做设备名。
+        context=session_meta.SessionContext(
+            device_name=client.name,
+            parent_id=parent_session_id,
+        ),
     )
     return {
         "access_token": access,

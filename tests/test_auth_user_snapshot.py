@@ -195,4 +195,7 @@ async def test_snapshot_has_exact_frozen_fields(db: DB) -> None:
         "banned",
         "nickname",
         "bio",
+        # 桌面展示徽章与账号激活时刻：均为展示性、非 PII 的可选增量。
+        "active_badge",
+        "activated_at",
     }

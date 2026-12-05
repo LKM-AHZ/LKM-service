@@ -183,6 +183,10 @@ def create_auth_app() -> FastAPI:
     )
 
     install_security_middleware(application)
+    # 令牌签发需要的 IP/UA/设备标识在请求进入时捕获，签发实现从 ContextVar 取。
+    from auth.session_meta import install_middleware as install_session_meta
+
+    install_session_meta(application)
 
     setup_tracing(application, service_suffix="-auth")
 

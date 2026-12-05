@@ -81,6 +81,31 @@ async def _create_auth_all() -> None:
             "sudo_until TIMESTAMPTZ",
             "ALTER TABLE auth_challenges ADD COLUMN IF NOT EXISTS "
             "session_hash VARCHAR(64)",
+            # 桌面「设备与会话」页的后加列（create_all 不改既有表）
+            "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS "
+            "device_id VARCHAR(128)",
+            "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS "
+            "device_name VARCHAR(200)",
+            "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS "
+            "label VARCHAR(200)",
+            "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS "
+            "platform INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS "
+            "ip_address VARCHAR(45)",
+            "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS "
+            "user_agent VARCHAR(500)",
+            "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS location JSON",
+            "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS "
+            "trusted BOOLEAN NOT NULL DEFAULT FALSE",
+            "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS parent_id UUID",
+            "ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS "
+            "last_used_at TIMESTAMPTZ",
+            "CREATE INDEX IF NOT EXISTS ix_refresh_tokens_parent_id "
+            "ON refresh_tokens (parent_id)",
+            "ALTER TABLE oauth_auth_codes ADD COLUMN IF NOT EXISTS "
+            "parent_session_id UUID",
+            "ALTER TABLE profiles ADD COLUMN IF NOT EXISTS active_badge JSON",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS activated_at TIMESTAMPTZ",
         ):
             await conn.execute(sa.text(_ddl))
         await conn.execute(

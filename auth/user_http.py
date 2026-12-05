@@ -33,6 +33,7 @@ from auth.circuit_breaker import auth_http_breaker
 from core.config import settings
 from core.contracts import (
     USER_SNAPSHOT_FIELDS,
+    USER_SNAPSHOT_OPTIONAL_DEFAULTS,
     USER_SNAPSHOT_OPTIONAL_FIELDS,
 )
 from core.err import AuthErr, BizError, CommonErr
@@ -244,7 +245,7 @@ def _to_fields_or_unavailable(data: Any) -> dict[str, Any]:
         raise UserHttpUnavailable(f"auth_http malformed snapshot, missing={missing}")
     fields = {f: data[f] for f in _SNAP_FIELDS}
     for f in _SNAP_OPTIONAL_FIELDS:
-        fields[f] = data.get(f, "")
+        fields[f] = data.get(f, USER_SNAPSHOT_OPTIONAL_DEFAULTS[f])
     return fields
 
 

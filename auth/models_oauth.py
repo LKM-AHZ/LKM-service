@@ -66,6 +66,11 @@ class OAuthAuthCode(UUIDPrimaryKeyMixin, AuthBase):
     code_challenge_method: Mapped[str | None] = mapped_column(
         String(10), nullable=True
     )
+    # 发起授权的登录会话（refresh token id）：换码后签发的 OAuth 会话挂在该会话下，
+    # 桌面「会话」页因此能展示 children。授权页无会话信息时为空。
+    parent_session_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, nullable=True
+    )
     expires_at: Mapped[datetime.datetime] = mapped_column(UTCDateTime, nullable=False)
     consumed_at: Mapped[datetime.datetime | None] = mapped_column(
         UTCDateTime, nullable=True

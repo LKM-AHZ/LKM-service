@@ -1,5 +1,6 @@
 """FastAPI 路由的 JWT 依赖注入。"""
 
+import contextlib
 import datetime as _dt
 import logging
 import uuid
@@ -140,6 +141,8 @@ async def _resolve_current_user(token: str, db: AsyncSession) -> CurrentUser:
         active_roles=active,
         email=user.email,
         phone=user.phone,
+        has_verified_contact=bool(user.email or user.phone),
+        activated_at=user.activated_at,
     )
 
 
@@ -215,6 +218,11 @@ async def _resolve_via_seam(
         or set(active_roles) != set(selected_roles)
     ):
         raise BizError(AuthErr.TOKEN_INVALID, "Session roles cannot be proven")
+    activated_raw = verdict.get("activated_at")
+    activated_at = None
+    if isinstance(activated_raw, str):
+        with contextlib.suppress(ValueError):
+            activated_at = _dt.datetime.fromisoformat(activated_raw)
     return CurrentUser(
         id=user_id,
         account_level=str(verdict.get("account_level") or ""),
@@ -222,6 +230,8 @@ async def _resolve_via_seam(
         active_roles=tuple(active_roles),
         email=None,
         phone=None,
+        has_verified_contact=bool(verdict.get("has_verified_contact")),
+        activated_at=activated_at,
     )
 
 

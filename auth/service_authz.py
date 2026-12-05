@@ -157,12 +157,23 @@ async def authorize_user(
             "role": None,
         }
 
+    activated_at = getattr(user, "activated_at", None)
     return {
         "ok": True,
         "cause": None,
         "account_level": account_level,
         "role": role,
         "active_roles": active,
+        # 业务进程拿不到 email/phone（快照冻结字段刻意不含 PII）：激活页需要的
+        # 「已验证联系方式」与激活时刻就由裁决结论带出。
+        "has_verified_contact": bool(
+            getattr(user, "email", None) or getattr(user, "phone", None)
+        ),
+        "activated_at": (
+            activated_at.isoformat()
+            if isinstance(activated_at, _dt.datetime)
+            else None
+        ),
     }
 
 

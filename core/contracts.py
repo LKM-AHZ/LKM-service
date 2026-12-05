@@ -12,7 +12,7 @@ import re
 import uuid
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, ClassVar
+from typing import Annotated, Any, ClassVar
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
@@ -94,6 +94,10 @@ class CurrentUser(BaseModel):
     active_roles: tuple[str, ...] | None = None
     email: str | None = None
     phone: str | None = None
+    # 业务进程拿不到 email/phone（seam 只回裁决结论），激活页需要「是否已绑定已验证
+    # 联系方式」这一布尔真值，因此由 auth 侧裁决一并返回。
+    has_verified_contact: bool = False
+    activated_at: datetime.datetime | None = None
 
 
 #: 快照冻结字段（DB/wire/缓存三源同构）。必填——缺任一键即判畸形。
@@ -109,7 +113,18 @@ USER_SNAPSHOT_FIELDS: tuple[str, ...] = (
 )
 
 #: 后加的快照字段：旧缓存 / 旧 AUTH 进程的 wire 不带这些键，读取侧取默认值，**不**判畸形。
-USER_SNAPSHOT_OPTIONAL_FIELDS: tuple[str, ...] = ("bio",)
+USER_SNAPSHOT_OPTIONAL_FIELDS: tuple[str, ...] = (
+    "bio",
+    "active_badge",
+    "activated_at",
+)
+
+#: 可选字段缺键时的默认值（旧缓存 / 旧 AUTH wire 兼容）。
+USER_SNAPSHOT_OPTIONAL_DEFAULTS: dict[str, Any] = {
+    "bio": "",
+    "active_badge": None,
+    "activated_at": None,
+}
 
 
 @dataclass(frozen=True)
@@ -127,6 +142,9 @@ class UserSnapshot:
     banned: bool
     nickname: str | None
     bio: str = ""
+    # 用户选中的展示徽章（SnAccountBadge 形状）与账号激活时刻；两者都是可选增量。
+    active_badge: dict[str, Any] | None = None
+    activated_at: datetime.datetime | None = None
 
 
 @dataclass(frozen=True)

@@ -48615,6 +48615,7 @@
     },
     "/api/v1/stargate/accounts/me/badges/{badge_id}/active": {
       "post": {
+        "description": "选用展示徽章：只能选已按等级获得的里程碑，落 auth profile 并失效快照。",
         "operationId": "activate_badge_api_v1_stargate_accounts_me_badges__badge_id__active_post",
         "parameters": [
           {

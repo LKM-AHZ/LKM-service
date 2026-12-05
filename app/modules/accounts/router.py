@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,10 +31,14 @@ from app.modules.accounts.schemas import (
     StatusIn,
     VisibilityIn,
 )
+from core import user_cache
 from core.contracts import CurrentUser
+from core.db.base import now_iso
 from core.db.session import get_read_session, get_session
 from core.err import BizError, CommonErr
+from core.ports import auth_profile as auth_profile_port
 from core.ports import auth_sessions as auth_sessions_port
+from core.ports import authz as authz_port
 from core.ports import oauth_store as oauth_store_port
 from core.ports.audit import new_auth_session
 from core.ports.authz import get_current_user, get_optional_user
@@ -83,56 +88,73 @@ async def _push_friend_event(
         await publish_notification(friend_id, {"event": event, **payload})
 
 
+def _current_hash(request: Request) -> str | None:
+    """当前 access token 的 ``rt_hash`` 声明：精确标识「这条会话就是我现在用的」。
+
+    ``get_current_user`` 已验过同一枚 token，这里只是取 claim；解签失败按无当前会话处理。
+    """
+    authorization = request.headers.get("authorization", "")
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        return None
+    try:
+        payload = authz_port.decode_access_token(token)
+    except Exception:
+        return None
+    value = payload.get("rt_hash")
+    return value if isinstance(value, str) and value else None
+
+
 def _session_json(row: dict[str, Any], account_id: uuid.UUID) -> dict[str, Any]:
-    """refresh_tokens 有列的字段填真值；无列字段留 null / 常量并注明原因。"""
+    """端口行 → 桌面 ``SnAuthSession`` 形状（全字段来自 refresh_tokens 真列）。"""
     created = row["created_at"]
-    third_party = bool(row.get("client_id"))
+    last_used = row.get("last_used_at") or created
+    kind = row.get("kind")
+    if row.get("client_id"):
+        session_type = 1
+    elif kind == "api":
+        session_type = 3
+    else:
+        session_type = 0
     return {
         "id": row["id"],
-        "label": row["kind"],
-        "last_granted_at": created,
+        "label": row.get("label") or row.get("device_name") or kind,
+        "last_granted_at": last_used,
         "expired_at": row["expires_at"],
-        # audiences <- active_roles，scopes <- scopes（均来自 refresh_tokens）
         "audiences": list(row.get("active_roles") or []),
         "scopes": list(row.get("scopes") or []),
-        # refresh_tokens 无 ip/user-agent/geo 列，不编造
-        "ip_address": None,
-        "user_agent": None,
-        "location": None,
-        # 第三方（client_id 非空）OAuth 会话 vs 首方会话
-        "type": 1 if third_party else 0,
+        "ip_address": row.get("ip_address"),
+        "user_agent": row.get("user_agent"),
+        "location": row.get("location"),
+        "type": session_type,
         "account_id": str(account_id),
+        "parent_id": row.get("parent_id"),
         "created_at": created,
-        # 无 updated_at 列，按 created_at 回填
-        "updated_at": created,
-        "deleted_at": row["revoked_at"],
-        # CurrentUser 只有 user id，不带 refresh-token id，无法判定当前会话
-        "is_current": False,
-        # refresh_tokens 无父子链
-        "children_count": None,
-        "category": "oauth" if third_party else "device",
-        "trusted": False,
-        "is_online": False,
+        "updated_at": last_used,
+        "deleted_at": row.get("revoked_at"),
+        "is_current": bool(row.get("is_current")),
+        "children_count": int(row.get("children_count") or 0),
+        "category": row.get("category") or "device",
+        "trusted": bool(row.get("trusted")),
+        "is_online": bool(row.get("is_online")),
     }
 
 
 def _device_json(row: dict[str, Any], account_id: uuid.UUID) -> dict[str, Any]:
-    session = _session_json(row, account_id)
     return {
         "id": row["id"],
-        "device_id": row["id"],
-        "device_name": row["kind"],
-        # 无 device label 列（label 端点仍是 no-op）
-        "device_label": None,
+        "device_id": row["device_id"],
+        "device_name": row["device_name"],
+        "device_label": row.get("device_label"),
         "account_id": str(account_id),
-        # 无平台列
-        "platform": 0,
-        # 每个 refresh token 即一台设备，其会话就是该 token 自身
-        "sessions": [session],
-        "is_current": False,
-        "category": session["category"],
-        "trusted": False,
-        "is_online": False,
+        "platform": int(row.get("platform") or 0),
+        "sessions": [
+            _session_json(session, account_id) for session in row["sessions"]
+        ],
+        "is_current": bool(row.get("is_current")),
+        "category": row.get("category") or "device",
+        "trusted": bool(row.get("trusted")),
+        "is_online": bool(row.get("is_online")),
     }
 
 
@@ -159,17 +181,27 @@ async def develop_board(
     ]
 
 
-def _activation_payload(cur: CurrentUser) -> dict[str, Any]:
-    """激活进度：以「是否绑定并验证联系方式」为唯一要求，无测试项。"""
-    has_contact = bool(cur.email or cur.phone)
+def _activation_payload(
+    cur: CurrentUser, *, invite_consumed: bool
+) -> dict[str, Any]:
+    """激活进度：已验证联系方式或邀请码激活即视为已激活。
+
+    LKM 没有站内测试提供方（桌面「参加测试」指向外部站点），因此 ``tests`` 恒为空；
+    ``tests_bypassed`` 只在用户真的消耗过邀请码时为真——这样未激活用户能看到邀请码
+    输入区，而不是像旧实现那样被恒定显示为「已免除测试」。
+    """
+    has_contact = cur.has_verified_contact
+    is_activated = (
+        has_contact or cur.activated_at is not None or invite_consumed
+    )
     return {
-        "is_activated": has_contact,
+        "is_activated": is_activated,
         "tests_enabled": False,
-        "tests_bypassed": True,
+        "tests_bypassed": invite_consumed,
         "require_verified_contact": True,
         "has_verified_contact": has_contact,
-        "required_requirement_count": 0 if has_contact else 1,
-        "completed_requirement_count": 1 if has_contact else 0,
+        "required_requirement_count": 0 if is_activated else 1,
+        "completed_requirement_count": 1 if is_activated else 0,
         "tests": [],
     }
 
@@ -177,15 +209,23 @@ def _activation_payload(cur: CurrentUser) -> dict[str, Any]:
 @router.get("/passport/accounts/me/activation/progress")
 async def activation_progress(
     cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
 ) -> dict[str, Any]:
-    return _activation_payload(cur)
+    return _activation_payload(
+        cur,
+        invite_consumed=await service.activation_invite_consumed(db, cur.id),
+    )
 
 
 @router.post("/passport/tests/activation/recheck")
 async def activation_recheck(
     cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
 ) -> dict[str, Any]:
-    return _activation_payload(cur)
+    return _activation_payload(
+        cur,
+        invite_consumed=await service.activation_invite_consumed(db, cur.id),
+    )
 
 
 def _page(response: Response, rows: list[dict], total: int) -> list[dict]:
@@ -524,8 +564,18 @@ async def consume_invite(
     payload: AffiliationConsumeIn,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
+    auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
-    return await service.consume_invite(db, cur.id, payload.spell)
+    result = await service.consume_invite(db, cur.id, payload.spell)
+    # 邀请码按 SDK 契约就是「激活账号」；激活时刻落 auth 权威库并失效展示快照。
+    activated_at = await auth_profile_port.activate_account(auth, cur.id)
+    await auth.commit()
+    await user_cache.invalidate_user_snap(cur.id)
+    return {
+        **result,
+        "is_activated": True,
+        "activated_at": activated_at,
+    }
 
 
 @router.get("/stargate/affiliations/{spell_id}/results")
@@ -794,9 +844,21 @@ async def account_badges(
 async def activate_badge(
     badge_id: str,
     cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+    auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
-    del badge_id, cur
-    return {}
+    """选用展示徽章：只能选已按等级获得的里程碑，落 auth profile 并失效快照。"""
+    badge = await service.earned_badge(db, cur.id, badge_id)
+    if badge is None:
+        raise BizError(CommonErr.NOT_FOUND, "badge not earned")
+    # JSON 列不接受 datetime：统一编码成 ISO 字符串（也是 SDK 解析的形状）。
+    badge = jsonable_encoder({**badge, "activated_at": now_iso()})
+    if not await auth_profile_port.set_active_badge(auth, cur.id, badge):
+        raise BizError(CommonErr.NOT_FOUND, "profile not found")
+    # 快照缓存是展示真值的读面：先落库再失效，否则读侧会继续吐旧徽章。
+    await auth.commit()
+    await user_cache.invalidate_user_snap(cur.id)
+    return badge
 
 
 # ── 账号时间线 ────────────────────────────────────────────────────────
@@ -843,6 +905,7 @@ async def account_timeline(
 # ── 设备 / 会话 / 授权应用（会话读 auth 库 refresh_tokens）─────────────
 @router.get("/stargate/sessions")
 async def sessions(
+    request: Request,
     response: Response,
     offset: int = Query(default=0, ge=0),
     take: int = Query(default=20, ge=1, le=100),
@@ -852,33 +915,51 @@ async def sessions(
     cur: CurrentUser = Depends(get_current_user),
     auth: AsyncSession = Depends(_auth_read_session),
 ) -> list[dict[str, Any]]:
-    del type, clientId, includeChildren
-    rows = await auth_sessions_port.list_sessions(
-        auth, cur.id, offset=offset, limit=take
+    rows, total = await auth_sessions_port.list_sessions(
+        auth,
+        cur.id,
+        offset=offset,
+        limit=take,
+        type=type,
+        client_id=clientId,
+        include_children=includeChildren is not False,
+        current_hash=_current_hash(request),
     )
-    response.headers["X-Total"] = str(len(rows))
+    response.headers["X-Total"] = str(total)
     return [_session_json(row, cur.id) for row in rows]
 
 
 @router.get("/stargate/sessions/{session_id}/children")
 async def session_children(
     session_id: str,
+    request: Request,
     response: Response,
     offset: int = Query(default=0, ge=0),
     take: int = Query(default=20, ge=1, le=100),
     cur: CurrentUser = Depends(get_current_user),
+    auth: AsyncSession = Depends(_auth_read_session),
 ) -> list[dict[str, Any]]:
-    del session_id, offset, take, cur
-    response.headers["X-Total"] = "0"
-    return []
+    rows, total = await auth_sessions_port.list_session_children(
+        auth,
+        cur.id,
+        session_id,
+        offset=offset,
+        limit=take,
+        current_hash=_current_hash(request),
+    )
+    response.headers["X-Total"] = str(total)
+    return [_session_json(row, cur.id) for row in rows]
 
 
 @router.delete("/stargate/sessions/other")
 async def revoke_other_sessions(
+    request: Request,
     cur: CurrentUser = Depends(get_current_user),
     auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
-    revoked = await auth_sessions_port.revoke_other_sessions(auth, cur.id)
+    revoked = await auth_sessions_port.revoke_other_sessions(
+        auth, cur.id, keep_hash=_current_hash(request)
+    )
     return {"revoked": revoked}
 
 
@@ -894,25 +975,33 @@ async def revoke_session(
 
 @router.get("/stargate/devices")
 async def devices(
+    request: Request,
     response: Response,
     offset: int = Query(default=0, ge=0),
     take: int = Query(default=20, ge=1, le=100),
     cur: CurrentUser = Depends(get_current_user),
     auth: AsyncSession = Depends(_auth_read_session),
 ) -> list[dict[str, Any]]:
-    rows = await auth_sessions_port.list_sessions(
-        auth, cur.id, offset=offset, limit=take
+    rows, total = await auth_sessions_port.list_devices(
+        auth,
+        cur.id,
+        offset=offset,
+        limit=take,
+        current_hash=_current_hash(request),
     )
-    response.headers["X-Total"] = str(len(rows))
+    response.headers["X-Total"] = str(total)
     return [_device_json(row, cur.id) for row in rows]
 
 
 @router.delete("/stargate/devices/other")
 async def revoke_other_devices(
+    request: Request,
     cur: CurrentUser = Depends(get_current_user),
     auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
-    revoked = await auth_sessions_port.revoke_other_sessions(auth, cur.id)
+    revoked = await auth_sessions_port.revoke_other_devices(
+        auth, cur.id, keep_hash=_current_hash(request)
+    )
     return {"revoked": revoked}
 
 
@@ -921,9 +1010,12 @@ async def update_device_label(
     device_id: str,
     label: str = Body(...),
     cur: CurrentUser = Depends(get_current_user),
+    auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
-    del device_id, label, cur
-    return {}
+    updated = await auth_sessions_port.rename_device(auth, cur.id, device_id, label)
+    if not updated:
+        raise BizError(CommonErr.NOT_FOUND, "device not found")
+    return {"device_id": device_id, "label": label}
 
 
 @router.delete("/stargate/devices/{device_id}")
@@ -932,7 +1024,7 @@ async def revoke_device(
     cur: CurrentUser = Depends(get_current_user),
     auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
-    revoked = await auth_sessions_port.revoke_session(auth, cur.id, device_id)
+    revoked = await auth_sessions_port.revoke_device(auth, cur.id, device_id)
     return {"revoked": revoked}
 
 

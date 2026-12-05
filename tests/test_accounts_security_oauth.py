@@ -165,16 +165,17 @@ async def test_sessions_and_devices_map_refresh_token_columns(
     assert session["scopes"] == ["read", "write"]
     assert session["audiences"] == ["member"]
     assert session["type"] == 1
-    assert session["category"] == "oauth"
+    assert session["category"] == "device"
     assert session["is_current"] is False
-    # 无对应列，保持 null 而非编造
+    # 未携带请求元数据的旧行保持 null 而非编造
     assert session["ip_address"] is None
     assert session["user_agent"] is None
     assert session["location"] is None
+    assert session["children_count"] == 0
 
     devices = await client.get("/api/v1/stargate/devices", headers=_h(alice))
     assert devices.status_code == 200, devices.text
     [device] = devices.json()
     assert device["device_id"] == str(row.id)
-    assert device["category"] == "oauth"
+    assert device["category"] == "device"
     assert device["sessions"][0]["id"] == str(row.id)

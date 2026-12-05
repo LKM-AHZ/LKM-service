@@ -755,6 +755,8 @@ def _install_user_seam(carrier: AsyncSession, monkeypatch: pytest.MonkeyPatch) -
             banned=bool(u.is_locked),
             nickname=p.nickname if p else None,
             bio=(p.bio or "") if p else "",
+            active_badge=(p.active_badge if p else None),
+            activated_at=u.activated_at,
         )
         from core.user_cache import version_of_updated_at
 

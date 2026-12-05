@@ -7,7 +7,7 @@ import secrets
 import uuid
 from typing import Any, Protocol, runtime_checkable
 
-from auth import events
+from auth import events, session_meta
 from auth.account_state import clear_expired_lock, lock_is_active
 from auth.admission import (
     admission_is_active,
@@ -107,10 +107,18 @@ async def store_refresh_token(
     session_expires_at: datetime.datetime | None = None,
     client_id: str | None = None,
     scopes: list[str] | None = None,
+    *,
+    context: session_meta.SessionContext | None = None,
+    trusted: bool = False,
 ) -> datetime.datetime:
-    """持久化哈希后的刷新令牌并返回其过期时间（timezone-aware datetime）。"""
+    """持久化哈希后的刷新令牌并返回其过期时间（timezone-aware datetime）。
+
+    ``context`` 缺省取请求中间件捕获的客户端信息；刷新轮换显式传入继承后的上下文。
+    所有字段都可为空——没有信息就留 NULL，不编造设备/IP。
+    """
     days = settings.refresh_token_expire_days
     expires_str = session_expires_at or expires_at(days=days)
+    ctx = context if context is not None else session_meta.current()
     await RefreshTokenRepository(db).create(
         user_id=user_id,
         token_hash=hash_refresh_token(raw),
@@ -119,6 +127,16 @@ async def store_refresh_token(
         active_roles=list(active_roles) if active_roles is not None else None,
         client_id=client_id,
         scopes=scopes,
+        device_id=ctx.device_id if ctx else None,
+        device_name=ctx.device_name if ctx else None,
+        platform=ctx.platform if ctx else 0,
+        ip_address=ctx.ip_address if ctx else None,
+        user_agent=ctx.user_agent if ctx else None,
+        location=ctx.location if ctx else None,
+        label=ctx.label if ctx else None,
+        trusted=trusted,
+        parent_id=ctx.parent_id if ctx else None,
+        last_used_at=now_iso(),
         expires_at=expires_str,
     )
     return expires_str
@@ -135,6 +153,7 @@ async def issue_session_tokens(
     session_expires_at: datetime.datetime | None = None,
     client_id: str | None = None,
     scopes: list[str] | None = None,
+    context: session_meta.SessionContext | None = None,
 ) -> tuple[str, str]:
     """发放访问令牌 + 刷新令牌，返回 (access_token, raw_refresh)。
 
@@ -191,6 +210,8 @@ async def issue_session_tokens(
         session_expires_at=session_expires_at,
         client_id=client_id,
         scopes=scopes,
+        context=context,
+        trusted=trust_device,
     )
     return access_token, raw_refresh
 
@@ -844,6 +865,20 @@ async def refresh_access_token(db: DbSession, raw_refresh: str) -> dict[str, Any
         selected_roles = session_roles_claim(stored.active_roles)
     except ValueError as exc:
         raise BizError(AuthErr.TOKEN_INVALID, "Session roles invalid") from exc
+    # 刷新请求本身通常不带 X-Device-Id：设备身份/标签/父会话从旧行继承，IP/UA 用本次
+    # 请求的（用户可能换了网络）；没有值就保留 NULL。
+    inherited = session_meta.SessionContext(
+        device_id=getattr(stored, "device_id", None),
+        device_name=getattr(stored, "device_name", None),
+        platform=int(getattr(stored, "platform", 0) or 0),
+        ip_address=getattr(stored, "ip_address", None),
+        user_agent=getattr(stored, "user_agent", None),
+        location=getattr(stored, "location", None),
+        label=getattr(stored, "label", None),
+        parent_id=getattr(stored, "parent_id", None),
+    )
+    current_ctx = session_meta.current()
+    context = current_ctx.merged_with(inherited) if current_ctx else inherited
     access_token, raw_new = await issue_session_tokens(
         db,
         user,
@@ -853,6 +888,9 @@ async def refresh_access_token(db: DbSession, raw_refresh: str) -> dict[str, Any
         session_expires_at=stored.expires_at,
         client_id=stored.client_id,
         scopes=list(stored.scopes) if stored.scopes else None,
+        # 刷新轮换继承「信任此设备」：否则一次刷新就把设备从可信列表中洗掉。
+        trust_device=bool(getattr(stored, "trusted", False)),
+        context=context,
     )
     return {"access_token": access_token, "refresh_token": raw_new}
 

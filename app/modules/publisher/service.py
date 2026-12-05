@@ -127,6 +127,7 @@ def _account_out(
     profile = AccountProfileOut(
         id=str(user_id),
         bio=snapshot.bio if snapshot is not None else "",
+        active_badge=snapshot.active_badge if snapshot is not None else None,
         picture=picture,
         created_at=timestamp,
         updated_at=timestamp,

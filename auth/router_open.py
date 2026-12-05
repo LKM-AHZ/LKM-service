@@ -97,6 +97,9 @@ async def authorize_decision(
     scopes = service_open.normalize_scopes(client, scope)
     if not client.secret and not code_challenge:
         raise BizError(CommonErr.INVALID_INPUT, "pkce required for public client")
+    # 发起授权的登录会话：换码后签发的第三方会话作为它的子会话出现在设备/会话树上。
+    _, payload, _ = parse_access_claims(token)
+    parent = await service_open.current_session(db, dict(payload))
     code = await service_open.create_code(
         db,
         client=client,
@@ -105,6 +108,7 @@ async def authorize_decision(
         scopes=scopes,
         code_challenge=code_challenge,
         code_challenge_method=code_challenge_method,
+        parent_session_id=parent.id if parent is not None else None,
     )
     await service_open.upsert_grant(db, cur.id, client.client_id, scopes)
     return {
@@ -132,7 +136,7 @@ async def token_exchange(
         not client_secret or not hmac.compare_digest(client.secret, client_secret)
     ):
         raise BizError(CommonErr.FORBIDDEN, "invalid client secret")
-    user_id, scopes = await service_open.exchange_code(
+    user_id, scopes, parent_session_id = await service_open.exchange_code(
         db,
         client=client,
         raw_code=code,
@@ -142,7 +146,13 @@ async def token_exchange(
     user = await db.get(User, user_id)
     if user is None:
         raise BizError(CommonErr.UNAUTHORIZED, "user not found")
-    return await service_open.issue_client_tokens(db, user, client, scopes)
+    return await service_open.issue_client_tokens(
+        db,
+        user,
+        client,
+        scopes,
+        parent_session_id=parent_session_id,
+    )
 
 
 class ConnectSessionIn(BaseModel):
@@ -152,12 +162,21 @@ class ConnectSessionIn(BaseModel):
 @router.post("/session")
 async def connect_session(
     payload: ConnectSessionIn,
-    _cur: CurrentUser = Depends(get_current_user),
+    cur: CurrentUser = Depends(get_current_user),
+    token: str = Depends(_parse_bearer),
     db: AsyncSession = Depends(get_auth_session),
 ) -> dict[str, Any]:
     """桌面 Web Connect：应用签名已在本地校验，这里为用户签发绑定客户端的令牌。"""
     client = await service_open.get_client(db, payload.client_id)
-    user = await db.get(User, _cur.id)
+    user = await db.get(User, cur.id)
     if user is None:
         raise BizError(CommonErr.UNAUTHORIZED, "user not found")
-    return await service_open.issue_client_tokens(db, user, client, list(client.scopes))
+    _, claims, _ = parse_access_claims(token)
+    parent = await service_open.current_session(db, dict(claims))
+    return await service_open.issue_client_tokens(
+        db,
+        user,
+        client,
+        list(client.scopes),
+        parent_session_id=parent.id if parent is not None else None,
+    )

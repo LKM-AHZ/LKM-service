@@ -397,10 +397,63 @@ class _AuthSessionsImpl:
         *,
         offset: int = 0,
         limit: int = 50,
+        type: int | None = None,
+        client_id: str | None = None,
+        include_children: bool = True,
+        current_hash: str | None = None,
     ) -> Any:
         from auth.auth_sessions import list_sessions
 
-        return await list_sessions(db, user_id, offset=offset, limit=limit)
+        return await list_sessions(
+            db,
+            user_id,
+            offset=offset,
+            limit=limit,
+            type=type,
+            client_id=client_id,
+            include_children=include_children,
+            current_hash=current_hash,
+        )
+
+    async def list_session_children(
+        self,
+        db: Any,
+        user_id: uuid.UUID,
+        parent_id: str,
+        *,
+        offset: int = 0,
+        limit: int = 50,
+        current_hash: str | None = None,
+    ) -> Any:
+        from auth.auth_sessions import list_session_children
+
+        return await list_session_children(
+            db,
+            user_id,
+            parent_id,
+            offset=offset,
+            limit=limit,
+            current_hash=current_hash,
+        )
+
+    async def list_devices(
+        self,
+        db: Any,
+        user_id: uuid.UUID,
+        *,
+        offset: int = 0,
+        limit: int = 50,
+        current_hash: str | None = None,
+    ) -> Any:
+        from auth.auth_sessions import list_devices
+
+        return await list_devices(
+            db,
+            user_id,
+            offset=offset,
+            limit=limit,
+            current_hash=current_hash,
+        )
 
     async def revoke_session(
         self, db: Any, user_id: uuid.UUID, session_id: str
@@ -410,11 +463,54 @@ class _AuthSessionsImpl:
         return await revoke_session(db, user_id, session_id)
 
     async def revoke_other_sessions(
-        self, db: Any, user_id: uuid.UUID, *, keep_id: str | None = None
+        self, db: Any, user_id: uuid.UUID, *, keep_hash: str | None = None
     ) -> int:
         from auth.auth_sessions import revoke_other_sessions
 
-        return await revoke_other_sessions(db, user_id, keep_id=keep_id)
+        return await revoke_other_sessions(db, user_id, keep_hash=keep_hash)
+
+    async def revoke_device(
+        self, db: Any, user_id: uuid.UUID, device_id: str
+    ) -> int:
+        from auth.auth_sessions import revoke_device
+
+        return await revoke_device(db, user_id, device_id)
+
+    async def revoke_other_devices(
+        self, db: Any, user_id: uuid.UUID, *, keep_hash: str | None = None
+    ) -> int:
+        from auth.auth_sessions import revoke_other_devices
+
+        return await revoke_other_devices(db, user_id, keep_hash=keep_hash)
+
+    async def rename_device(
+        self,
+        db: Any,
+        user_id: uuid.UUID,
+        device_id: str,
+        label: str,
+    ) -> bool:
+        from auth.auth_sessions import rename_device
+
+        return await rename_device(db, user_id, device_id, label)
+
+
+class _AuthProfileImpl:
+    """账户展示资料写缝（profiles.active_badge / users.activated_at 在 auth 库）。"""
+
+    async def set_active_badge(
+        self, db: Any, user_id: uuid.UUID, badge: dict[str, Any] | None
+    ) -> bool:
+        from auth.profile_store import set_active_badge
+
+        return await set_active_badge(db, user_id, badge)
+
+    async def activate_account(
+        self, db: Any, user_id: uuid.UUID
+    ) -> Any:
+        from auth.profile_store import activate_account
+
+        return await activate_account(db, user_id)
 
 
 class _OAuthStoreImpl:
@@ -463,4 +559,5 @@ def bind_all() -> None:
     ports.install("verify_keys", _VerifyKeysImpl())
     ports.install("chat_identity", _ChatIdentityImpl())
     ports.install("auth_sessions", _AuthSessionsImpl())
+    ports.install("auth_profile", _AuthProfileImpl())
     ports.install("oauth_store", _OAuthStoreImpl())

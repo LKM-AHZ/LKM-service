@@ -650,9 +650,35 @@ async def record_affiliation_result(
     return _affiliation_result_wire(result)
 
 
+async def activation_invite_consumed(
+    db: AsyncSession, account_id: uuid.UUID
+) -> bool:
+    """该账号是否已消耗过注册邀请码（激活页据此显示「邀请已免除测试」并放开激活）。"""
+    row = await db.scalar(
+        select(AccountAffiliationResult.id)
+        .join(
+            AccountAffiliationSpell,
+            AccountAffiliationSpell.id == AccountAffiliationResult.spell_id,
+        )
+        .where(
+            AccountAffiliationResult.resource_identifier == str(account_id),
+            AccountAffiliationResult.deleted_at.is_(None),
+            AccountAffiliationSpell.type == 0,
+            AccountAffiliationSpell.deleted_at.is_(None),
+        )
+    )
+    return row is not None
+
+
 async def consume_invite(
     db: AsyncSession, account_id: uuid.UUID, spell: str
 ) -> dict[str, Any]:
+    """消费注册邀请码：按 ``max_usages`` 记一次使用，同一账号不能重复消耗。
+
+    使用记录落在 ``AccountAffiliationResult``（此前只写 ``affected_at``，既无法区分
+    是哪个账号、也完全不校验次数）。激活本身由调用方经 auth 端口写
+    ``users.activated_at``。
+    """
     row = await db.scalar(
         select(AccountAffiliationSpell).where(
             AccountAffiliationSpell.spell == spell,
@@ -661,15 +687,41 @@ async def consume_invite(
     )
     if row is None:
         raise BizError(CommonErr.NOT_FOUND, "affiliation not found")
-    if row.affected_at is not None:
+    if row.type != 0:
+        raise BizError(CommonErr.INVALID_INPUT, "not a registration invite")
+    resource = str(account_id)
+    existing = await db.scalar(
+        select(AccountAffiliationResult.id).where(
+            AccountAffiliationResult.spell_id == row.id,
+            AccountAffiliationResult.resource_identifier == resource,
+            AccountAffiliationResult.deleted_at.is_(None),
+        )
+    )
+    if existing is not None:
         raise BizError(CommonErr.CONFLICT, "invite already used")
-    row.affected_at = now_iso()
+    used = await db.scalar(
+        select(func.count())
+        .select_from(AccountAffiliationResult)
+        .where(
+            AccountAffiliationResult.spell_id == row.id,
+            AccountAffiliationResult.deleted_at.is_(None),
+        )
+    )
+    max_usages = (row.meta or {}).get("max_usages")
+    if isinstance(max_usages, int) and int(used or 0) >= max_usages:
+        raise BizError(CommonErr.CONFLICT, "invite exhausted")
+    db.add(
+        AccountAffiliationResult(
+            resource_identifier=resource, spell_id=row.id
+        )
+    )
+    if row.affected_at is None:
+        row.affected_at = now_iso()
     await db.flush()
-    snapshot = await get_user_snapshot(db, user_id=account_id)
     return {
-        "is_activated": snapshot is not None,
         "spell": row.spell,
-        "account_id": str(account_id),
+        "account_id": resource,
+        "usage_count": int(used or 0) + 1,
     }
 
 
@@ -930,7 +982,7 @@ def _account_payload(
             "picture": picture,
             "background": None,
             "verification": None,
-            "active_badge": None,
+            "active_badge": snapshot.active_badge if snapshot is not None else None,
             "username_color": None,
             "links": [],
             "experience": 0,
@@ -945,7 +997,7 @@ def _account_payload(
         "perk_subscription": None,
         "badges": [],
         "contacts": [],
-        "activated_at": None,
+        "activated_at": snapshot.activated_at if snapshot is not None else None,
         "created_at": now,
         "updated_at": now,
         "deleted_at": None,
@@ -1178,11 +1230,32 @@ def badge_rows(user_id: uuid.UUID, level: int) -> list[dict[str, Any]]:
     ]
 
 
+async def earned_badge(
+    db: AsyncSession, user_id: uuid.UUID, badge_id: str
+) -> dict[str, Any] | None:
+    """用户当前等级已获得的徽章；未达标/不存在返回 None。"""
+    _, level, _ = await points_port.experience_progress(db, user_id=user_id)
+    return next(
+        (row for row in badge_rows(user_id, level) if row["id"] == badge_id),
+        None,
+    )
+
+
 async def account_badges(
     db: AsyncSession, user_id: uuid.UUID
 ) -> list[dict[str, Any]]:
     _, level, _ = await points_port.experience_progress(db, user_id=user_id)
-    return badge_rows(user_id, level)
+    rows = badge_rows(user_id, level)
+    # 用户选中的展示徽章来自 auth 快照；把它的 activated_at 标回对应行，前端据此
+    # 显示「使用中」。
+    snapshot = await get_user_snapshot(db, user_id=user_id)
+    active = (snapshot.active_badge or {}) if snapshot is not None else {}
+    active_id = active.get("id")
+    active_at = active.get("activated_at")
+    for row in rows:
+        if row["id"] == active_id:
+            row["activated_at"] = active_at
+    return rows
 
 
 # ---------------------------------------------------------------- 安全偏好

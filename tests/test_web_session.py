@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.models import User
+from auth.models import RefreshToken, User
 from auth.web_session import WEB_SESSION_COOKIE
 from tests.conftest import AuthUser, auth_user_uid
 
@@ -49,6 +50,17 @@ async def test_shared_session_publish_adopt_and_logout(
     assert adopted.status_code == 200, adopted.text
     data = adopted.json()
     assert data["access_token"] and data["refresh_token"]
+
+    # 换令牌时 body 里的设备信息落到会话行（Web 设备页据此聚合/命名）。
+    row = await auth_db.scalar(
+        select(RefreshToken)
+        .where(RefreshToken.user_id == user.id)
+        .order_by(RefreshToken.created_at.desc())
+    )
+    assert row is not None
+    assert row.device_id == "test-device"
+    assert row.device_name == "pytest"
+    assert row.platform == 1
 
     me = await auth_front_client.get(
         "/api/v1/auth/me",
