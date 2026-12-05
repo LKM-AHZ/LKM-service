@@ -320,6 +320,18 @@ def test_auth_prefix_split() -> None:
     assert routes["auth-prefix"]["upstream"]["service_name"].startswith("auth:")
 
 
+def test_stargate_auth_prefix_split() -> None:
+    """`/api/v1/stargate/auth/*` 必须转发给 auth（SDK 的 sudo/challenge/Web 共享会话）。
+
+    其余 `/api/v1/stargate/*` 归 backend，故这条必须比 api-prefix 先匹配。
+    """
+    routes = _rendered_routes()
+    route = routes["stargate-auth-prefix"]
+    assert route["uri"] == "/api/v1/stargate/auth/*"
+    assert route["upstream"]["service_name"].startswith("auth:")
+    assert route["priority"] > routes["api-prefix"]["priority"]
+
+
 def test_auth_prefix_blocks_internal_seam() -> None:
     """网关必须拒掉 `/api/v1/auth/internal/*`（评审阻断项 R2 的回归锁）。
 
@@ -388,6 +400,7 @@ def test_upload_routes_have_body_limit() -> None:
         "admin-auth-me",
         "admin-auth-prefix",
         "auth-prefix",
+        "stargate-auth-prefix",
         "api-exact",
         "api-prefix",
         "graphql-prefix",

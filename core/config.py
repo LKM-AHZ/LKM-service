@@ -92,6 +92,10 @@ class Settings(BaseSettings):
 
     # 后台 cookie 会话：access cookie 存活分钟（refresh 天数复用 refresh_token_expire_days）
     admin_access_cookie_minutes: int = 15
+    # 前台 Web 共享会话 cookie（HttpOnly）。留空 = 仅当前主机；跨子域共享时设
+    # ``.example.com``（Web 客户端与 auth 不同源但同可注册域时由浏览器携带）。
+    web_session_cookie_domain: str = ""
+    web_session_cookie_days: int = 30
     # 一次性运维脚本与压测入口也统一走 Settings；敏感值不进入 repr。
     admin_password: SecretStr = SecretStr("")
     admin_2fa_dump: str = ""

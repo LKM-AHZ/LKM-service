@@ -92,9 +92,14 @@ def _parse_uuid(value: str | None) -> uuid.UUID | None:
 
 
 def _file_ref(file_id: uuid.UUID | None) -> FileRefOut | None:
+    """发布者图标/封面：按约定是图片。
+
+    SDK 依 ``mime_type`` 分派渲染；只回 id 会让桌面把封面当成通用文件。
+    ``url`` 留空，桌面按 id 走 LKM 文件预览。
+    """
     if file_id is None:
         return None
-    return FileRefOut(id=str(file_id))
+    return FileRefOut(id=str(file_id), mime_type="image/*")
 
 
 def _account_out(

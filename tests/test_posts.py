@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.files.models import FileStatus, LibraryFile
 from app.modules.posts.models import Post, PostCategory
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
@@ -108,6 +109,56 @@ async def test_post_crud_and_listing(
         "/api/v1/sphere/posts", params={"take": 20}
     )
     assert gone.json() == []
+
+
+@pytest.mark.asyncio
+async def test_post_attachments_and_publisher_images_carry_metadata(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    """兼容面必须回 MIME/尺寸：桌面依 ``mime_type`` 分派图片/文件卡片。"""
+    alice = await _user(auth_db, "alice")
+    await _publisher(client, alice)
+    attachment = LibraryFile(
+        uploader_id=alice.id,
+        original_name="pic.png",
+        stored_name="pic-attachment",
+        mime_type="image/png",
+        size=321,
+        status=FileStatus.APPROVED,
+    )
+    cover = LibraryFile(
+        uploader_id=alice.id,
+        original_name="cover.jpg",
+        stored_name="publisher-cover",
+        mime_type="image/jpeg",
+        size=654,
+        status=FileStatus.APPROVED,
+    )
+    db.add_all([attachment, cover])
+    await db.commit()
+
+    updated = await client.patch(
+        "/api/v1/sphere/publishers/pub",
+        headers=_h(alice),
+        json={
+            "picture_id": str(attachment.id),
+            "background_id": str(cover.id),
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["picture"]["mime_type"] == "image/*"
+    assert updated.json()["background"]["mime_type"] == "image/*"
+
+    created = await _create_post(
+        client, alice, "pub", attachments=[str(attachment.id)]
+    )
+    got = await client.get(f"/api/v1/sphere/posts/{created['id']}")
+    assert got.status_code == 200, got.text
+    [ref] = got.json()["attachments"]
+    assert ref["id"] == str(attachment.id)
+    assert ref["name"] == "pic.png"
+    assert ref["mime_type"] == "image/png"
+    assert ref["size"] == 321
 
 
 @pytest.mark.asyncio

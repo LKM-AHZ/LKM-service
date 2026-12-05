@@ -836,6 +836,13 @@ class _FilesReadImpl:
 
         return await pending_files(db)
 
+    async def file_refs(
+        self, db: AsyncSession, file_ids: Any
+    ) -> dict[str, dict[str, Any]]:
+        from app.modules.files.read_api import file_refs
+
+        return await file_refs(db, file_ids)
+
     def search_select(self, term: str) -> Any:
         from app.modules.files.search_api import search_select
 

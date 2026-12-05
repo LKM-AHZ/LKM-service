@@ -53,6 +53,7 @@ from core.config import settings
 from core.contracts import UserSnapshot
 from core.db.base import now_iso
 from core.err import BizError, CommonErr
+from core.ports import files as files_port
 from core.ports.snapshot import get_user_snapshot_batch
 from core.secrets import reveal
 
@@ -119,8 +120,32 @@ def _parse_uuid(value: str | uuid.UUID | None) -> uuid.UUID | None:
 # ── 出参构造 ──────────────────────────────────────────────────────────
 
 
-def _file_ref(file_id: str | uuid.UUID) -> dict[str, Any]:
-    return {"id": str(file_id), "name": ""}
+def _file_ref(
+    file_id: str | uuid.UUID,
+    *,
+    refs: dict[str, dict[str, Any]] | None = None,
+    image: bool = False,
+) -> dict[str, Any]:
+    """Solar ``SnCloudFileReference`` 引用。
+
+    附件有真实元数据时按 id 取（MIME 决定桌面渲染成图片/视频/文件卡片）；
+    发布者图标、合集封面这类「按约定就是图片」的字段没有查询时仍带上
+    ``image/*``，让桌面走 LKM 预览而不是退回旧 ``/drive``。
+    """
+    key = str(file_id)
+    if refs:
+        found = refs.get(key)
+        if found is None:
+            try:
+                found = refs.get(str(uuid.UUID(key)))
+            except (TypeError, ValueError):
+                found = None
+        if found is not None:
+            return found
+    ref: dict[str, Any] = {"id": key, "name": ""}
+    if image:
+        ref["mime_type"] = "image/*"
+    return ref
 
 
 def _account_dict(
@@ -206,12 +231,12 @@ def _publisher_dict(
         "nick": publisher.nick,
         "bio": publisher.bio,
         "picture": (
-            _file_ref(publisher.picture_id)
+            _file_ref(publisher.picture_id, image=True)
             if publisher.picture_id is not None
             else None
         ),
         "background": (
-            _file_ref(publisher.background_id)
+            _file_ref(publisher.background_id, image=True)
             if publisher.background_id is not None
             else None
         ),
@@ -253,11 +278,15 @@ def _collection_dict(row: PostCollection) -> dict[str, Any]:
         "publisher_id": str(row.publisher_id),
         "publisher": None,
         "background": (
-            _file_ref(row.background_id)
+            _file_ref(row.background_id, image=True)
             if row.background_id is not None
             else None
         ),
-        "icon": _file_ref(row.icon_id) if row.icon_id is not None else None,
+        "icon": (
+            _file_ref(row.icon_id, image=True)
+            if row.icon_id is not None
+            else None
+        ),
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
@@ -385,6 +414,7 @@ def _post_dict(
     bookmarked: set[uuid.UUID],
     author: dict[str, Any] | None,
     nested: dict[uuid.UUID, dict[str, Any]] | None = None,
+    file_refs: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     counts = reactions.get(row.id, {})
     upvotes = sum(
@@ -461,7 +491,9 @@ def _post_dict(
         "author": author,
         "is_cached": True,
         "content_type": row.type,
-        "attachments": [_file_ref(fid) for fid in (row.attachments or [])],
+        "attachments": [
+            _file_ref(fid, refs=file_refs) for fid in (row.attachments or [])
+        ],
         "reactions_count": counts,
         "reactions_made": {
             symbol: True for symbol in made.get(row.id, set())
@@ -544,6 +576,16 @@ async def serialize_posts(
             ).all()
         )
 
+    all_rows = rows + parent_rows
+    attachment_ids = {
+        fid for row in all_rows for fid in (row.attachments or [])
+    }
+    file_refs = (
+        await files_port.file_refs(db, attachment_ids)
+        if attachment_ids
+        else {}
+    )
+
     snapshots = await get_user_snapshot_batch(
         db, user_ids=list({row.account_id for row in rows} | {
             row.account_id for row in parent_rows
@@ -572,6 +614,7 @@ async def serialize_posts(
                 made=made,
                 bookmarked=bookmarked,
                 author=authors.get(parent.id),
+                file_refs=file_refs,
             )
 
     return [
@@ -585,6 +628,7 @@ async def serialize_posts(
             bookmarked=bookmarked,
             author=authors.get(row.id),
             nested=nested,
+            file_refs=file_refs,
         )
         for row in rows
     ]

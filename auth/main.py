@@ -39,6 +39,7 @@ from auth import (
     router_recovery,
     router_settings,
     router_sudo,
+    router_web_session,
 )
 from auth import health as health_auth
 from auth import (
@@ -126,6 +127,8 @@ _AUTH_ROUTERS = [
     router_read.router,  # B1.2：AUTH 进程同样 serve 内部读缝（供消费进程序扣真值/sv）
     router_recovery.router,
     router_settings.router,
+    # 前台 Web 共享会话：cookie 发布/换取/清除（桌面 Web 构建与同域 Web 属性共用）。
+    router_web_session.router,
 ]
 
 

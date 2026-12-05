@@ -29,6 +29,15 @@ async def pending_files(db: AsyncSession) -> tuple[int, Any]:
     return await get("files_read").pending_files(db)
 
 
+async def file_refs(db: AsyncSession, file_ids: Any) -> dict[str, dict[str, Any]]:
+    """批量取 Solar ``SnCloudFileReference`` 形状的文件元数据（按 id 索引）。
+
+    帖子附件、发布者图标等跨域出参需要 MIME/尺寸等元数据；只返回普通 dict，
+    不把 ``LibraryFile`` 实例交给调用方。
+    """
+    return await get("files_read").file_refs(db, file_ids)
+
+
 def search_select(term: str) -> Any:
     """文件侧检索分支：``(id, source, rank, created_at)``，供 search 做 UNION。"""
     return get("files_read").search_select(term)

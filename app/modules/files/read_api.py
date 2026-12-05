@@ -44,3 +44,45 @@ async def pending_files(
         )
     ).one()
     return int(row[0]), row[1]
+
+
+async def file_refs(
+    db: AsyncSession, file_ids: Any
+) -> dict[str, dict[str, Any]]:
+    """按 id 批量取 ``SnCloudFileReference`` 形状的只读元数据。
+
+    兼容面（``/sphere/posts``、``/stargate/accounts``）必须回帖子附件/图标需要的
+    MIME 与尺寸：SDK 依 ``mime_type`` 决定图片/视频/文件卡片，缺省会全部退化成
+    通用文件。只回普通 dict，且忽略非法 id。
+    """
+    ids: set[uuid.UUID] = set()
+    for raw in file_ids:
+        try:
+            ids.add(raw if isinstance(raw, uuid.UUID) else uuid.UUID(str(raw)))
+        except (AttributeError, TypeError, ValueError):
+            continue
+    if not ids:
+        return {}
+    rows = (
+        await db.scalars(select(LibraryFile).where(LibraryFile.id.in_(ids)))
+    ).all()
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        out[str(row.id)] = {
+            "id": str(row.id),
+            "name": row.original_name,
+            "mime_type": row.mime_type,
+            "size": row.size,
+            "hash": row.sha3_hash or "",
+            "file_meta": {},
+            "user_meta": {},
+            "sensitive_marks": [],
+            "has_compression": False,
+            "has_thumbnail": False,
+            "width": None,
+            "height": None,
+            "blurhash": None,
+            "usage": None,
+            "application_type": None,
+        }
+    return out
