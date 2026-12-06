@@ -299,7 +299,7 @@ async def user_follow_status(
     return FollowState(is_following=following)
 
 
-# ---- Block / Mute（账号级关系；树洞为匿名身份，不接入）----
+# ---- Block / Mute（账号级用户关系）----
 
 
 @user_follow_router.post("/{user_id}/block", response_model=ApiResp[BlockToggle])

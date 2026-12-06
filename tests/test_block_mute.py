@@ -2,8 +2,7 @@
 
 - block 存单向行但语义双向：任一方向存在 block，两人互相不可见、互相不可互动；
 - mute 单向：只有发起方看不到被静音者，对方仍可正常互动；
-- block 时双向软删关注关系，unblock 不自动恢复；
-- 树洞是匿名身份，不接入账号 block/mute（见 interaction.service 的说明）。
+- block 时双向软删关注关系，unblock 不自动恢复。
 """
 
 from __future__ import annotations

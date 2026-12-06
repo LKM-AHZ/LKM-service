@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import uuid
 from typing import Any
@@ -26,6 +27,7 @@ from app.modules.activity.schemas import (
     CollectionIn,
     CollectionItemIn,
     CollectionItemPatch,
+    CollectionPatch,
     FavouriteIn,
     NowPlayingIn,
     ReviewIn,
@@ -534,6 +536,33 @@ async def create_collection(
     return collection_json(row)
 
 
+async def update_collection(
+    db: AsyncSession,
+    account_id: uuid.UUID,
+    collection_id: uuid.UUID,
+    payload: CollectionPatch,
+) -> dict[str, Any]:
+    row = await _own_collection(db, account_id, collection_id)
+    if payload.name is not None:
+        row.name = payload.name
+    if "description" in payload.model_fields_set:
+        row.description = payload.description or None
+    if "is_public" in payload.model_fields_set:
+        row.is_public = bool(payload.is_public)
+    if "artwork_url" in payload.model_fields_set:
+        row.artwork_url = payload.artwork_url or None
+    await db.flush()
+    return collection_json(row)
+
+
+async def delete_collection(
+    db: AsyncSession, account_id: uuid.UUID, collection_id: uuid.UUID
+) -> None:
+    row = await _own_collection(db, account_id, collection_id)
+    await db.delete(row)
+    await db.flush()
+
+
 async def add_collection_item(
     db: AsyncSession,
     account_id: uuid.UUID,
@@ -598,6 +627,25 @@ async def patch_collection_item(
         domain=collection.domain,
         catalog=_catalog_of(catalogs, row.catalog_id),
     )
+
+
+async def remove_collection_item(
+    db: AsyncSession,
+    account_id: uuid.UUID,
+    collection_id: uuid.UUID,
+    item_id: uuid.UUID,
+) -> None:
+    collection = await _own_collection(db, account_id, collection_id)
+    row = await db.scalar(
+        select(ActivityCollectionItem).where(
+            ActivityCollectionItem.id == item_id,
+            ActivityCollectionItem.collection_id == collection.id,
+        )
+    )
+    if row is None:
+        raise BizError(CommonErr.NOT_FOUND, "collection item not found")
+    await db.delete(row)
+    await db.flush()
 
 
 async def _own_collection(
@@ -736,6 +784,37 @@ async def unset_favourite(
 
 
 # ── 目录 ────────────────────────────────────────────────────────────────
+async def get_catalog_item(
+    db: AsyncSession, catalog_id: str
+) -> dict[str, Any]:
+    """按本地 id / slug / provider_key / urn 解析目录条目。
+
+    桌面的 ``catalog_id`` 来自播放记录或清单条目，可能是本地 uuid，也可能是
+    外部目录标识；逐层匹配，全部落空才 404（桌面据此显示占位）。
+    """
+    row: ActivityCatalogItem | None = None
+    with contextlib.suppress(ValueError):
+        row = await db.get(ActivityCatalogItem, uuid.UUID(catalog_id))
+    if row is None:
+        row = await db.scalar(
+            select(ActivityCatalogItem)
+            .where(
+                or_(
+                    ActivityCatalogItem.slug == catalog_id,
+                    ActivityCatalogItem.provider_key == catalog_id,
+                    ActivityCatalogItem.urn == catalog_id,
+                )
+            )
+            .order_by(ActivityCatalogItem.id)
+            .limit(1)
+        )
+    if row is None:
+        raise BizError(CommonErr.NOT_FOUND, "catalog item not found")
+    payload = catalog_json(row)
+    assert payload is not None
+    return payload
+
+
 async def search_catalog(
     db: AsyncSession,
     query: str,
@@ -764,6 +843,119 @@ async def search_catalog(
 
 
 # ── 评价 ────────────────────────────────────────────────────────────────
+async def list_reviews(
+    db: AsyncSession,
+    account_id: uuid.UUID,
+    *,
+    catalog_id: str,
+    friends_only: bool,
+    offset: int,
+    take: int,
+) -> list[dict[str, Any]]:
+    stmt = select(ActivityReview).where(
+        ActivityReview.catalog_id == catalog_id
+    )
+    if friends_only:
+        # 函数内导入：interaction 会反向用 activity，顶层相互导入会成环。
+        from app.modules.interaction.friends_service import list_friends
+
+        friend_ids = await list_friends(db, account_id)
+        if not friend_ids:
+            return []
+        stmt = stmt.where(ActivityReview.account_id.in_(friend_ids))
+    rows = (
+        await db.scalars(
+            stmt.order_by(
+                ActivityReview.updated_at.desc(), ActivityReview.id
+            )
+            .offset(offset)
+            .limit(take)
+        )
+    ).all()
+    return [review_json(row) for row in rows]
+
+
+async def review_stats(
+    db: AsyncSession, catalog_id: str
+) -> dict[str, Any]:
+    """作品评价统计：评分聚合 + 公开清单里的追踪状态 + 播放次数。
+
+    ``status_counts`` / ``tracker_count`` 只算 ``is_public`` 的清单，避免把
+    私有清单的阅读状态泄漏成公开统计。
+    """
+    rated = ActivityReview.rating.is_not(None)
+    avg, rated_count, review_count = (
+        await db.execute(
+            select(
+                func.avg(ActivityReview.rating).filter(rated),
+                func.count(ActivityReview.id).filter(rated),
+                func.count(ActivityReview.id),
+            ).where(ActivityReview.catalog_id == catalog_id)
+        )
+    ).one()
+    distribution_rows = (
+        await db.execute(
+            select(ActivityReview.rating, func.count(ActivityReview.id))
+            .where(ActivityReview.catalog_id == catalog_id, rated)
+            .group_by(ActivityReview.rating)
+        )
+    ).all()
+    public_items = (
+        ActivityCollectionItem.catalog_id == catalog_id,
+        ActivityCollection.is_public.is_(True),
+    )
+    status_rows = (
+        await db.execute(
+            select(
+                ActivityCollectionItem.status,
+                func.count(func.distinct(ActivityCollection.account_id)),
+            )
+            .join(
+                ActivityCollection,
+                ActivityCollection.id == ActivityCollectionItem.collection_id,
+            )
+            .where(
+                *public_items,
+                ActivityCollectionItem.status.is_not(None),
+            )
+            .group_by(ActivityCollectionItem.status)
+        )
+    ).all()
+    tracker_count = await db.scalar(
+        select(func.count(func.distinct(ActivityCollection.account_id)))
+        .select_from(ActivityCollectionItem)
+        .join(
+            ActivityCollection,
+            ActivityCollection.id == ActivityCollectionItem.collection_id,
+        )
+        .where(*public_items)
+    )
+    scrobble_count = await db.scalar(
+        select(func.count(ActivityScrobble.id)).where(
+            ActivityScrobble.catalog_id == catalog_id
+        )
+    )
+    count = int(rated_count or 0)
+    return {
+        "catalog_id": catalog_id,
+        "average": float(avg) if avg is not None else 0.0,
+        "count": count,
+        "review_count": int(review_count or 0),
+        "distribution": {
+            str(rating): int(total)
+            for rating, total in distribution_rows
+            if rating is not None and total
+        },
+        "status_counts": {
+            status: int(total)
+            for status, total in status_rows
+            if status is not None and total
+        },
+        "tracker_count": int(tracker_count or 0),
+        "scrobble_count": int(scrobble_count or 0),
+    }
+
+
 async def get_my_review(
     db: AsyncSession, account_id: uuid.UUID, catalog_id: str
 ) -> dict[str, Any]:

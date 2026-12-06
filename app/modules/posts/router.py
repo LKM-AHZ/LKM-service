@@ -204,13 +204,14 @@ async def get_category(
 @router.get("/posts/tags")
 async def list_tags(
     response: Response,
+    query: str | None = Query(default=None, max_length=100),
     offset: int = Query(default=0, ge=0),
     take: int = Query(default=20, ge=1, le=100),
     order: str = Query(default="usage"),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
     items, total = await service.list_tags(
-        db, order=order, offset=offset, take=take
+        db, order=order, offset=offset, take=take, query=query
     )
     response.headers["X-Total"] = str(total)
     return items

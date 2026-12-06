@@ -126,7 +126,6 @@ class _ReportsWriterImpl:
         reporter_name: str,
         reason: str,
         created_at: str | None = None,
-        explicit_id: uuid.UUID | None = None,
     ) -> bool:
         from app.modules.admin.reports_writer import create_if_absent
 
@@ -139,7 +138,6 @@ class _ReportsWriterImpl:
             reporter_name=reporter_name,
             reason=reason,
             created_at=created_at,
-            explicit_id=explicit_id,
         )
 
 

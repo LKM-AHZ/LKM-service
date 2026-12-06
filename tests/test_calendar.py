@@ -318,6 +318,32 @@ class TestRoutes:
         assert month.status_code == 200
         assert month.json()[0]["user_events"][0]["title"] == "created over http"
 
+    async def test_stargate_countdown_compat(
+        self,
+        db,
+        client,
+        auth_db: AsyncSession,
+        auth_seam_realm: None,
+    ) -> None:
+        alice = await _mk(auth_db, "alice")
+        headers = {"Authorization": f"Bearer {alice.token}"}
+        resp = await client.get(
+            "/api/v1/stargate/accounts/me/calendar/countdown",
+            params={"includeNotableDays": "false"},
+            headers=headers,
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == []
+        assert resp.headers["X-Total"] == "0"
+
+        # 登录前也返回空页（桌面启动早期可能调用）。
+        anon = await client.get(
+            "/api/v1/stargate/accounts/me/calendar/countdown",
+            params={"includeNotableDays": "false"},
+        )
+        assert anon.status_code == 200
+        assert anon.json() == []
+
     async def test_write_requires_auth(self, client, auth_db: AsyncSession) -> None:
         resp = await client.post(
             "/api/v1/calendar/events",

@@ -7,6 +7,8 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.activity.models import ActivityCatalogItem
+from app.modules.interaction import friends_service
+from app.modules.interaction.schemas import FRIEND_STATUS_FRIEND
 from tests.conftest import AuthUser, Client, auth_user_uid
 
 
@@ -149,6 +151,43 @@ async def test_collections_and_items(
     )
     assert detail.json()["items"][0]["status"] == "completed"
 
+    # 桌面编辑集合走 PUT：空串清空 description/artwork_url。
+    renamed = await client.put(
+        f"/api/v1/pulsar/collections/{collection_id}",
+        headers=_h(alice),
+        json={
+            "name": "Rewatch",
+            "description": "",
+            "is_public": False,
+            "artwork_url": "",
+        },
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["name"] == "Rewatch"
+    assert renamed.json()["description"] is None
+    assert renamed.json()["is_public"] is False
+
+    removed_item = await client.delete(
+        f"/api/v1/pulsar/collections/{collection_id}/items/{item['id']}",
+        headers=_h(alice),
+    )
+    assert removed_item.status_code == 200, removed_item.text
+    assert (
+        await client.get(
+            f"/api/v1/pulsar/collections/{collection_id}", headers=_h(alice)
+        )
+    ).json()["items"] == []
+
+    removed = await client.delete(
+        f"/api/v1/pulsar/collections/{collection_id}", headers=_h(alice)
+    )
+    assert removed.status_code == 200, removed.text
+    assert (
+        await client.get(
+            f"/api/v1/pulsar/collections/{collection_id}", headers=_h(alice)
+        )
+    ).status_code == 404
+
 
 async def test_favourites(
     client: Client, auth_db: AsyncSession, auth_seam_realm: None
@@ -286,3 +325,164 @@ async def test_catalog_search(
         headers=_h(alice),
     )
     assert metadata.json() == found.json()
+
+
+async def test_catalog_item_detail(
+    client: Client,
+    db: AsyncSession,
+    auth_db: AsyncSession,
+    auth_seam_realm: None,
+) -> None:
+    alice = await _user(auth_db, "alice")
+    item = ActivityCatalogItem(
+        domain="video",
+        provider="tmdb",
+        provider_key="693134",
+        slug="dune-part-two",
+        title="Dune: Part Two",
+        duration_seconds=166,
+    )
+    db.add(item)
+    await db.flush()
+
+    by_id = await client.get(
+        f"/api/v1/pulsar/catalog/{item.id}", headers=_h(alice)
+    )
+    assert by_id.status_code == 200, by_id.text
+    assert by_id.json()["title"] == "Dune: Part Two"
+    assert by_id.json()["duration_seconds"] == 166
+
+    # 外部标识（provider_key / slug）也能定位同一条目。
+    by_key = await client.get(
+        "/api/v1/pulsar/catalog/693134", headers=_h(alice)
+    )
+    assert by_key.json()["id"] == str(item.id)
+    by_slug = await client.get(
+        "/api/v1/pulsar/catalog/dune-part-two", headers=_h(alice)
+    )
+    assert by_slug.json()["id"] == str(item.id)
+
+    missing = await client.get(
+        "/api/v1/pulsar/catalog/does-not-exist", headers=_h(alice)
+    )
+    assert missing.status_code == 404
+
+
+async def test_reviews_list_stats_and_friends_filter(
+    client: Client,
+    db: AsyncSession,
+    auth_db: AsyncSession,
+    auth_seam_realm: None,
+) -> None:
+    alice = await _user(auth_db, "alice")
+    bob = await _user(auth_db, "bob")
+    carol = await _user(auth_db, "carol")
+    catalog_id = "steam:1245620"
+
+    for user, rating, body in (
+        (alice, 5, "masterpiece"),
+        (bob, 4, "solid"),
+        (carol, 4, None),
+    ):
+        payload: dict[str, object] = {
+            "catalog_id": catalog_id,
+            "rating": rating,
+        }
+        if body is not None:
+            payload["body"] = body
+        saved = await client.put(
+            "/api/v1/pulsar/reviews", headers=_h(user), json=payload
+        )
+        assert saved.status_code == 200, saved.text
+
+    listed = await client.get(
+        "/api/v1/pulsar/reviews",
+        params={"catalog_id": catalog_id},
+        headers=_h(alice),
+    )
+    assert listed.status_code == 200, listed.text
+    assert sorted(row["rating"] for row in listed.json()) == [4, 4, 5]
+
+    page = await client.get(
+        "/api/v1/pulsar/reviews",
+        params={"catalog_id": catalog_id, "take": 2},
+        headers=_h(alice),
+    )
+    assert len(page.json()) == 2
+    rest = await client.get(
+        "/api/v1/pulsar/reviews",
+        params={"catalog_id": catalog_id, "offset": 2, "take": 2},
+        headers=_h(alice),
+    )
+    assert len(rest.json()) == 1
+
+    # 好友过滤：只回好友的评价，不含自己/陌生人。
+    await friends_service.update_status(
+        db, alice.id, bob.id, FRIEND_STATUS_FRIEND
+    )
+    friends_only = await client.get(
+        "/api/v1/pulsar/reviews",
+        params={"catalog_id": catalog_id, "friends_only": "true"},
+        headers=_h(alice),
+    )
+    assert [row["account_id"] for row in friends_only.json()] == [str(bob.id)]
+
+    # 公开清单的追踪状态计入统计，私有清单不计。
+    public_collection = await client.post(
+        "/api/v1/pulsar/collections",
+        headers=_h(alice),
+        json={"name": "Playing", "domain": "gaming"},
+    )
+    await client.post(
+        f"/api/v1/pulsar/collections/{public_collection.json()['id']}/items",
+        headers=_h(alice),
+        json={"catalog_id": catalog_id, "status": "playing"},
+    )
+    private_collection = await client.post(
+        "/api/v1/pulsar/collections",
+        headers=_h(bob),
+        json={"name": "Private", "domain": "gaming", "is_public": False},
+    )
+    await client.post(
+        f"/api/v1/pulsar/collections/{private_collection.json()['id']}/items",
+        headers=_h(bob),
+        json={"catalog_id": catalog_id, "status": "completed"},
+    )
+    scrobbled = await client.post(
+        "/api/v1/pulsar/scrobbles",
+        headers=_h(alice),
+        json={
+            "scrobbles": [
+                {
+                    "domain": "gaming",
+                    "client_name": "Steam",
+                    "title": "Elden Ring",
+                    "catalog_id": catalog_id,
+                }
+            ]
+        },
+    )
+    assert scrobbled.status_code == 200, scrobbled.text
+
+    stats = await client.get(
+        "/api/v1/pulsar/reviews/stats",
+        params={"catalog_id": catalog_id},
+        headers=_h(alice),
+    )
+    assert stats.status_code == 200, stats.text
+    body = stats.json()
+    assert body["count"] == 3
+    assert body["review_count"] == 3
+    assert body["distribution"] == {"5": 1, "4": 2}
+    assert abs(body["average"] - 13 / 3) < 1e-6
+    assert body["status_counts"] == {"playing": 1}
+    assert body["tracker_count"] == 1
+    assert body["scrobble_count"] == 1
+
+    empty = await client.get(
+        "/api/v1/pulsar/reviews/stats",
+        params={"catalog_id": "unknown"},
+        headers=_h(alice),
+    )
+    assert empty.json()["count"] == 0
+    assert empty.json()["distribution"] == {}

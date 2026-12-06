@@ -128,3 +128,13 @@ async def test_me_requires_auth(
 ) -> None:
     resp = await client.get("/api/v1/stargate/accounts/me")
     assert resp.status_code in (401, 403)
+
+
+@pytest.mark.asyncio
+async def test_landing_assets_empty_manifest(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    # 启动页素材：无云端配置时返回空 assets（桌面回退内置素材），登录前也放行。
+    resp = await client.get("/api/v1/stargate/landing")
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"assets": []}

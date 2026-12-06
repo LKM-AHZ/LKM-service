@@ -122,7 +122,6 @@ async def create_comment(
 ) -> ContentCommentInfo:
     # 同一内容的评论必须串行分配楼层；锁持续到事务提交，含软删楼层也不会重号。
     author_id = await content_port.lock_content_item(db, item_id)
-    # 树洞为匿名身份，不接入账号 block（过滤只覆盖有账号作者的统一内容表）。
     await _deny_if_blocked(db, user_id, author_id)
     repo = ContentCommentRepository(db)
     if info.parent_id is not None:

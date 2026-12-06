@@ -3,7 +3,7 @@
 写入与去重口径只在这里维护：字段默认值（``id`` / ``created_at``）与「同人同目标不重复
 待审」的判定都依赖 ``Report`` 表的定义，放在 admin 域内才不会随调用方漂移。
 
-匿名举报（``reporter_id is None``）**不做去重**：树洞访客没有身份，无法判断是否同一人；
+匿名举报（``reporter_id is None``）**不做去重**：匿名来源没有身份，无法判断是否同一人；
 历史行为如此，且去重会让「同一内容被多人匿名举报」只留一条。
 """
 
@@ -28,7 +28,6 @@ async def create_if_absent(
     reporter_name: str,
     reason: str,
     created_at: str | None = None,
-    explicit_id: uuid.UUID | None = None,
 ) -> bool:
     """写入一条待审举报；已存在同人同目标的 pending 记录时返回 False。"""
     if reporter_id is not None:
@@ -54,10 +53,6 @@ async def create_if_absent(
     }
     if created_at is not None:
         fields["created_at"] = created_at
-    # 树洞路径历史上显式传 uuid4（其用例跑在无 uuid7 服务端默认的库上）；
-    # content 路径依赖 PG 服务端 uuid7 以保持 id 的时间序。两种都原样保留。
-    if explicit_id is not None:
-        fields["id"] = explicit_id
 
     db.add(Report(**fields))
     await db.flush()

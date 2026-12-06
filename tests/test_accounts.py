@@ -325,3 +325,74 @@ async def test_device_reads_do_not_404(
     resp = await client.get("/api/v1/stargate/devices", headers=_h(alice))
     assert resp.status_code == 200
     assert resp.headers["x-total"] == "0"
+
+
+async def test_account_timeline_service_events(
+    client: Client, auth_db: AsyncSession, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    await client.put(
+        "/api/v1/pulsar/reviews",
+        headers=_h(alice),
+        json={"catalog_id": "steam:1", "rating": 5, "body": "nice"},
+    )
+    public = await client.post(
+        "/api/v1/pulsar/collections",
+        headers=_h(alice),
+        json={"name": "Playing", "domain": "gaming"},
+    )
+    await client.post(
+        f"/api/v1/pulsar/collections/{public.json()['id']}/items",
+        headers=_h(alice),
+        json={"catalog_id": "steam:1", "status": "playing"},
+    )
+    private = await client.post(
+        "/api/v1/pulsar/collections",
+        headers=_h(alice),
+        json={"name": "Private", "domain": "gaming", "is_public": False},
+    )
+    await client.post(
+        f"/api/v1/pulsar/collections/{private.json()['id']}/items",
+        headers=_h(alice),
+        json={"catalog_id": "steam:2", "status": "completed"},
+    )
+    await client.post(
+        "/api/v1/pulsar/sessions/now-playing",
+        headers=_h(alice),
+        json={"domain": "gaming", "manual_id": "steam", "title": "Elden Ring"},
+    )
+
+    # 未声明能力时只回收活动会话，且会话类型是 1（不是 status 的 0）。
+    plain = await client.get("/api/v1/stargate/accounts/alice/timeline")
+    assert [item["event_type"] for item in plain.json()] == [1]
+
+    with_caps = await client.get(
+        "/api/v1/stargate/accounts/alice/timeline",
+        headers={
+            **_h(alice),
+            "X-Client-Capabilities": "timeline.service-events",
+        },
+    )
+    assert with_caps.status_code == 200, with_caps.text
+    assert with_caps.headers["x-total"] == "3"
+    body = with_caps.json()
+    assert [item["event_type"] for item in body].count(1) == 1
+
+    events = {
+        item["event"]["event_type"]: item["event"]
+        for item in body
+        if item.get("event")
+    }
+    assert events["work.reviewed"]["payload"] == {
+        "catalog_id": "steam:1",
+        "rating": 5,
+        "body": "nice",
+    }
+    assert events["work.status_updated"]["payload"]["status"] == "playing"
+    assert events["work.reviewed"]["source"] == "pulsar"
+    # 私有清单的状态更新不进入公开时间线。
+    assert all(
+        (item.get("event") or {}).get("payload", {}).get("catalog_id")
+        != "steam:2"
+        for item in body
+    )

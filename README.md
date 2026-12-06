@@ -62,10 +62,6 @@ cp .env.example .env
 │       ├── notification/      # 站内信、偏好与推送 token
 │       ├── search/            # 检索引擎与增量索引
 │       ├── points/            # 积分、成就、排行榜
-│       ├── treehole/          # 匿名信件、漂流瓶、愿望与私聊
-│       │   ├── router.py      # HTTP 参数、会话 Cookie 与响应包装
-│       │   ├── deps.py        # 匿名令牌校验、owner 派生与鉴权依赖
-│       │   └── services/      # letters/conversations/bottles/wishes/reports 业务操作
 │       └── exam/ projects/ rbac/ health/
 ├── auth/                      # 认证与用户档案包，只依赖 core，不导入 app/boot
 │   ├── main.py                # 独立 AUTH ASGI 入口
@@ -98,10 +94,6 @@ cp .env.example .env
 错误码核对 `registry._ERROR_MODULES`；模型和任务分别在 `app.bootstrap` 的
 `APP_MODEL_MODULES`、`APP_TASK_MODULES` 登记。子包的错误码须显式纳入聚合。
 新增跨包能力先在 `core.ports` 定义契约，再由所属包提供实现并在 bootstrap 登记。
-
-树洞路由只处理 HTTP 边界，业务查询、所有权和可见性校验位于 `treehole/services/`。
-共享序列化与限流操作集中在 `services/common.py`；服务只使用调用方传入的会话，不自行提交事务。
-该域已纳入 import-linter 的模块间边界，只有匿名举报写入后台审核队列的模型依赖被显式放行。
 
 后端启动链为 `main.py → boot.backend → boot.assemble → app.main`；直接使用
 `app.main:app` 会绕过组合根。AUTH 独立服务使用 `auth.main:app`，worker 使用

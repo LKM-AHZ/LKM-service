@@ -18,6 +18,7 @@ from app.modules.activity.schemas import (
     CollectionIn,
     CollectionItemIn,
     CollectionItemPatch,
+    CollectionPatch,
     EndSessionIn,
     FavouriteIn,
     NowPlayingIn,
@@ -176,6 +177,28 @@ async def get_collection(
     return await service.get_collection(db, cur.id, collection_id)
 
 
+@router.put("/collections/{collection_id}")
+async def update_collection(
+    collection_id: uuid.UUID,
+    payload: CollectionPatch,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    return await service.update_collection(
+        db, cur.id, collection_id, payload
+    )
+
+
+@router.delete("/collections/{collection_id}")
+async def delete_collection(
+    collection_id: uuid.UUID,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.delete_collection(db, cur.id, collection_id)
+    return {}
+
+
 @router.post("/collections/{collection_id}/items")
 async def add_collection_item(
     collection_id: uuid.UUID,
@@ -201,6 +224,17 @@ async def patch_collection_item(
     )
 
 
+@router.delete("/collections/{collection_id}/items/{item_id}")
+async def remove_collection_item(
+    collection_id: uuid.UUID,
+    item_id: uuid.UUID,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await service.remove_collection_item(db, cur.id, collection_id, item_id)
+    return {}
+
+
 # ── 目录 / 元数据 ───────────────────────────────────────────────────────
 @router.get("/catalog")
 async def search_catalog(
@@ -213,6 +247,15 @@ async def search_catalog(
     return await service.search_catalog(
         db, q, domain=domain or None, take=take
     )
+
+
+@router.get("/catalog/{catalog_id}")
+async def get_catalog_item(
+    catalog_id: str,
+    _cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> dict[str, Any]:
+    return await service.get_catalog_item(db, catalog_id)
 
 
 @router.get("/metadata/search")
@@ -229,6 +272,34 @@ async def search_metadata(
 
 
 # ── 评价 ────────────────────────────────────────────────────────────────
+@router.get("/reviews")
+async def list_reviews(
+    catalog_id: str = Query(min_length=1, max_length=64),
+    friends_only: bool = Query(default=False),
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=30, ge=1, le=100),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    return await service.list_reviews(
+        db,
+        cur.id,
+        catalog_id=catalog_id,
+        friends_only=friends_only,
+        offset=offset,
+        take=take,
+    )
+
+
+@router.get("/reviews/stats")
+async def review_stats(
+    catalog_id: str = Query(min_length=1, max_length=64),
+    _cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> dict[str, Any]:
+    return await service.review_stats(db, catalog_id)
+
+
 @router.get("/reviews/me")
 async def get_my_review(
     catalog_id: str = Query(min_length=1, max_length=64),

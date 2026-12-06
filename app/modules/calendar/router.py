@@ -238,3 +238,33 @@ async def unsubscribe(
 ) -> JSONResponse:
     await service.unsubscribe(db, cur.id, account_id)
     return _json({})
+
+
+# ── stargate 兼容面 ────────────────────────────────────────────────────
+# 桌面的 Solar SDK（``accounts.getEventCountdowns``）打
+# ``/stargate/accounts/me/calendar/countdown``；与 notable-days 一样单独挂一条
+# 无前缀路由，出参沿用 ``SnEventCountdownItem`` 裸 JSON + ``X-Total``。
+legacy_router = APIRouter(tags=["calendar-legacy"])
+
+
+@legacy_router.get("/stargate/accounts/me/calendar/countdown")
+async def stargate_countdown(
+    take: int = Query(default=5, ge=1, le=MAX_TAKE),
+    offset: int = Query(default=0, ge=0),
+    include_notable_days: bool = Query(default=True, alias="includeNotableDays"),
+    tag: str | None = Query(default=None),
+    cur: CurrentUser | None = Depends(get_optional_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> JSONResponse:
+    if cur is None:
+        return _page([], 0)
+    rows, total = await service.countdown(
+        db,
+        viewer_id=cur.id,
+        owner_id=None,
+        include_notable_days=include_notable_days,
+        tag=tag,
+        offset=offset,
+        take=take,
+    )
+    return _page(rows, total)

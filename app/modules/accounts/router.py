@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import datetime
 import uuid
 from collections.abc import AsyncIterator
 from typing import Any
@@ -861,45 +862,188 @@ async def activate_badge(
     return badge
 
 
+# ── 启动页素材兼容面 ──────────────────────────────────────────────────
+@router.get("/stargate/landing")
+async def landing_assets(
+    _cur: CurrentUser | None = Depends(get_optional_user),
+) -> dict[str, Any]:
+    """桌面启动页素材下发。
+
+    LKM 没有云端运营素材的数据源，返回空 ``assets`` 让桌面用内置素材；
+    以后接入运营配置时在这里补 ``{id,url,orientation,...}`` 列表。
+    """
+    return {"assets": []}
+
+
 # ── 账号时间线 ────────────────────────────────────────────────────────
+def _timeline_service_item(
+    source_id: uuid.UUID,
+    created_at: datetime.datetime,
+    *,
+    event_type: str,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """``SnAccountTimelineItem`` 的 ``event_type=2`` 形状（上游 service event）。"""
+    return {
+        "id": f"service:{source_id}",
+        "created_at": created_at,
+        "event_type": 2,
+        "activity": None,
+        "status": None,
+        "event": {
+            "id": str(source_id),
+            "created_at": created_at,
+            "event_type": event_type,
+            "source": "pulsar",
+            "payload": payload,
+        },
+    }
+
+
 @router.get("/stargate/accounts/{username}/timeline")
 async def account_timeline(
     username: str,
+    request: Request,
     response: Response,
     offset: int = Query(default=0, ge=0),
     take: int = Query(default=20, ge=1, le=100),
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    """账号公开时间线：以 activity 会话（正在播放/收听历史）为事件源。"""
-    from app.modules.activity.models import ActivitySession
+    """账号公开时间线。
+
+    基础源是 activity 会话（``event_type=1``，正在播放/收听）。客户端声明
+    ``X-Client-Capabilities: timeline.service-events`` 时再并入服务事件
+    （``event_type=2``）：工作评价与公开清单里的作品状态。上游 Solian 有独立
+    的 ``account_timeline_events`` 表；LKM 暂从 activity 行派生，不新增写路径。
+    """
+    from app.modules.activity.models import (
+        ActivityCollection,
+        ActivityCollectionItem,
+        ActivityReview,
+        ActivitySession,
+    )
     from app.modules.activity.service import session_json
 
     user_id = await _uid_for(db, cur, username)
-    where = ActivitySession.account_id == user_id
-    total = await db.scalar(
-        select(func.count()).select_from(ActivitySession).where(where)
+    include_events = "timeline.service-events" in request.headers.get(
+        "X-Client-Capabilities", ""
     )
-    rows = (
+    # 多源合并后全局排序，每个源取到 offset+take 即可覆盖切片所需的 top-N。
+    window = offset + take
+    items: list[dict[str, Any]] = []
+    total = 0
+
+    session_where = ActivitySession.account_id == user_id
+    total += (
+        await db.scalar(
+            select(func.count()).select_from(ActivitySession).where(
+                session_where
+            )
+        )
+        or 0
+    )
+    session_rows = (
         await db.scalars(
             select(ActivitySession)
-            .where(where)
+            .where(session_where)
             .order_by(ActivitySession.started_at.desc())
-            .offset(offset)
-            .limit(take)
+            .limit(window)
         )
     ).all()
-    response.headers["X-Total"] = str(total or 0)
-    return [
+    items.extend(
         {
             "id": str(row.id),
             "created_at": row.started_at,
-            "event_type": 0,
+            "event_type": 1,
             "activity": session_json(row),
             "status": None,
+            "event": None,
         }
-        for row in rows
-    ]
+        for row in session_rows
+    )
+
+    if include_events:
+        review_where = ActivityReview.account_id == user_id
+        total += (
+            await db.scalar(
+                select(func.count()).select_from(ActivityReview).where(
+                    review_where
+                )
+            )
+            or 0
+        )
+        review_rows = (
+            await db.scalars(
+                select(ActivityReview)
+                .where(review_where)
+                .order_by(ActivityReview.updated_at.desc())
+                .limit(window)
+            )
+        ).all()
+        items.extend(
+            _timeline_service_item(
+                row.id,
+                row.updated_at,
+                event_type="work.reviewed",
+                payload={
+                    "catalog_id": row.catalog_id,
+                    "rating": row.rating,
+                    "body": row.body,
+                },
+            )
+            for row in review_rows
+        )
+
+        # 只取公开清单：时间线对他人可见，私有清单的观看状态不外泄。
+        status_where = (
+            ActivityCollection.account_id == user_id,
+            ActivityCollection.is_public.is_(True),
+            ActivityCollectionItem.status.is_not(None),
+            ActivityCollectionItem.catalog_id.is_not(None),
+        )
+        total += (
+            await db.scalar(
+                select(func.count())
+                .select_from(ActivityCollectionItem)
+                .join(
+                    ActivityCollection,
+                    ActivityCollection.id
+                    == ActivityCollectionItem.collection_id,
+                )
+                .where(*status_where)
+            )
+            or 0
+        )
+        status_rows = (
+            await db.scalars(
+                select(ActivityCollectionItem)
+                .join(
+                    ActivityCollection,
+                    ActivityCollection.id
+                    == ActivityCollectionItem.collection_id,
+                )
+                .where(*status_where)
+                .order_by(ActivityCollectionItem.updated_at.desc())
+                .limit(window)
+            )
+        ).all()
+        items.extend(
+            _timeline_service_item(
+                row.id,
+                row.updated_at,
+                event_type="work.status_updated",
+                payload={
+                    "catalog_id": row.catalog_id,
+                    "status": row.status,
+                },
+            )
+            for row in status_rows
+        )
+
+    items.sort(key=lambda item: item["created_at"], reverse=True)
+    response.headers["X-Total"] = str(total)
+    return items[offset : offset + take]
 
 
 # ── 设备 / 会话 / 授权应用（会话读 auth 库 refresh_tokens）─────────────

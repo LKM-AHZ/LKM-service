@@ -5440,44 +5440,6 @@
         "title": "ApiResp[list[TaskOut]]",
         "type": "object"
       },
-      "ApiResp_list_dict__": {
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "integer"
-          },
-          "data": {
-            "anyOf": [
-              {
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Data"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "request_id": {
-            "default": "",
-            "title": "Request Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "message"
-        ],
-        "title": "ApiResp[list[dict]]",
-        "type": "object"
-      },
       "ApiResp_list_dict_str__Any___": {
         "properties": {
           "code": {
@@ -8161,6 +8123,60 @@
           }
         },
         "title": "CollectionItemPatch",
+        "type": "object"
+      },
+      "CollectionPatch": {
+        "description": "桌面 ``updateCollection`` 走 PUT：空串表示清空 description/artwork_url。",
+        "properties": {
+          "artwork_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Url"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "is_public": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Public"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "CollectionPatch",
         "type": "object"
       },
       "CollectionPostsAdd": {
@@ -12065,95 +12081,6 @@
           "created_at"
         ],
         "title": "LedgerEntry",
-        "type": "object"
-      },
-      "LetterInput": {
-        "properties": {
-          "category": {
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "Category",
-            "type": "string"
-          },
-          "codename": {
-            "maxLength": 80,
-            "minLength": 1,
-            "title": "Codename",
-            "type": "string"
-          },
-          "content": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Content",
-            "type": "string"
-          },
-          "moods": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 3,
-            "title": "Moods",
-            "type": "array"
-          },
-          "paper": {
-            "default": "paper",
-            "maxLength": 32,
-            "title": "Paper",
-            "type": "string"
-          },
-          "privacy": {
-            "default": "public",
-            "enum": [
-              "public",
-              "self",
-              "random"
-            ],
-            "title": "Privacy",
-            "type": "string"
-          },
-          "scheduledAt": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scheduledat"
-          },
-          "sealUntil": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sealuntil"
-          },
-          "sticker": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Sticker",
-            "type": "string"
-          },
-          "tags": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 3,
-            "title": "Tags",
-            "type": "array"
-          }
-        },
-        "required": [
-          "content",
-          "category",
-          "codename"
-        ],
-        "title": "LetterInput",
         "type": "object"
       },
       "LibraryPageOut": {
@@ -16530,42 +16457,6 @@
         "title": "ReplyCreate",
         "type": "object"
       },
-      "ReportInput": {
-        "properties": {
-          "detail": {
-            "default": "",
-            "maxLength": 1000,
-            "title": "Detail",
-            "type": "string"
-          },
-          "reason": {
-            "maxLength": 80,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "targetId": {
-            "title": "Targetid",
-            "type": "string"
-          },
-          "targetType": {
-            "enum": [
-              "letter",
-              "bottle",
-              "wish"
-            ],
-            "title": "Targettype",
-            "type": "string"
-          }
-        },
-        "required": [
-          "targetType",
-          "targetId",
-          "reason"
-        ],
-        "title": "ReportInput",
-        "type": "object"
-      },
       "ReshareIn": {
         "properties": {
           "chat_room_id": {
@@ -19096,21 +18987,6 @@
           "sort_order"
         ],
         "title": "TaskOut",
-        "type": "object"
-      },
-      "TextInput": {
-        "properties": {
-          "text": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "text"
-        ],
-        "title": "TextInput",
         "type": "object"
       },
       "TimeoutIn": {
@@ -37090,6 +36966,66 @@
         ]
       }
     },
+    "/api/v1/pulsar/catalog/{catalog_id}": {
+      "get": {
+        "operationId": "get_catalog_item_api_v1_pulsar_catalog__catalog_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog_id",
+            "required": true,
+            "schema": {
+              "title": "Catalog Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Catalog Item Api V1 Pulsar Catalog  Catalog Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Catalog Item",
+        "tags": [
+          "activity"
+        ]
+      }
+    },
     "/api/v1/pulsar/collections": {
       "get": {
         "operationId": "list_collections_api_v1_pulsar_collections_get",
@@ -37464,6 +37400,65 @@
       }
     },
     "/api/v1/pulsar/collections/{collection_id}": {
+      "delete": {
+        "operationId": "delete_collection_api_v1_pulsar_collections__collection_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Collection Api V1 Pulsar Collections  Collection Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Collection",
+        "tags": [
+          "activity"
+        ]
+      },
       "get": {
         "operationId": "get_collection_api_v1_pulsar_collections__collection_id__get",
         "parameters": [
@@ -37519,6 +37514,75 @@
           }
         },
         "summary": "Get Collection",
+        "tags": [
+          "activity"
+        ]
+      },
+      "put": {
+        "operationId": "update_collection_api_v1_pulsar_collections__collection_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Collection Api V1 Pulsar Collections  Collection Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Collection",
         "tags": [
           "activity"
         ]
@@ -37596,6 +37660,75 @@
       }
     },
     "/api/v1/pulsar/collections/{collection_id}/items/{item_id}": {
+      "delete": {
+        "operationId": "remove_collection_item_api_v1_pulsar_collections__collection_id__items__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Remove Collection Item Api V1 Pulsar Collections  Collection Id  Items  Item Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Collection Item",
+        "tags": [
+          "activity"
+        ]
+      },
       "patch": {
         "operationId": "patch_collection_item_api_v1_pulsar_collections__collection_id__items__item_id__patch",
         "parameters": [
@@ -37771,6 +37904,102 @@
       }
     },
     "/api/v1/pulsar/reviews": {
+      "get": {
+        "operationId": "list_reviews_api_v1_pulsar_reviews_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "catalog_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Catalog Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "friends_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Friends Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Take",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Reviews Api V1 Pulsar Reviews Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Reviews",
+        "tags": [
+          "activity"
+        ]
+      },
       "put": {
         "operationId": "set_review_api_v1_pulsar_reviews_put",
         "parameters": [
@@ -37888,6 +38117,68 @@
           }
         },
         "summary": "Get My Review",
+        "tags": [
+          "activity"
+        ]
+      }
+    },
+    "/api/v1/pulsar/reviews/stats": {
+      "get": {
+        "operationId": "review_stats_api_v1_pulsar_reviews_stats_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "catalog_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Catalog Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Review Stats Api V1 Pulsar Reviews Stats Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Stats",
         "tags": [
           "activity"
         ]
@@ -39787,6 +40078,23 @@
       "get": {
         "operationId": "list_tags_api_v1_sphere_posts_tags_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Query"
+            }
+          },
           {
             "in": "query",
             "name": "offset",
@@ -48786,6 +49094,102 @@
         "summary": "Put My Board"
       }
     },
+    "/api/v1/stargate/accounts/me/calendar/countdown": {
+      "get": {
+        "operationId": "stargate_countdown_api_v1_stargate_accounts_me_calendar_countdown_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Take",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeNotableDays",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Includenotabledays",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stargate Countdown",
+        "tags": [
+          "calendar-legacy"
+        ]
+      }
+    },
     "/api/v1/stargate/accounts/me/calendar/notable-days/{occurrence_key}": {
       "get": {
         "operationId": "notable_day_detail_api_v1_stargate_accounts_me_calendar_notable_days__occurrence_key__get",
@@ -49654,7 +50058,7 @@
     },
     "/api/v1/stargate/accounts/{username}/timeline": {
       "get": {
-        "description": "账号公开时间线：以 activity 会话（正在播放/收听历史）为事件源。",
+        "description": "账号公开时间线。\n\n基础源是 activity 会话（``event_type=1``，正在播放/收听）。客户端声明\n``X-Client-Capabilities: timeline.service-events`` 时再并入服务事件\n（``event_type=2``）：工作评价与公开清单里的作品状态。上游 Solian 有独立\n的 ``account_timeline_events`` 表；LKM 暂从 activity 行派生，不新增写路径。",
         "operationId": "account_timeline_api_v1_stargate_accounts__username__timeline_get",
         "parameters": [
           {
@@ -53189,6 +53593,55 @@
         ]
       }
     },
+    "/api/v1/stargate/landing": {
+      "get": {
+        "description": "桌面启动页素材下发。\n\nLKM 没有云端运营素材的数据源，返回空 ``assets`` 让桌面用内置素材；\n以后接入运营配置时在这里补 ``{id,url,orientation,...}`` 列表。",
+        "operationId": "landing_assets_api_v1_stargate_landing_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Landing Assets Api V1 Stargate Landing Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Landing Assets"
+      }
+    },
     "/api/v1/stargate/nfc": {
       "get": {
         "operationId": "scan_by_params_api_v1_stargate_nfc_get",
@@ -55141,1366 +55594,6 @@
         "summary": "Get Timeline Endpoint",
         "tags": [
           "timeline"
-        ]
-      }
-    },
-    "/api/v1/treehole/bottles": {
-      "get": {
-        "operationId": "bottles_api_v1_treehole_bottles_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_list_dict__"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Bottles",
-        "tags": [
-          "treehole"
-        ]
-      },
-      "post": {
-        "operationId": "create_bottle_api_v1_treehole_bottles_post",
-        "parameters": [
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TextInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Bottle",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/bottles/{bottle_id}/reply": {
-      "post": {
-        "operationId": "reply_bottle_api_v1_treehole_bottles__bottle_id__reply_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bottle_id",
-            "required": true,
-            "schema": {
-              "title": "Bottle Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TextInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Reply Bottle",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/conversations": {
-      "get": {
-        "operationId": "conversations_api_v1_treehole_conversations_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_list_dict__"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Conversations",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/conversations/{conv_id}": {
-      "delete": {
-        "operationId": "hide_conversation_api_v1_treehole_conversations__conv_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conv_id",
-            "required": true,
-            "schema": {
-              "title": "Conv Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Hide Conversation",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/conversations/{conv_id}/block": {
-      "post": {
-        "operationId": "block_api_v1_treehole_conversations__conv_id__block_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conv_id",
-            "required": true,
-            "schema": {
-              "title": "Conv Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Block",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/conversations/{conv_id}/clear": {
-      "post": {
-        "operationId": "clear_api_v1_treehole_conversations__conv_id__clear_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conv_id",
-            "required": true,
-            "schema": {
-              "title": "Conv Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Clear",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/conversations/{conv_id}/messages": {
-      "post": {
-        "operationId": "send_message_api_v1_treehole_conversations__conv_id__messages_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conv_id",
-            "required": true,
-            "schema": {
-              "title": "Conv Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TextInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Send Message",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/conversations/{conv_id}/messages/{message_id}/recall": {
-      "post": {
-        "operationId": "recall_api_v1_treehole_conversations__conv_id__messages__message_id__recall_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conv_id",
-            "required": true,
-            "schema": {
-              "title": "Conv Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "message_id",
-            "required": true,
-            "schema": {
-              "title": "Message Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Recall",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/letters": {
-      "get": {
-        "operationId": "letters_api_v1_treehole_letters_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "scope",
-            "required": false,
-            "schema": {
-              "default": "public",
-              "pattern": "^(public|mine|random)$",
-              "title": "Scope",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 100,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_list_dict__"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Letters",
-        "tags": [
-          "treehole"
-        ]
-      },
-      "post": {
-        "operationId": "create_letter_api_v1_treehole_letters_post",
-        "parameters": [
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LetterInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Letter",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/letters/{letter_id}": {
-      "delete": {
-        "operationId": "remove_letter_api_v1_treehole_letters__letter_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "letter_id",
-            "required": true,
-            "schema": {
-              "title": "Letter Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Remove Letter",
-        "tags": [
-          "treehole"
-        ]
-      },
-      "put": {
-        "operationId": "edit_letter_api_v1_treehole_letters__letter_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "letter_id",
-            "required": true,
-            "schema": {
-              "title": "Letter Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LetterInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Edit Letter",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/letters/{letter_id}/reactions/{kind}": {
-      "post": {
-        "operationId": "toggle_reaction_api_v1_treehole_letters__letter_id__reactions__kind__post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "letter_id",
-            "required": true,
-            "schema": {
-              "title": "Letter Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "kind",
-            "required": true,
-            "schema": {
-              "title": "Kind",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Toggle Reaction",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/letters/{letter_id}/reply": {
-      "post": {
-        "operationId": "start_reply_api_v1_treehole_letters__letter_id__reply_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "letter_id",
-            "required": true,
-            "schema": {
-              "title": "Letter Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TextInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Start Reply",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/reports": {
-      "post": {
-        "operationId": "report_api_v1_treehole_reports_post",
-        "parameters": [
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReportInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Report",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/session": {
-      "post": {
-        "operationId": "session_api_v1_treehole_session_post",
-        "parameters": [
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Session",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/wishes": {
-      "get": {
-        "operationId": "wishes_api_v1_treehole_wishes_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_list_dict__"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Wishes",
-        "tags": [
-          "treehole"
-        ]
-      },
-      "post": {
-        "operationId": "create_wish_api_v1_treehole_wishes_post",
-        "parameters": [
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TextInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Wish",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/wishes/{wish_id}": {
-      "delete": {
-        "operationId": "remove_wish_api_v1_treehole_wishes__wish_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "wish_id",
-            "required": true,
-            "schema": {
-              "title": "Wish Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Remove Wish",
-        "tags": [
-          "treehole"
-        ]
-      },
-      "put": {
-        "operationId": "edit_wish_api_v1_treehole_wishes__wish_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "wish_id",
-            "required": true,
-            "schema": {
-              "title": "Wish Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TextInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Edit Wish",
-        "tags": [
-          "treehole"
-        ]
-      }
-    },
-    "/api/v1/treehole/wishes/{wish_id}/light": {
-      "post": {
-        "operationId": "light_wish_api_v1_treehole_wishes__wish_id__light_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "wish_id",
-            "required": true,
-            "schema": {
-              "title": "Wish Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "lkm-treehole-session",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lkm-Treehole-Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResp_dict_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Light Wish",
-        "tags": [
-          "treehole"
         ]
       }
     },

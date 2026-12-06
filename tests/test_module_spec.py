@@ -45,7 +45,6 @@ _LEGACY_MODULES = (
     "search",
     "stickers",
     "surveys",
-    "treehole",
 )
 
 _LEGACY_ERROR_MODULES = (
@@ -97,7 +96,6 @@ _LEGACY_MODEL_MODULES = (
     "app.modules.rbac.models",
     "app.modules.stickers.models",
     "app.modules.surveys.models",
-    "app.modules.treehole.models",
 )
 
 _LEGACY_TASK_MODULES = (

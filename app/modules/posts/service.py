@@ -1482,7 +1482,12 @@ async def get_category(db: AsyncSession, slug: str) -> dict[str, Any]:
 
 
 async def list_tags(
-    db: AsyncSession, *, order: str, offset: int, take: int
+    db: AsyncSession,
+    *,
+    order: str,
+    offset: int,
+    take: int,
+    query: str | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     rows = (await db.scalars(select(PostTag))).all()
     usage = await _tag_usage(db)
@@ -1514,6 +1519,15 @@ async def list_tags(
         for slug, count in usage.items()
         if slug not in seen
     )
+    # 桌面的发帖标签联想把当前输入当 query 传进来；只保留 name/slug 命中项。
+    needle = (query or "").strip().lower()
+    if needle:
+        items = [
+            item
+            for item in items
+            if needle in (item["slug"] or "").lower()
+            or needle in (item["name"] or "").lower()
+        ]
     items.sort(
         key=lambda item: (
             -item["usage"] if order in ("usage", "popularity") else 0,

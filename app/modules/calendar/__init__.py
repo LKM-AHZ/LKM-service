@@ -14,8 +14,8 @@ def __getattr__(name: str) -> Any:
             from app.modules.calendar.notable_router import (
                 router as notable_router,
             )
-            from app.modules.calendar.router import router
+            from app.modules.calendar.router import legacy_router, router
 
-            _exported_routers = [router, notable_router]
+            _exported_routers = [router, notable_router, legacy_router]
         return _exported_routers
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

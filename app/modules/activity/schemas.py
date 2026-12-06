@@ -51,6 +51,15 @@ class CollectionIn(BaseModel):
     is_public: bool = True
 
 
+class CollectionPatch(BaseModel):
+    """桌面 ``updateCollection`` 走 PUT：空串表示清空 description/artwork_url。"""
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    is_public: bool | None = None
+    artwork_url: str | None = Field(default=None, max_length=1000)
+
+
 class CollectionItemIn(BaseModel):
     catalog_id: str | None = Field(default=None, max_length=64)
     title: str | None = Field(default=None, max_length=300)

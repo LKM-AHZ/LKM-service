@@ -430,6 +430,16 @@ async def test_categories_tags_and_subscriptions(
     assert [tag["slug"] for tag in tags.json()] == ["ai"]
     assert tags.json()[0]["usage"] == 1
 
+    # 发帖标签联想按 name/slug 过滤（大小写不敏感）。
+    filtered = await client.get(
+        "/api/v1/sphere/posts/tags", params={"query": "AI"}
+    )
+    assert [tag["slug"] for tag in filtered.json()] == ["ai"]
+    no_match = await client.get(
+        "/api/v1/sphere/posts/tags", params={"query": "rust"}
+    )
+    assert no_match.json() == []
+
     subscribed = await client.post(
         "/api/v1/sphere/posts/categories/tech/subscribe", headers=_h(alice)
     )
