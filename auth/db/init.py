@@ -104,6 +104,8 @@ async def _create_auth_all() -> None:
             "ON refresh_tokens (parent_id)",
             "ALTER TABLE oauth_auth_codes ADD COLUMN IF NOT EXISTS "
             "parent_session_id UUID",
+            "ALTER TABLE oauth_clients ADD COLUMN IF NOT EXISTS "
+            "picture_id UUID",
             "ALTER TABLE profiles ADD COLUMN IF NOT EXISTS active_badge JSON",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS activated_at TIMESTAMPTZ",
         ):

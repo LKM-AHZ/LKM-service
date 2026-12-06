@@ -6,13 +6,14 @@ Tinode 负责消息与房间；这里只补 LKM 才能做的身份/审批/治理
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import uuid
 from typing import Any
 
 import httpx
 import jwt
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.chat.models import (
@@ -22,9 +23,11 @@ from app.modules.chat.models import (
     ChatInvite,
     ChatMemberState,
     ChatMessageIndex,
+    ChatMessagePin,
     ChatRoomMls,
 )
 from app.modules.chat.schemas import (
+    ChatPinIn,
     ChatReportRequest,
     GroupIn,
     GroupPatch,
@@ -774,6 +777,117 @@ async def index_messages(
                 row.room_json = payload.room
     await db.flush()
     return len(rows)
+
+
+# ── 置顶消息 ────────────────────────────────────────────────────────────
+def _pin_json(row: ChatMessagePin) -> dict[str, Any]:
+    return {
+        "id": str(row.id),
+        "message_id": row.message_id,
+        "chat_room_id": row.room_id,
+        "pinned_by_member_id": str(row.pinned_by),
+        "expires_at": row.expires_at,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+        "message": row.message_json,
+    }
+
+
+def _pin_expiry(
+    raw: int | datetime.datetime | None,
+) -> datetime.datetime | None:
+    if raw is None:
+        return None
+    if isinstance(raw, datetime.datetime):
+        return raw
+    # 桌面发 epoch 毫秒。
+    return datetime.datetime.fromtimestamp(raw / 1000, tz=datetime.UTC)
+
+
+async def list_pins(
+    db: AsyncSession,
+    room_id: str,
+    *,
+    include_expired: bool,
+    take: int = 100,
+) -> list[dict[str, Any]]:
+    where = [ChatMessagePin.room_id == room_id]
+    if not include_expired:
+        where.append(
+            or_(
+                ChatMessagePin.expires_at.is_(None),
+                ChatMessagePin.expires_at > now_iso(),
+            )
+        )
+    rows = (
+        await db.scalars(
+            select(ChatMessagePin)
+            .where(*where)
+            .order_by(ChatMessagePin.created_at.desc())
+            .limit(take)
+        )
+    ).all()
+    return [_pin_json(row) for row in rows]
+
+
+async def upsert_pin(
+    db: AsyncSession,
+    account_id: uuid.UUID,
+    room_id: str,
+    payload: ChatPinIn,
+) -> dict[str, Any]:
+    """按 (room, message) 幂等置顶；重复 pin 只刷新到期时间与快照。"""
+    row = await db.scalar(
+        select(ChatMessagePin).where(
+            ChatMessagePin.room_id == room_id,
+            ChatMessagePin.message_id == payload.message_id,
+        )
+    )
+    expires = _pin_expiry(payload.expires_at)
+    if row is None:
+        row = ChatMessagePin(
+            room_id=room_id,
+            message_id=payload.message_id,
+            pinned_by=account_id,
+            expires_at=expires,
+            message_json=payload.message,
+        )
+        db.add(row)
+    else:
+        row.expires_at = expires
+        if payload.message is not None:
+            row.message_json = payload.message
+        row.updated_at = now_iso()
+    await db.flush()
+    return _pin_json(row)
+
+
+async def delete_pin(
+    db: AsyncSession, room_id: str, pin_id: str
+) -> dict[str, Any]:
+    row = None
+    with contextlib.suppress(ValueError):
+        row = await db.scalar(
+            select(ChatMessagePin).where(
+                ChatMessagePin.room_id == room_id,
+                ChatMessagePin.id == uuid.UUID(pin_id),
+            )
+        )
+    if row is None:
+        # 兼容旧客户端「pin.id == message_id」的删除形态。
+        row = await db.scalar(
+            select(ChatMessagePin).where(
+                ChatMessagePin.room_id == room_id,
+                ChatMessagePin.message_id == pin_id,
+            )
+        )
+    if row is None:
+        raise BizError(CommonErr.NOT_FOUND, "pin not found")
+    message_id = row.message_id
+    await db.delete(row)
+    await db.flush()
+    # 桌面要把它回填进 Tinode 的 unpin 事件 meta。
+    return {"message_id": message_id}
 
 
 async def search_messages(

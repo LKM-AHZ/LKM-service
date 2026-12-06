@@ -22,6 +22,7 @@ def _row(grant: OAuthGrant, client: OAuthClient | None) -> dict[str, Any]:
         "name": client.name if client is not None else grant.client_id,
         "description": client.description if client is not None else None,
         "website": client.website if client is not None else None,
+        "picture_id": client.picture_id if client is not None else None,
         "scopes": list(grant.scopes or []),
         "created_at": grant.created_at,
         "updated_at": grant.updated_at,

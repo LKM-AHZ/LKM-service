@@ -29,6 +29,8 @@ class OAuthClient(UUIDPrimaryKeyMixin, AuthBase):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     website: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # 业务库 files 的裸 uuid（授权应用图标）；auth 库不建物理外键。
+    picture_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     redirect_uris: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     scopes: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     # ponytail: 共享密钥明文入库——Connect 的 HMAC 与 confidential 客户端都要用它

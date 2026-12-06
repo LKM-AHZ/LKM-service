@@ -162,6 +162,38 @@ class ChatCall(UUIDPrimaryKeyMixin, Base):
     )
 
 
+class ChatMessagePin(UUIDPrimaryKeyMixin, Base):
+    """房间置顶消息（Tinode 没有服务端置顶存储，由桌面在 pin 时上报快照）。
+
+    ``message_json`` 保留上报的 ``SnChatMessage``，读取端免去再向 Tinode 拉取；
+    同一房间按 ``message_id`` 幂等 upsert。
+    """
+
+    __tablename__: str = "chat_message_pins"
+    __table_args__: tuple[Any, ...] = (
+        UniqueConstraint(
+            "room_id", "message_id", name="uq_chat_message_pins_slot"
+        ),
+        Index("ix_chat_message_pins_room", "room_id", "created_at"),
+    )
+
+    room_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    message_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    pinned_by: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    expires_at: Mapped[datetime.datetime | None] = mapped_column(
+        UTCDateTime, nullable=True
+    )
+    message_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON, nullable=True
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso
+    )
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso, onupdate=now_iso
+    )
+
+
 class ChatMessageIndex(UUIDPrimaryKeyMixin, Base):
     """聊天消息的服务端搜索索引（Tinode 无全文索引，由客户端同步时上报）。
 

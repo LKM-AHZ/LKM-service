@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.chat import service
 from app.modules.chat.schemas import (
     ChatBanRequest,
+    ChatPinIn,
     ChatReportRequest,
     GroupIn,
     GroupPatch,
@@ -341,6 +342,41 @@ async def clear_timeout(
     if cur.role != "admin":
         raise BizError(CommonErr.FORBIDDEN, "admin only")
     return _json(await service.clear_timeout(db, room_id, account_id))
+
+
+# ── 置顶消息 ────────────────────────────────────────────────────────────
+@router.get("/rooms/{room_id}/pins")
+async def list_pins(
+    room_id: str,
+    include_expired: bool = Query(default=False),
+    _cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> JSONResponse:
+    return _json(
+        await service.list_pins(
+            db, room_id, include_expired=include_expired
+        )
+    )
+
+
+@router.post("/rooms/{room_id}/pins")
+async def pin_message(
+    room_id: str,
+    payload: ChatPinIn,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    return _json(await service.upsert_pin(db, cur.id, room_id, payload))
+
+
+@router.delete("/rooms/{room_id}/pins/{pin_id}")
+async def unpin_message(
+    room_id: str,
+    pin_id: str,
+    _cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    return _json(await service.delete_pin(db, room_id, pin_id))
 
 
 # ── 消息搜索索引 ────────────────────────────────────────────────────────

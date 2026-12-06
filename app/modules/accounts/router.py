@@ -1186,8 +1186,13 @@ def _authorized_app_json(row: dict[str, Any]) -> dict[str, Any]:
         "name": row["name"],
         "description": row["description"],
         "website": row["website"],
-        # OAuthClient 无图片列
-        "picture": None,
+        # 图标是业务库 files 的裸 uuid（授权客户端管理面写入）；只回引用 id，
+        # 桌面用 LKM 的 preview 端点加载。
+        "picture": (
+            {"id": str(row["picture_id"])}
+            if row.get("picture_id")
+            else None
+        ),
         "background": None,
         "scopes": row["scopes"],
         "last_authorized_at": row["created_at"],

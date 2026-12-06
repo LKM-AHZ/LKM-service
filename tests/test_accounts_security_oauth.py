@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import secrets
+import uuid
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,12 +22,19 @@ async def _user(auth_db: AsyncSession, name: str = "alice") -> AuthUser:
     return await auth_user_uid(auth_db, username=name, nickname=name.title())
 
 
-async def _grant(auth_db: AsyncSession, user_id, *, client_id: str = "demo") -> None:
+async def _grant(
+    auth_db: AsyncSession,
+    user_id,
+    *,
+    client_id: str = "demo",
+    picture_id: uuid.UUID | None = None,
+) -> None:
     auth_db.add(
         OAuthClient(
             client_id=client_id,
             name="Demo App",
             description="demo description",
+            picture_id=picture_id,
             redirect_uris=["lkm://auth/callback"],
             scopes=["read", "write"],
         )
@@ -125,6 +133,20 @@ async def test_authorized_apps_read_update_revoke(
     empty = await client.get("/api/v1/stargate/authorized-apps", headers=_h(alice))
     assert empty.headers["x-total"] == "0"
     assert empty.json() == []
+
+
+@pytest.mark.asyncio
+async def test_authorized_app_picture_reference(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db)
+    file_id = uuid.uuid4()
+    await _grant(auth_db, alice.id, picture_id=file_id)
+
+    listed = await client.get(
+        "/api/v1/stargate/authorized-apps", headers=_h(alice)
+    )
+    assert listed.json()[0]["picture"] == {"id": str(file_id)}
 
 
 @pytest.mark.asyncio

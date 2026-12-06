@@ -207,3 +207,69 @@ async def test_admin_ban_and_bridge_rejection(
         json={"secret": secret},
     )
     assert resp.json().get("err") is None
+
+
+async def test_message_pins_round_trip(
+    client: AsyncClient,
+    auth_db: AsyncSession,
+    auth_seam_realm: None,
+) -> None:
+    alice = await _mk(auth_db, "alice")
+    room = "grp_pin_demo"
+    base = f"/api/v1/chat/rooms/{room}/pins"
+
+    empty = await client.get(base, headers=_hdr(alice))
+    assert empty.status_code == 200, empty.text
+    assert empty.json() == []
+
+    created = await client.post(
+        base,
+        headers=_hdr(alice),
+        json={
+            "message_id": f"{room}:12",
+            # 2100-01-01 epoch millis
+            "expires_at": 4102444800000,
+            "message": {"id": f"{room}:12", "type": "text"},
+        },
+    )
+    assert created.status_code == 200, created.text
+    pin = created.json()
+    assert pin["message_id"] == f"{room}:12"
+    assert pin["pinned_by_member_id"] == str(alice.id)
+    assert pin["message"] == {"id": f"{room}:12", "type": "text"}
+
+    # 同一消息重复 pin 幂等：保留 id/置顶者，只刷新到期与快照。
+    again = await client.post(
+        base,
+        headers=_hdr(alice),
+        json={"message_id": f"{room}:12", "expires_at": None},
+    )
+    assert again.json()["id"] == pin["id"]
+    assert again.json()["expires_at"] is None
+
+    listed = await client.get(base, headers=_hdr(alice))
+    assert [row["id"] for row in listed.json()] == [pin["id"]]
+
+    # 已过期的置顶默认不返回，include_expired 才给。
+    await client.post(
+        base,
+        headers=_hdr(alice),
+        json={"message_id": f"{room}:13", "expires_at": 1},
+    )
+    default = await client.get(base, headers=_hdr(alice))
+    assert all(row["message_id"] != f"{room}:13" for row in default.json())
+    with_expired = await client.get(
+        base, headers=_hdr(alice), params={"include_expired": "true"}
+    )
+    assert any(row["message_id"] == f"{room}:13" for row in with_expired.json())
+
+    removed = await client.delete(
+        f"{base}/{pin['id']}", headers=_hdr(alice)
+    )
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["message_id"] == f"{room}:12"
+    remaining = await client.get(base, headers=_hdr(alice))
+    assert remaining.json() == []
+
+    missing = await client.delete(f"{base}/{uuid.uuid4()}", headers=_hdr(alice))
+    assert missing.status_code == 404

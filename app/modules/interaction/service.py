@@ -401,6 +401,14 @@ async def list_subscriptions(
 # ---------------------------------------------------------------------------
 
 
+async def is_watching(
+    db: DbSession, user_id: uuid.UUID, content_id: uuid.UUID
+) -> bool:
+    """当前用户是否 watch 该内容（软删行视为未 watch）。"""
+    row = await PostWatchRepository(db).get_pair(user_id, content_id)
+    return row is not None and row.deleted_at is None
+
+
 async def watch_post(
     db: DbSession,
     user_id: uuid.UUID,

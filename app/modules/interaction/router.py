@@ -171,6 +171,17 @@ async def my_subscriptions(
 # ---- 单帖 watch ----
 
 
+@router.get("/watches/{content_id}", response_model=ApiResp[WatchToggle])
+@respond
+async def watch_state(
+    content_id: uuid.UUID,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> WatchToggle:
+    watching = await interaction_service.is_watching(db, cur.id, content_id)
+    return WatchToggle(watching=watching)
+
+
 @router.post("/watches/{content_id}", response_model=ApiResp[WatchToggle])
 @respond
 async def watch_a_post(

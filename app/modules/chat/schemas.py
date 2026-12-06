@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import uuid
+from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -89,3 +90,14 @@ class ChatBanRequest(BaseModel):
     # 不传 = 永久；传了但已过去 = 写入一条已失效记录（便于审计）。
     until: datetime.datetime | None = None
     reason: str = Field(default="", max_length=200)
+
+
+class ChatPinIn(BaseModel):
+    """置顶请求；桌面发 ``expires_at`` 的 epoch 毫秒，也可传 ISO 字符串。"""
+
+    message_id: str = Field(
+        min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_:.-]+$"
+    )
+    expires_at: int | datetime.datetime | None = None
+    # 桌面用当前消息快照填充，读端直接回放；缺省时只剩 id。
+    message: dict[str, Any] | None = None

@@ -16,11 +16,14 @@ from app.modules.interaction.errors import InteractionErr
 from app.modules.interaction.models import InteractionFavorite, InteractionViewLog
 from app.modules.interaction.service import (
     add_favorite,
+    is_watching,
     list_favorites,
     list_history,
     purge_stale_view_logs,
     record_view,
     remove_favorite,
+    unwatch_post,
+    watch_post,
 )
 from core.err import BizError
 from tests.conftest import auth_user_uid
@@ -234,3 +237,17 @@ class TestViewLog:
         assert removed == 1
         assert await _view_rows(db, uid, stale) == []
         assert len(await _view_rows(db, uid, fresh)) == 1
+
+
+class TestWatch:
+    async def test_watch_state_roundtrip(
+        self, db: AsyncSession, auth_db: AsyncSession
+    ) -> None:
+        uid = await _mk_user(auth_db)
+        item_id = await _mk_item(db, uid)
+
+        assert await is_watching(db, uid, item_id) is False
+        await watch_post(db, uid, item_id)
+        assert await is_watching(db, uid, item_id) is True
+        await unwatch_post(db, uid, item_id)
+        assert await is_watching(db, uid, item_id) is False
