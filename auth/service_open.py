@@ -31,8 +31,8 @@ from core.config import settings
 from core.db.base import now_iso
 from core.err import BizError, CommonErr
 
-_CODE_TTL = datetime.timedelta(minutes=5)
-_SUDO_TTL = datetime.timedelta(minutes=5)
+_CODE_TTL = datetime.timedelta(minutes=settings.oauth_code_ttl_minutes)
+_SUDO_TTL = datetime.timedelta(minutes=settings.oauth_sudo_ttl_minutes)
 _DEVICE_PREFIX = "sudo:"
 
 

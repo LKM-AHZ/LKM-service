@@ -41,7 +41,7 @@ from core.db.repo import consume_once, get_or_raise
 from core.db.repository import DbSession
 from core.err import BizError
 
-_CHALLENGE_TTL_MINUTES = 5
+_CHALLENGE_TTL_MINUTES = settings.passkey_challenge_ttl_minutes
 
 
 def _b64(data: bytes) -> str:
@@ -190,7 +190,7 @@ async def begin_passkey_registration(db: DbSession, user_id: uuid.UUID) -> dict:
         user_id=user_id_bytes,
         user_display_name=user.username,
         challenge=challenge,
-        timeout=60000,
+        timeout=settings.webauthn_timeout_ms,
         attestation=AttestationConveyancePreference.NONE,
         authenticator_selection=AuthenticatorSelectionCriteria(
             authenticator_attachment=AuthenticatorAttachment.PLATFORM,
@@ -267,7 +267,7 @@ async def begin_passkey_login(db: DbSession) -> dict:
     options = generate_authentication_options(
         rp_id=settings.rp_id,
         challenge=challenge,
-        timeout=60000,
+        timeout=settings.webauthn_timeout_ms,
         user_verification=UserVerificationRequirement.REQUIRED,
     )
     return {
@@ -377,7 +377,7 @@ async def begin_passkey_factor(db: DbSession, account: str) -> dict:
     options = generate_authentication_options(
         rp_id=settings.rp_id,
         challenge=challenge,
-        timeout=60000,
+        timeout=settings.webauthn_timeout_ms,
         user_verification=UserVerificationRequirement.REQUIRED,
         allow_credentials=allow,
     )

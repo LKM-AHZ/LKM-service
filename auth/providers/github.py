@@ -45,7 +45,7 @@ class GithubOAuth:
 
     def authorize_url(self, state: str) -> str:
         return (
-            f"https://github.com/login/oauth/authorize"
+            f"{settings.github_oauth_base_url}/authorize"
             f"?client_id={settings.github_client_id}"
             f"&redirect_uri={settings.github_redirect_uri}"
             f"&scope=user:email"
@@ -57,7 +57,7 @@ class GithubOAuth:
         try:
             async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT) as client:
                 resp = await client.post(
-                    "https://github.com/login/oauth/access_token",
+                    f"{settings.github_oauth_base_url}/access_token",
                     data={
                         "client_id": settings.github_client_id,
                         "client_secret": reveal(settings.github_client_secret),
@@ -88,7 +88,7 @@ class GithubOAuth:
             headers = {"Authorization": f"token {access_token}"}
             async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT) as client:
                 user_resp = await client.get(
-                    "https://api.github.com/user", headers=headers
+                    f"{settings.github_api_base_url}/user", headers=headers
                 )
                 user_resp.raise_for_status()
                 user_data = _parse_json(user_resp)
@@ -98,7 +98,7 @@ class GithubOAuth:
                     )
 
                 emails_resp = await client.get(
-                    "https://api.github.com/user/emails", headers=headers
+                    f"{settings.github_api_base_url}/user/emails", headers=headers
                 )
                 emails_resp.raise_for_status()
                 emails_data = _parse_json(emails_resp)

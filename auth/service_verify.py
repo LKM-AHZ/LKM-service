@@ -18,8 +18,8 @@ from core.err import BizError
 from core.redis_limiter import RedisRateLimiter
 from core.secrets import reveal
 
-_CODE_EXPIRE_MINUTES = 10
-_MAX_FAILED_ATTEMPTS = 3
+_CODE_EXPIRE_MINUTES = settings.verification_code_ttl_minutes
+_MAX_FAILED_ATTEMPTS = settings.verification_code_max_attempts
 
 
 def generate_code() -> str:

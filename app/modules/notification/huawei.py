@@ -30,9 +30,9 @@ def authorization(config: Settings) -> str:
     return jwt.encode(
         {
             "iss": config.huawei_push_sub_account,
-            "aud": "https://oauth-login.cloud.huawei.com/oauth2/v3/token",
+            "aud": config.huawei_push_token_url,
             "iat": now,
-            "exp": now + 3600,
+            "exp": now + config.huawei_push_token_ttl_s,
         },
         reveal(config.huawei_push_private_key),
         algorithm="PS256",
@@ -55,7 +55,7 @@ async def send_notification(
     body = str(payload.get("body") or "您有一条新的通知，请打开理科迷查看。")[:256]
     for offset in range(0, len(tokens), 1000):
         response = await client.post(
-            f"https://push-api.cloud.huawei.com/v3/"
+            f"{config.huawei_push_api_base_url}/"
             f"{config.huawei_push_project_id}/messages:send",
             headers={"Authorization": f"Bearer {auth}", "push-type": "0"},
             json={

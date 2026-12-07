@@ -37,13 +37,14 @@ from auth.schemas import (
 from auth.service_verify import check_code_rate_limit
 from core.client_ip import client_ip
 from core.common import ApiResp
+from core.config import settings
 from core.err import respond
 
 router = APIRouter(prefix="/auth/challenge", tags=["auth-challenge"])
 
 #: 建挑战不校验凭据，是纯写入端点，按 IP 限速防止刷表。
-_CREATE_MAX = 30
-_CREATE_WINDOW_SECONDS = 600
+_CREATE_MAX = settings.rate_limit_challenge_create_max
+_CREATE_WINDOW_SECONDS = settings.rate_limit_challenge_create_window_s
 
 
 @router.post("", response_model=ApiResp[ChallengeState])

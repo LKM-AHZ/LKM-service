@@ -61,8 +61,8 @@ from core.tracing import setup_tracing, shutdown_tracing
 logger = logging.getLogger(__name__)
 
 # auth 库 schema 初始化失败后的指数退避区间（秒）；见 _init_auth_db_with_retry
-_AUTH_INIT_DB_RETRY_MIN_S = 1.0
-_AUTH_INIT_DB_RETRY_MAX_S = 30.0
+_AUTH_INIT_DB_RETRY_MIN_S = settings.auth_init_db_retry_min_s
+_AUTH_INIT_DB_RETRY_MAX_S = settings.auth_init_db_retry_max_s
 
 
 async def _init_auth_db_with_retry() -> None:
@@ -215,8 +215,8 @@ app = create_auth_app()
 def main() -> None:
     """compose `python -m auth.main` 入口：起本进程自己的 uvicorn（内网端口）。
 
-    只跑本 ASGI app，单 worker；host 0.0.0.0 + 固定内网端口 8001，
-    由 compose auth 服务 def 面内部承载（无主机端口映射），B1.2 再交由 APISIX 反代。
+    只跑本 ASGI app，单 worker；监听地址取 ``LKM_AUTH_HOST`` / ``LKM_AUTH_PORT``
+    （默认 0.0.0.0:8001），由 compose auth 服务内部承载，B1.2 再交由 APISIX 反代。
     """
     import uvicorn
 
@@ -226,8 +226,8 @@ def main() -> None:
     # 已存在就早退，那个被真正 serve 的 app 从未挂 FastAPIInstrumentor，HTTP server span 全丢。
     uvicorn.run(
         app,
-        host="0.0.0.0",
-        port=8001,
+        host=settings.auth_host,
+        port=settings.auth_port,
         log_level="info",
     )
 

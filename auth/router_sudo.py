@@ -21,6 +21,7 @@ from auth.models import AuthChallenge, User
 from auth.security import verifypwd
 from auth.service_2fa import get_enabled_totp, verify_user_totp
 from core.client_ip import client_ip
+from core.config import settings
 from core.contracts import CurrentUser
 from core.db.base import now_iso
 from core.err import BizError, CommonErr
@@ -28,7 +29,7 @@ from core.throttle import check_password_login_rate_limit
 
 router = APIRouter(prefix="/stargate/auth", tags=["auth-sudo"])
 
-_MAX_ATTEMPTS = 5
+_MAX_ATTEMPTS = settings.sudo_challenge_max_attempts
 
 
 def _no_factors() -> JSONResponse:

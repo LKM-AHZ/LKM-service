@@ -26,8 +26,8 @@ OUTBOX_PUBLISHED = "published"
 OUTBOX_FAILED = "failed"
 
 # 单事件重试次数与退避上限。
-MAX_TRIES = 5
-_BACKOFF_CAP_S = 3600
+MAX_TRIES = settings.outbox_max_tries
+_BACKOFF_CAP_S = settings.outbox_backoff_cap_s
 
 
 class OutboxEventKey(Base):

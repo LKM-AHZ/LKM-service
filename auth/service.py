@@ -10,6 +10,7 @@ from auth.errors import AuthErr
 from auth.models import Profile, User
 from auth.repository import ProfileRepository
 from auth.schemas import ProfileInfo, ProfileUpdate
+from core.config import settings
 from core.db.repo import get_or_raise
 from core.db.repository import DbSession
 from core.err import BizError
@@ -51,7 +52,7 @@ async def update_profile(
     await events.notify_user_updated(user_id)
 
 
-AVATAR_MAX_BYTES = 2 * 1024 * 1024  # 头像上限 2MB
+AVATAR_MAX_BYTES = settings.avatar_max_bytes
 _AVATAR_EXT = "webp"
 
 

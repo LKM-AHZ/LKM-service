@@ -63,8 +63,8 @@ from core.throttle import check_password_login_rate_limit
 
 logger = logging.getLogger(__name__)
 
-_FAIL_LOCK_THRESHOLD = 5
-_FAIL_LOCK_MINUTES = 15
+_FAIL_LOCK_THRESHOLD = settings.login_fail_lock_threshold
+_FAIL_LOCK_MINUTES = settings.login_fail_lock_minutes
 
 
 @runtime_checkable

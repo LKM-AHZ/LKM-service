@@ -19,13 +19,14 @@ from auth.errors import AuthErr
 from auth.models import User
 from auth.repository import RefreshTokenRepository, UserRepository
 from auth.service_auth import log_audit
+from core.config import settings
 from core.db.base import now_iso
 from core.db.repository import DbSession
 from core.err import BizError, CommonErr
 
 Decision = Literal["approve", "reject"]
 
-_MAX_LIST = 200
+_MAX_LIST = settings.admission_list_max
 
 
 def _row_to_dict(user: User) -> dict[str, Any]:

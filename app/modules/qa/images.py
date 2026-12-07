@@ -14,13 +14,14 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.modules.qa.errors import QaErr
 from app.modules.qa.repository import QAQuestionRepository
+from core.config import settings
 from core.db.repository import DbSession
 from core.err import BizError, CommonErr
 from core.storage.factory import get_storage
 
-MAX_IMAGE_BYTES = 20 * 1024 * 1024
-MAX_WEBP_BYTES = 5 * 1024 * 1024
-MAX_IMAGE_PIXELS = 16_000_000
+MAX_IMAGE_BYTES = settings.qa_image_max_bytes
+MAX_WEBP_BYTES = settings.qa_webp_max_bytes
+MAX_IMAGE_PIXELS = settings.qa_image_max_pixels
 
 
 def _webp(raw: bytes) -> bytes:

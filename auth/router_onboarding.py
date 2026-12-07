@@ -21,6 +21,7 @@ from auth.service_onboarding import (
     set_onboarding_step,
 )
 from core.common import ApiResp
+from core.config import settings
 from core.err import BizError, CommonErr, respond
 
 router = APIRouter(prefix="/auth/onboarding", tags=["auth"])
@@ -28,7 +29,7 @@ router = APIRouter(prefix="/auth/onboarding", tags=["auth"])
 ONBOARDING_STEPS = (1, 2, 3, 4)
 
 # 单步 data 的防御性上限（序列化字节）：四步向导的问答远小于此，仅防无界膨胀
-_DATA_MAX_BYTES = 16 * 1024
+_DATA_MAX_BYTES = settings.onboarding_data_max_bytes
 
 
 @router.get("", response_model=ApiResp[OnboardingState])

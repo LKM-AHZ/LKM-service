@@ -31,8 +31,8 @@ ACCESS_TOKEN_MINUTES = settings.admin_access_cookie_minutes
 _ADMIN_AUD = "lkm:admin"
 # 当前后台 cookie 路径；旧版写在 /{api_prefix}，auth.admin_router 仍按 _LEGACY_COOKIE_PATH 清理。
 COOKIE_PATH = "/"
-# 危险操作 step-up 2FA 的信任窗口：验证通过后 1 小时内不再重复要求（前台与后台同值）。
-MFA_TRUST_SECONDS = 3600
+# 危险操作 step-up 2FA 的信任窗口：验证通过后默认 1 小时内不再重复要求（前台与后台同值）。
+MFA_TRUST_SECONDS = settings.mfa_trust_seconds
 
 
 def decode_access_token(token: str) -> Mapping[str, Any]:

@@ -58,6 +58,7 @@ from app.modules.publisher.schemas import (
     TagRecordOut,
     VerifiedDomainOut,
 )
+from core.config import settings
 from core.contracts import UserSnapshot
 from core.db.base import now_iso
 from core.err import BizError, CommonErr
@@ -67,9 +68,9 @@ from core.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
 #: 已知发布者开关（与 desktop 的 ``publisherFeatureFlags`` 一致）。
 KNOWN_FEATURE_FLAGS = frozenset({"followRequiresApproval", "postsRequireFollow"})
 
-#: 发布者槽位与受保护标签配额（产品参数，先固定；后续可接等级/权益）。
-PUBLISHER_SLOT_TOTAL = 3
-PROTECTED_TAG_TOTAL = 3
+#: 发布者槽位与受保护标签配额（产品参数，经 Settings 配置）。
+PUBLISHER_SLOT_TOTAL = settings.publisher_slot_total
+PROTECTED_TAG_TOTAL = settings.publisher_protected_tag_total
 
 #: 域名验证文件路径与提示文案里的位置一致。
 DOMAIN_VERIFICATION_PATH = "/.well-known/dyson-domains.txt"

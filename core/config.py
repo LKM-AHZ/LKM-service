@@ -92,6 +92,8 @@ class Settings(BaseSettings):
 
     # 后台 cookie 会话：access cookie 存活分钟（refresh 天数复用 refresh_token_expire_days）
     admin_access_cookie_minutes: int = 15
+    # 危险操作 step-up 2FA 的信任窗口（秒）。
+    mfa_trust_seconds: int = 3600
     # 前台 Web 共享会话 cookie（HttpOnly）。留空 = 仅当前主机；跨子域共享时设
     # ``.example.com``（Web 客户端与 auth 不同源但同可注册域时由浏览器携带）。
     web_session_cookie_domain: str = ""
@@ -108,6 +110,60 @@ class Settings(BaseSettings):
     login_global_max_per_min: int = 200
     login_window_seconds: int = 60
 
+    # HTTP 进程监听地址（容器内网端口；compose/k8s 的映射与探针应与此一致）。
+    # backend 两项由 Dockerfile 的 uvicorn 命令直接读取，不经过 Settings。
+    backend_host: str = "0.0.0.0"
+    backend_port: int = 8000
+    auth_host: str = "0.0.0.0"
+    auth_port: int = 8001
+    # AUTH 启动时等待数据库的就绪重试退避（秒）
+    auth_init_db_retry_min_s: float = 1.0
+    auth_init_db_retry_max_s: float = 30.0
+
+    # 密码登录失败锁定：累计失败达到阈值后锁定 N 分钟
+    login_fail_lock_threshold: int = 5
+    login_fail_lock_minutes: int = 15
+
+    # 验证码 / 一次性授权码 / 挑战的有效期与尝试上限
+    verification_code_ttl_minutes: int = 10
+    verification_code_max_attempts: int = 3
+    oauth_code_ttl_minutes: int = 5
+    oauth_sudo_ttl_minutes: int = 5
+    login_challenge_ttl_minutes: int = 5
+    login_challenge_max_attempts: int = 5
+    sudo_challenge_max_attempts: int = 5
+    passkey_challenge_ttl_minutes: int = 5
+    webauthn_timeout_ms: int = 60000
+    totp_max_failed_attempts: int = 3
+    recovery_max_failed_attempts: int = 3
+    online_window_minutes: int = 10
+
+    # 认证域限流阈值（次数 / 窗口秒），见 auth/limits.py
+    rate_limit_code_max: int = 5
+    rate_limit_code_window_s: int = 3600
+    rate_limit_refresh_max: int = 30
+    rate_limit_refresh_window_s: int = 60
+    rate_limit_global_verify_max: int = 10
+    rate_limit_global_verify_window_s: int = 3600
+    rate_limit_recover_begin_max: int = 3
+    rate_limit_recover_begin_window_s: int = 3600
+    rate_limit_recover_verify_max: int = 3
+    rate_limit_recover_verify_window_s: int = 600
+    rate_limit_admin_login_user_max: int = 5
+    rate_limit_admin_login_user_window_s: int = 300
+    rate_limit_admin_login_ip_max: int = 20
+    rate_limit_admin_login_ip_window_s: int = 300
+    rate_limit_challenge_create_max: int = 30
+    rate_limit_challenge_create_window_s: int = 600
+
+    # 上传与请求体上限
+    avatar_max_bytes: int = 2 * 1024 * 1024
+    qa_image_max_bytes: int = 20 * 1024 * 1024
+    qa_webp_max_bytes: int = 5 * 1024 * 1024
+    qa_image_max_pixels: int = 16_000_000
+    onboarding_data_max_bytes: int = 16 * 1024
+    admission_list_max: int = 200
+
     # TOTP / 敏感数据加密密钥 — 独立密钥，勿与验证码 pepper 复用
     totp_encryption_key: SecretStr = SecretStr(
         "change-me-totp-encryption-key-at-least-32-bytes"
@@ -122,6 +178,9 @@ class Settings(BaseSettings):
     github_client_secret: SecretStr = SecretStr("")
     github_redirect_uri: str = "http://localhost:8000/api/v1/auth/oauth/github/callback"
     frontend_callback: str = "http://localhost:5173/login/success"
+    # GitHub Enterprise / 代理可通过这两项改端点；默认是 github.com 官方地址。
+    github_oauth_base_url: str = "https://github.com/login/oauth"
+    github_api_base_url: str = "https://api.github.com"
 
     # Passkey (WebAuthn)
     rp_id: str = "localhost"
@@ -199,6 +258,9 @@ class Settings(BaseSettings):
     outbox_archive_retention_s: float = 604800.0
     outbox_archive_batch: int = 500
     outbox_archive_interval_s: float = 3600.0
+    # 单事件投递重试次数与指数退避上限（秒）。
+    outbox_max_tries: int = 5
+    outbox_backoff_cap_s: int = 3600
 
     # ---- 内容域领域事件（content.*，外部检索引擎增量同步的单一数据源）----
     content_events_enabled: bool = True
@@ -255,6 +317,11 @@ class Settings(BaseSettings):
     huawei_push_private_key: SecretStr = SecretStr("")
     huawei_push_category: str = "SUBSCRIPTION"
     huawei_push_test_message: bool = False
+    huawei_push_token_url: str = (
+        "https://oauth-login.cloud.huawei.com/oauth2/v3/token"
+    )
+    huawei_push_api_base_url: str = "https://push-api.cloud.huawei.com/v3"
+    huawei_push_token_ttl_s: int = 3600
 
     # ---- Prefect 编排 ----
     prefect_enabled: bool = False
@@ -272,6 +339,15 @@ class Settings(BaseSettings):
     prefect_flow_deployment_name: str = "reconcile"
     # 用户维表全量对账的最大拍数
     user_dim_reconcile_max_rounds: int = 200
+
+    # ---- 业务参数（产品口径，可按部署调整）----
+    # 账户信用基线。
+    credit_baseline: float = 100.0
+    # 发布者槽位与受保护标签配额。
+    publisher_slot_total: int = 3
+    publisher_protected_tag_total: int = 3
+    # 问答悬赏总额上限（积分）。
+    qa_max_bounty_points: int = 1000
 
     # ---- bot 面板 SSO 协议----
     bot_sso_audience: str = "lkm:bot"

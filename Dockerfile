@@ -41,5 +41,6 @@ ENTRYPOINT ["/app/deploy/docker-entrypoint.sh"]
 
 EXPOSE 8000
 # 多 worker：默认单 worker（语义不变），设 LKM_WEB_WORKERS=N 水平跑满 CPU。
+# 监听地址可用 LKM_BACKEND_HOST / LKM_BACKEND_PORT 覆盖；compose/k8s 的探针与映射需同步。
 # 启停：uvicorn 收 SIGTERM 通知各 worker，FastAPI lifespan yield 后清理。
-CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port 8000 --workers ${LKM_WEB_WORKERS:-1}"]
+CMD ["sh", "-c", "exec uvicorn main:app --host ${LKM_BACKEND_HOST:-0.0.0.0} --port ${LKM_BACKEND_PORT:-8000} --workers ${LKM_WEB_WORKERS:-1}"]

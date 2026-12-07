@@ -33,6 +33,7 @@ from auth.service_2fa import verify_second_factor
 from auth.service_auth import issue_session_tokens, login_code, login_password
 from auth.service_passkey import begin_passkey_factor, verify_passkey_assertion
 from auth.service_verify import check_code_rate_limit
+from core.config import settings
 from core.db.base import now_iso
 from core.db.repository import DbSession
 from core.err import BizError
@@ -49,11 +50,11 @@ FACTOR_PASSKEY = "passkey"
 _PRIMARY_FACTORS = (FACTOR_PASSWORD, FACTOR_CODE, FACTOR_PASSKEY)
 
 #: 挑战有效期。用户停在这一屏去翻邮箱的时间要算进来，但也不能太长。
-CHALLENGE_TTL_MINUTES = 5
+CHALLENGE_TTL_MINUTES = settings.login_challenge_ttl_minutes
 
 #: 单挑战允许的因子提交次数上限（含失败）。凭据本身的失败计数与锁定仍由
-#: ``login_password`` 内部那套（5 次锁 15 分钟）负责，这里只是兜底重复提交。
-MAX_ATTEMPTS = 5
+#: ``login_password`` 内部那套负责，这里只是兜底重复提交。
+MAX_ATTEMPTS = settings.login_challenge_max_attempts
 
 _DEVICE_PREFIX = "lkm-challenge:"
 

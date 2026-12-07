@@ -30,8 +30,9 @@ from core.db.repo import consume_once, isolated_update
 from core.db.repository import DbSession
 from core.err import BizError
 
-_TOTP_MAX_FAILED = 3
-_RECOVERY_MAX_FAILED = 3  # 恢复码暴力尝试上限（对齐 TOTP 的失败锁定）
+_TOTP_MAX_FAILED = settings.totp_max_failed_attempts
+# 恢复码暴力尝试上限（对齐 TOTP 的失败锁定）
+_RECOVERY_MAX_FAILED = settings.recovery_max_failed_attempts
 
 # 临时令牌用途白名单（模块级常量）：只有 "2fa" 可发登录会话，"recovery" 仅授予第二因素证明。
 _ALLOWED_PURPOSES = {"2fa", "recovery"}
