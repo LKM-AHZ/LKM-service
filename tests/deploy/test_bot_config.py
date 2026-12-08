@@ -336,18 +336,15 @@ def should_expose_bot_limit_but_not_domain_to_k8s_gateway() -> None:
 def should_pin_dashboard_base_path_to_subpath() -> None:
     """面板必须知道自己挂在子路径下：否则同域 cookie 会发给社区站全部路径，302 也会跳错地方。
 
-    该前缀是**单一来源** `LKM_BOT_BASE_PATH`：compose 三处（构建期 VITE / 运行期 dashboard base /
-    网关渲染）与 k8s 两处（网关部署、lkmbot 部署）都从它派生，故这里锁的是「引用同一来源」，
-    而不是任何一处硬编码的 `/bot`。
+    该前缀是**单一来源** `LKM_BOT_BASE_PATH`：compose 两处（运行期 dashboard base / 网关渲染）
+    与 k8s 两处（网关部署、lkmbot 部署）都从它派生，故这里锁的是「引用同一来源」，
+    而不是任何一处硬编码的 `/bot`。面板 UI 已随桌面端发布，镜像构建不再有前端阶段。
     """
     prefix = f"${{LKM_BOT_BASE_PATH:-{_BOT_PREFIX}}}"
     svc = _services()["lkmbot"]
     # 运行期 base：无尾斜杠形态
     assert svc["environment"]["BOT_DASHBOARD_BASE_PATH"] == prefix
-    # The bot's own build receives the same prefix as its runtime and gateway.
-    assert svc["build"]["args"]["BOT_BASE_PATH"] == prefix
-    bot_dockerfile = (_ROOT / "LKM-bot" / "Dockerfile").read_text(encoding="utf-8")
-    assert "VITE_BASE_PATH=${BOT_BASE_PATH}" in bot_dockerfile
+    assert "args" not in svc["build"] or "BOT_BASE_PATH" not in svc["build"]["args"]
     # 网关渲染侧同一来源（路由 uri 与剥前缀正则由它展开）
     assert _services()["apisix-render"]["environment"]["APISIX_BOT_BASE_PATH"] == prefix
     # 模板里只放占位：前缀不得硬编码进路由
@@ -387,7 +384,7 @@ def should_follow_bot_base_path_variable() -> None:
 
 
 def should_mount_sso_public_key_into_bot() -> None:
-    """SSO 免登要 RS256 公钥（与网关同一份）；缺了只降级为「手动登录一次」，不是越权。"""
+    """SSO 免登要 RS256 公钥（与网关同一份）；缺了面板不可登录（fail-closed）。"""
     svc = _services()["lkmbot"]
     mounts = [str(m) for m in svc["volumes"]]
     assert any("./deploy/jwt/keys:/etc/lkm/jwt:ro" in m for m in mounts), mounts
@@ -505,20 +502,20 @@ def should_wire_bot_sso_protocol_values_once() -> None:
 
 
 def should_ship_panel_without_website_image() -> None:
-    """The bot image owns the panel build, runtime assets and lockfile."""
+    """The panel ships with the desktop client; the bot image is API-only."""
     bot_dockerfile = (_ROOT / "LKM-bot" / "Dockerfile").read_text(encoding="utf-8")
-    assert "pnpm install --frozen-lockfile" in bot_dockerfile
-    assert (
-        "COPY --from=dashboard /bot/dashboard/dist /LKMBot/bot/dashboard/dist"
-        in bot_dockerfile
-    )
+    assert "pnpm" not in bot_dockerfile
+    assert "dashboard/dist" not in bot_dockerfile
     assert "LKM-official-website" not in bot_dockerfile
-    assert (_ROOT / "LKM-bot/dashboard/pnpm-lock.yaml").is_file()
-    vite = (_ROOT / "LKM-bot/dashboard/vite.config.ts").read_text(encoding="utf-8")
-    assert "outDir: '../bot/dashboard/dist'" in vite
-    assert "../public/bot" not in vite
+    assert not (_ROOT / "LKM-bot/dashboard").exists()
     bot_dockerignore = (_ROOT / "LKM-bot/.dockerignore").read_text(encoding="utf-8")
-    assert "dashboard/node_modules/" in bot_dockerignore
+    assert "dashboard/" not in bot_dockerignore
+    panel = _ROOT / "LKM-desktop" / "webf" / "bot-panel"
+    assert (panel / "pnpm-lock.yaml").is_file()
+    vite = (panel / "vite.config.ts").read_text(encoding="utf-8")
+    assert "outDir: process.env.VITE_OUT_DIR" in vite
+    manifest = panel / "manifest.json"
+    assert '"embedded": true' in manifest.read_text(encoding="utf-8")
     # All builds and deployment manifests must remain independent of the retired UI.
     assert "astro" not in _services()
     assert "astro-assets" not in _routes()
