@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -75,3 +76,15 @@ class PunishmentUpdateIn(BaseModel):
     type: int | None = Field(default=None, ge=0, le=3)
     expired_at: datetime.datetime | None = None
     blocked_permissions: list[str] | None = None
+
+
+class ScopesIn(BaseModel):
+    """``POST /stargate/authorized-apps/{app_id}/scopes`` 的请求体。"""
+
+    scopes: list[str] = Field(default_factory=list)
+
+
+class SecurityPreferencesIn(BaseModel):
+    """``PATCH /stargate/security/preferences`` 的请求体。"""
+
+    mode: Literal["default", "lockdown", "lockoff"]

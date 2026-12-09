@@ -19,6 +19,9 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import BizError, CommonErr
 from app.modules.chat import service
 from app.modules.chat.schemas import (
     ChatBanRequest,
@@ -29,19 +32,17 @@ from app.modules.chat.schemas import (
     InviteCreateRequest,
     MemberStateIn,
     MessagesIndexIn,
+    MlsDeviceJoinIn,
     ProfileResolveRequest,
     RoomGroupIn,
     TimeoutIn,
     UidResolveRequest,
 )
 from app.modules.e2ee import register_group_device
-from app.ports_http.session import auth_read_session as get_chat_auth_read_session
-from app.ports_http.session import auth_write_session as get_chat_auth_session
-from app.contracts import CurrentUser
-from app.db.session import get_read_session, get_session
-from app.err import BizError, CommonErr
 from app.ports import chat_identity as chat_identity_port
 from app.ports.authz import RequireLevel, get_current_user
+from app.ports_http.session import auth_read_session as get_chat_auth_read_session
+from app.ports_http.session import auth_write_session as get_chat_auth_session
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 admin_router = APIRouter(prefix="/admin/chat", tags=["admin-chat"])
@@ -431,20 +432,16 @@ async def get_mls(
 @router.post("/rooms/{room_id}/devices/me/joined")
 async def register_mls_device(
     room_id: str,
-    payload: dict[str, object],
+    payload: MlsDeviceJoinIn,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
-    device_id = payload.get("mls_device_id")
-    if not isinstance(device_id, str) or not device_id:
-        raise BizError(CommonErr.INVALID_INPUT, "mls_device_id required")
-    epoch = payload.get("epoch")
     await register_group_device(
         db,
         account_id=cur.id,
         room_id=room_id,
-        device_id=device_id,
-        epoch=epoch if isinstance(epoch, int) else 0,
+        device_id=payload.mls_device_id,
+        epoch=payload.epoch,
     )
     return _json({"ok": True})
 

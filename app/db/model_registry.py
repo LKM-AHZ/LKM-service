@@ -20,12 +20,12 @@ import app.db.base as _base_module
 
 #: core 自己的表（业务库内的共享基础设施表），无需外部登记。
 _CORE_MODEL_MODULES: tuple[str, ...] = (
-    "core.db.outbox",
-    "core.db.outbox_archive",
-    "core.db.event_processed",
-    "core.db.event_failure",
-    "core.db.user_dim",
-    "core.db.dlq",
+    "app.db.outbox",
+    "app.db.outbox_archive",
+    "app.db.event_processed",
+    "app.db.event_failure",
+    "app.db.user_dim",
+    "app.db.dlq",
 )
 
 _MODEL_MODULES: list[str] = []

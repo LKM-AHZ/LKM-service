@@ -6,16 +6,17 @@ import logging
 import os
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.blog import backfill, git_svc
-from app.modules.blog.models import BlogSeries
 from app.config import settings
 from app.db.session import get_read_session, new_session
 from app.err import BizError, CommonErr
+from app.modules.blog import backfill, git_svc
+from app.modules.blog.models import BlogSeries
 from app.ports.users import verify_password
 
 logger = logging.getLogger(__name__)
@@ -203,9 +204,26 @@ async def _read_pipe(stream: asyncio.StreamReader | None) -> bytes:
     return await stream.read()
 
 
+#: git smart HTTP 的请求体是协议原文（fetch 的 upload-pack / push 的 receive-pack）。
+_GIT_REQUEST_BODY: dict[str, Any] = {
+    "required": False,
+    "content": {
+        content_type: {
+            "schema": {"type": "string", "format": "binary"},
+        }
+        for content_type in (
+            "application/x-git-receive-pack-request",
+            "application/x-git-upload-pack-request",
+            "application/octet-stream",
+        )
+    },
+}
+
+
 @git_router.post(
     "/{repo_name}.git/{rest:path}",
     operation_id="git_http_backend_post",
+    openapi_extra={"requestBody": _GIT_REQUEST_BODY},
 )
 @git_router.get(
     "/{repo_name}.git/{rest:path}",

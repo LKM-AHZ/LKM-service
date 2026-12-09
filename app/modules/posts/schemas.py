@@ -103,7 +103,52 @@ class BatchDelete(BaseModel):
     post_ids: list[str]
 
 
+class WatchFilter(BaseModel):
+    """单个 watch 来源的通知开关；缺省值与读端默认一致。"""
+
+    reactions: bool = True
+    replies: bool = True
+    chains: bool = True
+    forwards: bool = True
+    edits: bool = True
+
+
 class WatchUpdate(BaseModel):
-    bookmarks: dict[str, bool] | None = None
-    reactions: dict[str, bool] | None = None
-    replies: dict[str, bool] | None = None
+    """``PUT /sphere/posts/watch``：按来源整组写入，key 与 SDK 的 wire 值一致。"""
+
+    bookmark: WatchFilter | None = None
+    reaction: WatchFilter | None = None
+    reply: WatchFilter | None = None
+
+
+class AutocompleteIn(BaseModel):
+    content: str = Field(default="", max_length=100_000)
+
+
+class CollectionPostAdd(BaseModel):
+    """``POST .../collections/{slug}/posts``：单条追加；兼容旧客户端的批量字段。"""
+
+    post_id: str | None = Field(default=None, min_length=1)
+    post_ids: list[str] | None = None
+    order: int | None = None
+
+
+class DiscoveryFeedbackIn(BaseModel):
+    kind: str = Field(min_length=1)
+    reference_id: str = Field(min_length=1)
+    feedback: str = Field(min_length=1)
+    reason: str | None = None
+    suppress: bool | None = None
+
+
+class DiscoveryWeightIn(BaseModel):
+    kind: str = Field(min_length=1)
+    reference_id: str = Field(min_length=1)
+    score_delta: float
+    interaction_count: int = Field(default=1, ge=0)
+    signal_type: str | None = None
+
+
+class DiscoveryUninterestedIn(BaseModel):
+    kind: str = Field(min_length=1)
+    reference_id: str = Field(min_length=1)

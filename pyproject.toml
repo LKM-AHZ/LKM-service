@@ -105,6 +105,8 @@ dev = [
     "pyyaml>=6.0",
     "pytest-xdist>=3.8.0",
     "pytest-cov>=6",
+    "faker>=25",
+    "factory-boy>=3.3",
 ]
 
 [tool.ruff]

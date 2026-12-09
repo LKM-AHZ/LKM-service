@@ -20,6 +20,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import strawberry
+from fastapi.routing import APIRoute
 from graphql import (
     GraphQLError,
     GraphQLInterfaceType,
@@ -42,14 +43,14 @@ from strawberry.fastapi import GraphQLRouter
 from strawberry.tools import merge_types
 from strawberry.utils.await_maybe import await_maybe
 
-from app.modules import registry
-from app.modules.spec import GRAPHQL_VERSIONS
 from app.config import settings
 from app.metrics import (
     graphql_query_depth,
     graphql_query_duration_seconds,
     graphql_query_rejected_total,
 )
+from app.modules import registry
+from app.modules.spec import GRAPHQL_VERSIONS
 
 # 时间预算耗尽的固定文案：process_result 依此识别并归类为 reason=timeout（前端可据文案提示重试）。
 TIMEOUT_MESSAGE = "query exceeded time budget"
@@ -363,12 +364,45 @@ def record_rejections(result: Any) -> None:
         graphql_query_rejected_total.labels(reason).inc()
 
 
+# Strawberry 的 POST 路由只声明了 ``request: Request``，FastAPI 生成的 OpenAPI 因此没有
+# requestBody。按规范真正读取 JSON 体的调用方（客户端、Prism 等按契约校验的工具）会被判定
+# 为「端点不接受 body」。这里补上 GraphQL over HTTP 的标准请求体。
+_GRAPHQL_REQUEST_BODY: dict[str, Any] = {
+    "required": True,
+    "content": {
+        "application/json": {
+            "schema": {
+                "type": "object",
+                "required": ["query"],
+                "properties": {
+                    "query": {"type": "string"},
+                    "variables": {
+                        "type": "object",
+                        "additionalProperties": True,
+                    },
+                    "operationName": {"type": "string"},
+                },
+            }
+        }
+    },
+}
+
+
 class GuardedGraphQLRouter(GraphQLRouter):
     """``GraphQLRouter`` + 防护拒绝计数：在响应生成前统计被拒原因。
 
     计数只覆盖 HTTP 入口（如 ``/graphql/v1``）——测试里直接 ``schema.execute`` 不经此处，
     故防护拒绝的计数断言应经 client 打接口（与线上同路径）。
     """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        for route in self.routes:
+            if isinstance(route, APIRoute) and "POST" in (route.methods or ()):
+                route.openapi_extra = {
+                    **(route.openapi_extra or {}),
+                    "requestBody": _GRAPHQL_REQUEST_BODY,
+                }
 
     async def process_result(self, request: Any, result: Any) -> Any:
         record_rejections(result)

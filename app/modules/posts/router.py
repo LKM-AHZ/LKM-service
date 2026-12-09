@@ -12,24 +12,30 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
 from app.modules.posts import service
 from app.modules.posts.models import SUB_KIND_CATEGORY, SUB_KIND_TAG
 from app.modules.posts.schemas import (
+    AutocompleteIn,
     BatchDelete,
     BatchVisibility,
     CollectionCreate,
+    CollectionPostAdd,
     CollectionPostsAdd,
     CollectionReorder,
     CollectionUpdate,
+    DiscoveryFeedbackIn,
+    DiscoveryUninterestedIn,
+    DiscoveryWeightIn,
     PinCreate,
     PostCreate,
     PostUpdate,
     ReactionCreate,
     ReplyCreate,
+    WatchUpdate,
 )
 from app.modules.publisher.service import get_publisher
-from app.contracts import CurrentUser
-from app.db.session import get_read_session, get_session
 from app.ports.authz import get_current_user, get_optional_user
 
 router = APIRouter(prefix="/sphere", tags=["posts"])
@@ -153,7 +159,7 @@ async def get_watch(
 
 @router.put("/posts/watch")
 async def put_watch(
-    payload: dict[str, Any] = Body(...),
+    payload: WatchUpdate,
     cur: CurrentUser = Depends(get_current_user),
 ) -> list[dict[str, Any]]:
     """通知偏好暂无后端事件来源：接受写入并返回当前默认值。"""
@@ -427,13 +433,11 @@ async def collection_posts(
 async def add_collection_post(
     publisher_name: str,
     slug: str,
-    payload: dict[str, Any] = Body(...),
+    payload: CollectionPostAdd,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> None:
-    post_ids = payload.get("post_ids")
-    if not isinstance(post_ids, list):
-        post_ids = [payload["post_id"]] if payload.get("post_id") else []
+    post_ids = payload.post_ids or ([payload.post_id] if payload.post_id else [])
     await service.add_collection_posts(
         db,
         account_id=cur.id,
@@ -616,15 +620,13 @@ async def account_publishing(
 @router.post("/autocomplete")
 async def autocomplete(
     request: Request,
-    payload: dict[str, Any] = Body(...),
+    payload: AutocompleteIn,
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
     """``@`` 前缀的作者联想；``:`` 短码等无数据源时返回空列表。"""
     del cur
-    return await service.autocomplete(
-        db, str(payload.get("content") or ""), _base_url(request)
-    )
+    return await service.autocomplete(db, payload.content, _base_url(request))
 
 
 @router.post("/translate")
@@ -658,51 +660,51 @@ async def discovery_reset(
 
 @router.post("/timeline/discovery/feedback")
 async def discovery_feedback(
-    payload: dict[str, Any] = Body(...),
+    payload: DiscoveryFeedbackIn,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     await service.discovery_feedback(
         db,
         cur.id,
-        kind=str(payload.get("kind") or ""),
-        reference_id=str(payload.get("reference_id") or ""),
-        feedback=str(payload.get("feedback") or ""),
-        reason=payload.get("reason"),
-        suppress=payload.get("suppress"),
+        kind=payload.kind,
+        reference_id=payload.reference_id,
+        feedback=payload.feedback,
+        reason=payload.reason,
+        suppress=payload.suppress,
     )
     return {}
 
 
 @router.put("/timeline/discovery/weights")
 async def discovery_weights(
-    payload: dict[str, Any] = Body(...),
+    payload: DiscoveryWeightIn,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     await service.discovery_weight(
         db,
         cur.id,
-        kind=str(payload.get("kind") or ""),
-        reference_id=str(payload.get("reference_id") or ""),
-        score_delta=float(payload.get("score_delta") or 0.0),
-        interaction_count=int(payload.get("interaction_count") or 1),
-        signal_type=payload.get("signal_type"),
+        kind=payload.kind,
+        reference_id=payload.reference_id,
+        score_delta=payload.score_delta,
+        interaction_count=payload.interaction_count,
+        signal_type=payload.signal_type,
     )
     return {}
 
 
 @router.post("/timeline/discovery/uninterested")
 async def discovery_mark_uninterested(
-    payload: dict[str, Any] = Body(...),
+    payload: DiscoveryUninterestedIn,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     await service.discovery_uninterested(
         db,
         cur.id,
-        kind=str(payload.get("kind") or ""),
-        reference_id=str(payload.get("reference_id") or ""),
+        kind=payload.kind,
+        reference_id=payload.reference_id,
         uninterested=True,
     )
     return {}
@@ -710,15 +712,15 @@ async def discovery_mark_uninterested(
 
 @router.delete("/timeline/discovery/uninterested")
 async def discovery_clear_uninterested(
-    payload: dict[str, Any] = Body(...),
+    payload: DiscoveryUninterestedIn,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     await service.discovery_uninterested(
         db,
         cur.id,
-        kind=str(payload.get("kind") or ""),
-        reference_id=str(payload.get("reference_id") or ""),
+        kind=payload.kind,
+        reference_id=payload.reference_id,
         uninterested=False,
     )
     return {}

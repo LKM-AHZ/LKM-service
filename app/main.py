@@ -5,6 +5,7 @@ import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from typing import Any
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -12,17 +13,15 @@ from fastapi.responses import JSONResponse
 from starlette.responses import Response
 from strawberry.fastapi import BaseContext
 
+from app import clickhouse, lifecycle, messaging, user_cache_events
+from app import logging as logger
+from app import redis as redis_client
 from app.api.graphql import (
     GRAPHQL_VERSIONS,
     GuardedGraphQLRouter,
     build_schema,
 )
 from app.api.router import api_router
-from app.modules import registry
-from app.ws.manager import manager
-from app import clickhouse, lifecycle, messaging, user_cache_events
-from app import logging as logger
-from app import redis as redis_client
 from app.apm import init_sentry
 from app.config import settings
 from app.contracts import CurrentUser
@@ -40,6 +39,7 @@ from app.metrics import setup_metrics
 from app.metrics_relay import start_reporter as start_metrics_relay_reporter
 from app.metrics_relay import stop_reporter as stop_metrics_relay_reporter
 from app.middleware import GraphQLHTTPMiddleware, install_security_middleware
+from app.modules import registry
 from app.ports.authz import get_optional_user
 from app.ports.verify_keys import (
     start_verify_key_refresh,
@@ -51,6 +51,7 @@ from app.tracing import (
     setup_tracing,
     shutdown_tracing,
 )
+from app.ws.manager import manager
 
 
 @dataclass
@@ -153,6 +154,39 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     await _shutdown_step("engine", dispose_engine)
 
 
+#: 无请求体的写接口（点赞、订阅、删除等）按真实语义只接受空 body。
+#: FastAPI 不拒绝多余 body，但 Prism 等按契约校验的工具会拒收未声明的非空 body；
+#: 这里显式声明空对象，不再假装接受任意字段。真正读取 body 的端点（GraphQL、
+#: 桶通知 webhook、git smart HTTP、以及各模块的带字段模型）都有自己的 requestBody。
+_EMPTY_JSON_BODY: dict[str, Any] = {
+    "required": False,
+    "content": {
+        "application/json": {
+            "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": False,
+            },
+        }
+    },
+}
+
+
+def _with_write_request_bodies(openapi: Callable[[], dict[str, Any]]) -> Any:
+    """给缺少 requestBody 的写操作补上"空 body"声明。"""
+
+    def build() -> dict[str, Any]:
+        spec = openapi()
+        for item in spec.get("paths", {}).values():
+            for method in ("post", "put", "patch", "delete"):
+                operation = item.get(method)
+                if operation is not None and "requestBody" not in operation:
+                    operation["requestBody"] = _EMPTY_JSON_BODY
+        return spec
+
+    return build
+
+
 def create_app() -> FastAPI:
     # 加载业务模块与错误码。
     registry.load_all()
@@ -168,6 +202,7 @@ def create_app() -> FastAPI:
         docs_url=None if settings.is_production else "/docs",
         redoc_url=None if settings.is_production else "/redoc",
     )
+    application.openapi = _with_write_request_bodies(application.openapi)
 
     application.add_middleware(GraphQLHTTPMiddleware)
 

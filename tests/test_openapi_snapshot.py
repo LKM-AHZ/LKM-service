@@ -39,6 +39,56 @@ def test_openapi_snapshot_matches_current_routes() -> None:
     )
 
 
+def test_graphql_post_declares_request_body() -> None:
+    """Strawberry 只声明 ``Request``，契约里会漏掉 requestBody。
+
+    客户端确实向 ``POST /graphql/v1`` 发 ``{query, variables}``；按契约校验请求体的工具
+    （如 Prism）会因此拒绝非空 body。回归断言确保 requestBody 被补上。
+    """
+    operation = app.openapi()["paths"]["/graphql/v1"]["post"]
+    schema = operation["requestBody"]["content"]["application/json"]["schema"]
+    assert schema["required"] == ["query"]
+    assert {"query", "variables", "operationName"} <= set(schema["properties"])
+
+
+def test_write_operations_declare_request_body() -> None:
+    """所有写操作都必须声明 requestBody。
+
+    FastAPI 不拒绝多余 body，但按契约校验的工具（Prism）会拒收「契约未声明 body」的
+    非空请求；无字段的动作端点声明空对象，真正读 body 的端点用各自模型。回归断言防止
+    新端点再次漏声明。
+    """
+    spec = app.openapi()
+    missing = [
+        f"{method.upper()} {path}"
+        for path, item in spec["paths"].items()
+        for method in ("post", "put", "patch", "delete")
+        if method in item and "requestBody" not in item[method]
+    ]
+    assert not missing, f"写接口缺少 requestBody：{missing}"
+
+
+def test_write_request_bodies_are_not_permissive() -> None:
+    """不能再退回 ``additionalProperties: true`` 的万能 body。
+
+    动作端点接受空对象；带字段的端点必须是真实模型（``$ref`` 或有 ``properties``）。
+    """
+    spec = app.openapi()
+    loose = [
+        f"{method.upper()} {path} ({content_type})"
+        for path, item in spec["paths"].items()
+        for method in ("post", "put", "patch", "delete")
+        if (operation := item.get(method)) is not None
+        for content_type, media in operation.get("requestBody", {})
+        .get("content", {})
+        .items()
+        if (schema := media.get("schema", {})).get("type") == "object"
+        and not schema.get("properties")
+        and schema.get("additionalProperties") is True
+    ]
+    assert not loose, f"写接口仍使用宽松万能 body：{loose}"
+
+
 def test_openapi_operation_ids_are_unique() -> None:
     """operationId 是生成客户端的唯一键；重复会让 codegen 静默覆盖同名方法。"""
     spec = app.openapi()

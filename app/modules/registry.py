@@ -16,8 +16,8 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any
 
-from app.modules.spec import ERROR_MODULES, MODULE_PATHS, MODULES, SPECS
 from app.config import env_value
+from app.modules.spec import ERROR_MODULES, MODULE_PATHS, MODULES, SPECS
 
 __all__ = [
     "ERROR_MODULES",
@@ -90,8 +90,8 @@ def load_errors() -> None:
     """导入各模块错误码模块触发 ``register()`` 副作用（幂等）。"""
     for path in ERROR_MODULES:
         import_module(path)
-    # 存储抽象已下沉 core（auth 与 files 共用），其错误码不属任何业务模块
-    import_module("core.storage.errors")
+    # 存储抽象已下沉 app/storage（auth 与 files 共用），其错误码不属任何业务模块
+    import_module("app.storage.errors")
 
 
 def load_all() -> None:

@@ -15,6 +15,11 @@ from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import user_cache
+from app.contracts import CurrentUser
+from app.db.base import now_iso
+from app.db.session import get_read_session, get_session
+from app.err import BizError, CommonErr
 from app.modules.accounts import service
 from app.modules.accounts.models import DevelopApp
 from app.modules.accounts.schemas import (
@@ -28,22 +33,19 @@ from app.modules.accounts.schemas import (
     NfcTagUpdate,
     PunishmentCreateIn,
     PunishmentUpdateIn,
+    ScopesIn,
+    SecurityPreferencesIn,
     StatusIn,
     VisibilityIn,
 )
-from app.ports_http.session import auth_read_session as _auth_read_session
-from app.ports_http.session import auth_write_session as _auth_write_session
-from app import user_cache
-from app.contracts import CurrentUser
-from app.db.base import now_iso
-from app.db.session import get_read_session, get_session
-from app.err import BizError, CommonErr
 from app.ports import auth_profile as auth_profile_port
 from app.ports import auth_sessions as auth_sessions_port
 from app.ports import authz as authz_port
 from app.ports import oauth_store as oauth_store_port
 from app.ports.authz import get_current_user, get_optional_user
 from app.ports.snapshot import get_user_snapshot_by_username
+from app.ports_http.session import auth_read_session as _auth_read_session
+from app.ports_http.session import auth_write_session as _auth_write_session
 
 router = APIRouter()
 
@@ -262,11 +264,11 @@ async def security_preferences(
 
 @router.patch("/stargate/security/preferences")
 async def update_security_preferences(
-    payload: dict[str, Any] = Body(...),
+    payload: SecurityPreferencesIn,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    return await service.set_security_mode(db, cur.id, payload.get("mode"))
+    return await service.set_security_mode(db, cur.id, payload.mode)
 
 
 # ── 看板 ──────────────────────────────────────────────────────────────
@@ -1182,15 +1184,6 @@ def _authorized_app_json(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _grant_scopes(payload: dict[str, Any]) -> list[str]:
-    scopes = payload.get("scopes")
-    if not isinstance(scopes, list) or not all(
-        isinstance(item, str) for item in scopes
-    ):
-        raise BizError(CommonErr.BAD_REQUEST, "scopes must be a list of strings")
-    return list(dict.fromkeys(scopes))
-
-
 @router.get("/stargate/authorized-apps")
 async def authorized_apps(
     response: Response,
@@ -1212,11 +1205,11 @@ async def authorized_apps(
 @router.post("/stargate/authorized-apps/{app_id}/scopes")
 async def authorize_app_scopes(
     app_id: str,
-    payload: dict[str, Any] = Body(...),
+    payload: ScopesIn,
     cur: CurrentUser = Depends(get_current_user),
     auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
-    scopes = _grant_scopes(payload)
+    scopes = list(dict.fromkeys(payload.scopes))
     updated = await oauth_store_port.update_grant_scopes(
         auth, cur.id, app_id, scopes
     )

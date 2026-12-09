@@ -119,7 +119,44 @@ async def _enqueue_upload(upload_id: str) -> None:
                 await db.close()
 
 
-@router.post("/object")
+#: MinIO/S3 桶通知的事件信封（只声明本端点读取的字段；额外字段由 S3 自行附带）。
+_NOTIFY_REQUEST_BODY: dict[str, Any] = {
+    "required": True,
+    "content": {
+        "application/json": {
+            "schema": {
+                "type": "object",
+                "required": ["Records"],
+                "properties": {
+                    "Records": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["eventName", "s3"],
+                            "properties": {
+                                "eventName": {"type": "string"},
+                                "s3": {
+                                    "type": "object",
+                                    "required": ["object"],
+                                    "properties": {
+                                        "object": {
+                                            "type": "object",
+                                            "required": ["key"],
+                                            "properties": {"key": {"type": "string"}},
+                                        }
+                                    },
+                                },
+                            },
+                        },
+                    }
+                },
+            }
+        }
+    },
+}
+
+
+@router.post("/object", openapi_extra={"requestBody": _NOTIFY_REQUEST_BODY})
 async def notify_object(
     request: Request,
     authorization: str | None = FastAPIHeader(default=None, alias="Authorization"),

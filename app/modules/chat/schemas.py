@@ -68,6 +68,13 @@ class TimeoutIn(BaseModel):
     timeout_until: datetime.datetime
 
 
+class MlsDeviceJoinIn(BaseModel):
+    """``POST /chat/rooms/{room_id}/devices/me/joined`` 的请求体。"""
+
+    mls_device_id: str = Field(min_length=1, max_length=128)
+    epoch: int = 0
+
+
 class InviteCreateRequest(BaseModel):
     # Tinode topic id 的字符集；邀请里只存字符串，越界输入没有合法用途。
     room_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
