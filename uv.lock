@@ -347,6 +347,7 @@ version = "0.1.2"
 source = { virtual = "." }
 dependencies = [
     { name = "aio-pika" },
+    { name = "alembic" },
     { name = "argon2-cffi" },
     { name = "asyncpg" },
     { name = "boto3" },
@@ -371,6 +372,7 @@ dependencies = [
     { name = "pydantic", extra = ["email"] },
     { name = "pydantic-settings" },
     { name = "pyjwt", extra = ["crypto"] },
+    { name = "pyyaml" },
     { name = "redis" },
     { name = "sentry-sdk" },
     { name = "sqlalchemy" },
@@ -380,7 +382,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "alembic" },
     { name = "basedpyright" },
     { name = "factory-boy" },
     { name = "faker" },
@@ -393,14 +394,18 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
     { name = "pytest-xdist" },
-    { name = "pyyaml" },
     { name = "ruff" },
     { name = "ty" },
+]
+ops = [
+    { name = "factory-boy" },
+    { name = "faker" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "aio-pika", specifier = ">=10.0.1" },
+    { name = "alembic", specifier = ">=1.13.0" },
     { name = "argon2-cffi", specifier = ">=23.1.0" },
     { name = "asyncpg", specifier = ">=0.31.0" },
     { name = "boto3", specifier = ">=1.35.0" },
@@ -425,6 +430,7 @@ requires-dist = [
     { name = "pydantic", extras = ["email"], specifier = ">=2.13.4" },
     { name = "pydantic-settings", specifier = ">=2.0.0" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.9.0" },
+    { name = "pyyaml", specifier = ">=6.0" },
     { name = "redis", specifier = ">=5.0.0" },
     { name = "sentry-sdk", specifier = ">=2.0" },
     { name = "sqlalchemy", specifier = ">=2.0.0" },
@@ -434,7 +440,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "alembic", specifier = ">=1.13.0" },
     { name = "basedpyright", specifier = ">=1.39.9" },
     { name = "factory-boy", specifier = ">=3.3" },
     { name = "faker", specifier = ">=25" },
@@ -447,9 +452,12 @@ dev = [
     { name = "pytest-asyncio", specifier = ">=1.4.0" },
     { name = "pytest-cov", specifier = ">=6" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
-    { name = "pyyaml", specifier = ">=6.0" },
     { name = "ruff", specifier = ">=0.16" },
     { name = "ty", specifier = ">=0.0.70" },
+]
+ops = [
+    { name = "factory-boy", specifier = ">=3.3" },
+    { name = "faker", specifier = ">=25" },
 ]
 
 [[package]]

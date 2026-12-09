@@ -1,6 +1,6 @@
 [project]
 name = "backend"
-version = "0.1.2"
+version = "0.1.3"
 description = "理科迷社区后端服务"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -36,6 +36,8 @@ dependencies = [
     "opensearch-py>=3.2.0",
     "pillow>=12.3.0",
     "aio-pika>=10.0.1",
+    "alembic>=1.13.0",
+    "pyyaml>=6.0",
 ]
 
 [tool.pytest.ini_options]
@@ -90,9 +92,16 @@ url = "https://pypi.org/simple"
 default = true
 
 [dependency-groups]
+# 部署/运维容器里要执行的工具
+ops = [
+    "faker>=25",
+    "factory-boy>=3.3",
+]
+
+# 本地开发与 CI
 dev = [
+    { include-group = "ops" },
     "pytest>=9.1.1",
-    "alembic>=1.13.0",
     "basedpyright>=1.39.9",
     "pytest-asyncio>=1.4.0",
     "ruff>=0.16",
@@ -102,11 +111,8 @@ dev = [
     "moto>=5.0.0",
     "import-linter>=2.0",
     "hypothesis>=6.112",
-    "pyyaml>=6.0",
     "pytest-xdist>=3.8.0",
     "pytest-cov>=6",
-    "faker>=25",
-    "factory-boy>=3.3",
 ]
 
 [tool.ruff]
@@ -114,8 +120,7 @@ line-length = 88
 target-version = "py313"
 extend-exclude = ["alembic", "blog_repos"]
 
-# auth 在 LKM-auth 仓、从 config 目录之外扫描；固定一方包，避免 isort
-# 把它们当第三方重排（与 CI 的并排检出、本地 sibling 两种布局一致）。
+# auth 在 LKM-auth 仓、从 config 目录之外扫描
 [tool.ruff.lint.isort]
 known-first-party = ["app", "boot"]
 
@@ -156,20 +161,13 @@ python-version = "3.13"
 exclude = ["tests"]
 
 # 架构边界门禁。
-# **跨仓库只走网络，不走 import**：auth 已不在本仓（独立仓 LKM-auth），本仓任何
-# 模块都不得 import auth——跨仓能力一律经 app/ports_http 的 HTTP 缝调用。
-# 原独立 core 包已并入 app/，故「core 不依赖 app」这条契约改为「底座不依赖业务层」：
+# **跨仓库只走网络，不走 import**
 # 允许：业务层 → 底座、boot → app；
-# 禁止：底座 → 业务层；app/boot → auth（跨仓，禁止 import）。
+# 禁止：底座 → 业务层；app/boot → auth
 [tool.importlinter]
 root_packages = ["app", "boot"]
-# auth 在独立仓 LKM-auth，不在本仓的 PYTHONPATH 上。声明为外部包后，下面的
-# forbidden 契约才能检查「本仓任何模块都不得 import auth」——这是「跨仓库只走网络」
-# 的机器强制：一旦有人写 `import auth`，CI 立刻失败。
 include_external_packages = true
 
-# 底座 = 原 core 的顶层模块与子包（现位于 app/ 下）。它们不认识业务域，
-# 业务规则只允许单向流入底座（业务层 → 底座），不得反向。
 [[tool.importlinter.contracts]]
 name = "边界: 底座不依赖业务层"
 type = "forbidden"
