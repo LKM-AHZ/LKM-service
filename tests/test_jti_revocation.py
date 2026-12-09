@@ -12,18 +12,17 @@ from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from typing import Any
 
+import auth.redis as redis_mod
 import pytest
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-import app.redis as redis_mod
 from auth.admin_router import _require_admin_from_cookie
 from auth.admin_session import (
     COOKIE_NAME,
     create_admin_access_token,
     decode_admin_access,
 )
+from auth.config import settings
 from auth.deps import _resolve_current_user
+from auth.err import AuthErr, BizError, CommonErr
 from auth.models import User
 from auth.security import create_access_token, decode_access_token
 from auth.token_revocation import (
@@ -31,8 +30,8 @@ from auth.token_revocation import (
     block_payload_jti,
     is_jti_blocked,
 )
-from app.config import settings
-from app.err import AuthErr, BizError, CommonErr
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 @pytest.fixture(autouse=True)

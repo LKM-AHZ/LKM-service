@@ -10,15 +10,14 @@ import json
 from typing import Any, cast
 
 import pytest
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from auth.deps import CurrentUser
+from auth.err import BizError, CommonErr
 from auth.errors import AuthErr
 from auth.models import User
 from auth.router_settings import BindEmailVerify, BindPhoneVerify
 from auth.schemas import UnbindRequest
-from app.err import BizError, CommonErr
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 def _FakeCurrentUser(
@@ -394,8 +393,8 @@ class TestUnbind:
         user.email = "a@b.com"
         await auth_db.flush()
 
+        from auth.err import BizError
         from auth.router_settings import unbind
-        from app.err import BizError
 
         # 先解绑 phone，使仅剩 email
         _unwrap(
@@ -423,8 +422,8 @@ class TestUnbind:
         auth_db.add(TOTP(user_id=user.id, secret="s", enabled=True))
         await auth_db.flush()
 
+        from auth.err import BizError
         from auth.router_settings import unbind
-        from app.err import BizError
 
         with pytest.raises(BizError) as exc:
             await unbind(
@@ -527,8 +526,8 @@ class TestUnbind:
 
     async def should_reject_invalid_type(self, auth_db: AsyncSession):
         user = await self._reg_with_bindings(auth_db)
+        from auth.err import BizError
         from auth.router_settings import unbind
-        from app.err import BizError
 
         with pytest.raises(BizError) as exc:
             await unbind(

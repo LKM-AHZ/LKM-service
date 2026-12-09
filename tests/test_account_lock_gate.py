@@ -13,9 +13,8 @@
 import datetime as dt
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from auth.account_state import clear_expired_lock, lock_is_active
+from auth.err import BizError
 from auth.errors import AuthErr
 from auth.models import Profile, User
 from auth.schemas import UserLoginPassword
@@ -28,8 +27,9 @@ from auth.service_auth import (
     store_refresh_token,
 )
 from auth.service_authz import authorize_user
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.db.base import now_iso
-from app.err import BizError
 
 _PASSWORD = "secret123456"
 

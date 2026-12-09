@@ -6,22 +6,22 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from sqlalchemy.dialects import postgresql
-
-import app.rbac_roles as rbac_roles
-from app.modules.content.boards.router import owner_update_board
-from app.modules.content.boards.schemas import BoardUpdate
-from app.modules.rbac.permissions import Permission
-from app.modules.rbac.repository import RolePermissionRepository
-from app.modules.rbac.service import user_has_permission
 from auth.deps import CurrentUser as AuthCurrentUser
+from auth.err import BizError, CommonErr
 from auth.repository import UserRoleRepository
 from auth.router import _ActivateRolesRequest, activate_roles
 from auth.service_auth import hash_refresh_token, refresh_access_token
 from auth.service_authz import CAUSE_SESSION_REVOKED, authorize_user
 from auth.service_roles import list_users_for_role, set_user_role
+from sqlalchemy.dialects import postgresql
+
+import app.rbac_roles as rbac_roles
 from app.contracts import CurrentUser
-from app.err import BizError, CommonErr
+from app.modules.content.boards.router import owner_update_board
+from app.modules.content.boards.schemas import BoardUpdate
+from app.modules.rbac.permissions import Permission
+from app.modules.rbac.repository import RolePermissionRepository
+from app.modules.rbac.service import user_has_permission
 from app.rbac_roles import (
     SeparationConstraint,
     _validate_hierarchy,
@@ -117,7 +117,7 @@ def test_dsd_allows_assignment_but_restricts_each_session(monkeypatch) -> None:
     constraint = SeparationConstraint(
         frozenset({"admin:content_reviewer", "admin:content_publisher"}), 1
     )
-    monkeypatch.setattr("core.rbac_roles.DSD_CONSTRAINTS", (constraint,))
+    monkeypatch.setattr("app.rbac_roles.DSD_CONSTRAINTS", (constraint,))
     assigned = ["admin:content_reviewer", "admin:content_publisher"]
     assert satisfies_constraints(assigned, ())
     assert activated_roles(
@@ -147,7 +147,7 @@ def test_dsd_falls_back_to_inherited_junior(monkeypatch) -> None:
     constraint = SeparationConstraint(
         frozenset({"normal:author", "normal:columnist"}), 1
     )
-    monkeypatch.setattr("core.rbac_roles.DSD_CONSTRAINTS", (constraint,))
+    monkeypatch.setattr("app.rbac_roles.DSD_CONSTRAINTS", (constraint,))
     # The senior assignment remains valid under SSD, but its own hierarchy
     # closure conflicts with DSD. The session can still activate its junior.
     assert activated_roles("normal", "author", []) == ("normal:columnist",)

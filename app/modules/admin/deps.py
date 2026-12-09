@@ -37,6 +37,7 @@ from app.ports.authz import (
     is_jti_blocked,
     resolve_via_seam,
 )
+from app.ports_http.auth_http import AuthHttpUnavailable
 from app.rbac_roles import session_roles_claim
 
 # —— 后台 cookie 签发/校验纯基元与常量：常量契约单一事实源 core.ports.authz（auth.admin_session
@@ -136,7 +137,7 @@ async def _resolve_admin_via_seam(
         return await resolve_via_seam(
             user_id, expect_token_version, iat_ts, require_admin=True, jti=jti, **kwargs
         )
-    except BizError:
+    except (BizError, AuthHttpUnavailable):
         raise BizError(
             CommonErr.FORBIDDEN, "Admin account state invalid or unavailable"
         ) from None

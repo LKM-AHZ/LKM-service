@@ -18,11 +18,51 @@
 
 from __future__ import annotations
 
+import datetime
 import uuid
 from typing import Any, Literal
 
+from app.contracts import (
+    USER_SNAPSHOT_FIELDS,
+    USER_SNAPSHOT_OPTIONAL_DEFAULTS,
+    UserManagementItem,
+    UserSnapshot,
+)
 from app.ports_http import auth_http as _http
 from app.ports_http.auth_http import _P, AuthHttpUnavailable
+
+
+def _page_items(payload: Any) -> tuple[list[dict[str, Any]], int]:
+    """把 auth 内部缝的 ``{"items": [...], "total": N}`` 还原成分页元组。"""
+    body = _http.body_of(payload)
+    items = body.get("items") if isinstance(body, dict) else None
+    if not isinstance(items, list):
+        raise AuthHttpUnavailable(
+            f"auth 分页响应缺少 items（status={_http.status_of(payload)}, body={body!r}）"
+        )
+    rows = [item for item in items if isinstance(item, dict)]
+    total = body.get("total", len(rows)) if isinstance(body, dict) else len(rows)
+    return rows, int(total)
+
+
+def _snapshot_from_fields(fields: dict[str, Any]) -> UserSnapshot:
+    """把 auth 内部缝的冻结字段 dict 还原成业务侧 [UserSnapshot]。
+
+    wire 上 ``user_id`` 是字符串、``activated_at`` 是 ISO 字符串；业务契约要求
+    ``uuid.UUID`` / ``datetime``。可选项缺键时取默认值（旧 AUTH wire 兼容）。
+    """
+    data: dict[str, Any] = {
+        key: fields.get(key)
+        for key in (*USER_SNAPSHOT_FIELDS, *USER_SNAPSHOT_OPTIONAL_DEFAULTS)
+    }
+    for key, default in USER_SNAPSHOT_OPTIONAL_DEFAULTS.items():
+        if data.get(key) is None:
+            data[key] = default
+    activated = data.get("activated_at")
+    if isinstance(activated, str):
+        data["activated_at"] = datetime.datetime.fromisoformat(activated)
+    data["user_id"] = uuid.UUID(str(data["user_id"]))
+    return UserSnapshot(**data)
 
 # ─────────────────────────── authz：鉴权与票据 ───────────────────────────
 
@@ -104,12 +144,19 @@ class _AuthzImpl:
         )
 
     async def is_jti_blocked(self, jti: str | None) -> bool:
-        """jti 是否已被吊销。缓存只用于加速拒绝，最终判据在 auth。"""
+        """jti 是否已被吊销。缓存只用于加速拒绝，最终判据在 auth。
+
+        auth 缝不可用时这里返回 False，让后续真正的裁决（resolve seam）以
+        fail-closed 收口；若在本步抛错，会把「auth 不可用」变成 500。
+        """
         if not jti:
             return False
-        payload = await _http.get(
-            _P["jti_blocked"], label="authz.is_jti_blocked", jti=jti
-        )
+        try:
+            payload = await _http.get(
+                _P["jti_blocked"], label="authz.is_jti_blocked", jti=jti
+            )
+        except AuthHttpUnavailable:
+            return False
         return bool(_http.body_of(payload).get("blocked", False))
 
 
@@ -119,29 +166,57 @@ class _AuthzImpl:
 class _SnapshotImpl:
     """身份快照读：全部经缝，忽略传入的 ``db``。"""
 
-    async def get_user_snapshot(self, db: Any, *, user_id: uuid.UUID) -> Any:
+    async def get_user_snapshot(
+        self, db: Any, *, user_id: uuid.UUID
+    ) -> UserSnapshot | None:
         payload = await _http.get(
             _P["snapshot"], label="snapshot.get_user_snapshot", user_id=user_id
         )
-        return _http.body_of(payload).get("data")
+        body = _http.body_of(payload)
+        fields = body.get("data") if isinstance(body, dict) else None
+        return _snapshot_from_fields(fields) if isinstance(fields, dict) else None
 
-    async def get_user_snapshot_by_username(self, db: Any, *, username: str) -> Any:
+    async def get_user_snapshot_by_username(
+        self, db: Any, *, username: str
+    ) -> UserSnapshot | None:
         payload = await _http.get(
             _P["snapshot_by_username"],
             label="snapshot.by_username",
             username=username,
         )
-        return _http.body_of(payload).get("data")
+        body = _http.body_of(payload)
+        fields = body.get("data") if isinstance(body, dict) else None
+        return _snapshot_from_fields(fields) if isinstance(fields, dict) else None
 
     async def get_user_snapshot_batch(
         self, db: Any, *, user_ids: list[uuid.UUID]
-    ) -> Any:
+    ) -> dict[uuid.UUID, UserSnapshot]:
+        if not user_ids:
+            return {}
         payload = await _http.get(
             _P["snapshot_batch"],
             label="snapshot.batch",
-            params={"ids": _http._uuid_list(user_ids)},
+            params={"ids": ",".join(str(uid) for uid in user_ids)},
         )
-        return _http.body_of(payload).get("data")
+        body = _http.body_of(payload)
+        items = body.get("items") if isinstance(body, dict) else None
+        if not isinstance(items, list):
+            raise AuthHttpUnavailable("snapshot.batch: auth 响应缺少 items")
+        out: dict[uuid.UUID, UserSnapshot] = {}
+        for item in items:
+            if not isinstance(item, dict) or "user_id" not in item:
+                raise AuthHttpUnavailable("snapshot.batch: auth 响应条目畸形")
+            fields = item.get("data")
+            if not isinstance(fields, dict):
+                continue
+            try:
+                snapshot = _snapshot_from_fields(fields)
+            except (KeyError, TypeError, ValueError) as exc:
+                raise AuthHttpUnavailable(
+                    f"snapshot.batch: 快照字段无法还原（{exc}）"
+                ) from exc
+            out[snapshot.user_id] = snapshot
+        return out
 
     async def list_user_snapshots(
         self,
@@ -151,7 +226,7 @@ class _SnapshotImpl:
         offset: int = 0,
         limit: int = 50,
         include_pii: bool = False,
-    ) -> Any:
+    ) -> tuple[list[UserManagementItem], int]:
         payload = await _http.get(
             _P["snapshot_list"],
             label="snapshot.list",
@@ -162,7 +237,32 @@ class _SnapshotImpl:
                 "include_pii": include_pii,
             },
         )
-        return _http.body_of(payload)
+        body = _http.body_of(payload)
+        items = body.get("items") if isinstance(body, dict) else None
+        if not isinstance(items, list):
+            raise AuthHttpUnavailable("snapshot.list: auth 响应缺少 items")
+        rows: list[UserManagementItem] = []
+        for item in items:
+            if not isinstance(item, dict) or "id" not in item:
+                raise AuthHttpUnavailable("snapshot.list: auth 响应条目畸形")
+            created = item.get("created_at")
+            rows.append(
+                UserManagementItem(
+                    id=uuid.UUID(str(item["id"])),
+                    username=str(item.get("username", "")),
+                    account_level=str(item.get("account_level", "")),
+                    is_locked=bool(item.get("is_locked")),
+                    created_at=(
+                        datetime.datetime.fromisoformat(created)
+                        if isinstance(created, str)
+                        else created
+                    ),
+                    email=item.get("email"),
+                    phone=item.get("phone"),
+                )
+            )
+        total = body.get("total", 0) if isinstance(body, dict) else 0
+        return rows, int(total)
 
     async def count_active_users(self, db: Any) -> int:
         payload = await _http.get(
@@ -170,13 +270,22 @@ class _SnapshotImpl:
         )
         return int(_http.body_of(payload).get("count", 0))
 
-    async def user_count_by_day(self, db: Any, *, start: Any, days: int) -> Any:
+    async def user_count_by_day(
+        self, db: Any, *, start: Any, days: int
+    ) -> dict[datetime.date, int]:
         payload = await _http.get(
             _P["snapshot_count_by_day"],
             label="snapshot.count_by_day",
             params={"start": str(start), "days": days},
         )
-        return _http.body_of(payload)
+        body = _http.body_of(payload)
+        counts = body.get("counts") if isinstance(body, dict) else None
+        if not isinstance(counts, dict):
+            raise AuthHttpUnavailable("snapshot.count_by_day: auth 响应缺少 counts")
+        return {
+            datetime.date.fromisoformat(day): int(count)
+            for day, count in counts.items()
+        }
 
 
 # ─────────────────────────── audit：审计写 ───────────────────────────
@@ -288,6 +397,10 @@ class _UsersImpl:
             label="users.verify_password",
             json={"account": username, "password": password},
         )
+        # 4xx 是业务裁决（凭据错误/锁定/准入拒绝），按“未通过”收场；
+        # 不能把错误信封当成功体返回，否则调用方会因缺字段崩成 500。
+        if not _http.is_ok(payload):
+            return None
         return _http.body_of(payload) or None
 
     async def verifypwd(self, plain: str, hashed: str) -> bool:
@@ -412,16 +525,16 @@ class _VerifyKeysImpl:
     """验签公钥刷新与 passkey 挑战清理。"""
 
     async def refresh_verify_key(self) -> bool:
-        payload = await _http.post(
-            _P["verify_key_refresh"], label="verify_keys.refresh"
-        )
-        return bool(_http.body_of(payload).get("refreshed", False))
+        """service 侧直接从 auth 的 JWKS 拉公钥（公钥面无需 auth 内部缝）。"""
+        from app.ports_http.jwt_verify import refresh_public_key_from_jwks
 
-    def verify_key_status(self) -> Any:
+        return await refresh_public_key_from_jwks()
+
+    def verify_key_status(self) -> str:
         """验签能力自检：service 侧本地判定（公钥在本地，无需跨网）。"""
         from app.ports_http.jwt_verify import verification_status
 
-        return verification_status()
+        return "ok" if verification_status()["can_verify"] else "unavailable"
 
     async def start_verify_key_refresh(self) -> None:
         """公钥刷新后台任务：service 侧自行维护（拉 auth 的 JWKS），不经缝。"""
@@ -540,15 +653,19 @@ class _AuthSessionsImpl:
             label="sessions.list",
             user_id=user_id,
             params={
-                "offset": offset,
-                "limit": limit,
-                "type": type,
-                "client_id": client_id,
-                "include_children": include_children,
-                "current_hash": current_hash,
+                key: value
+                for key, value in {
+                    "offset": offset,
+                    "limit": limit,
+                    "type": type,
+                    "client_id": client_id,
+                    "include_children": include_children,
+                    "current_hash": current_hash,
+                }.items()
+                if value is not None
             },
         )
-        return _http.body_of(payload)
+        return _page_items(payload)
 
     async def list_session_children(
         self,
@@ -565,9 +682,17 @@ class _AuthSessionsImpl:
             label="sessions.children",
             user_id=user_id,
             parent_id=parent_id,
-            params={"offset": offset, "limit": limit, "current_hash": current_hash},
+            params={
+                key: value
+                for key, value in {
+                    "offset": offset,
+                    "limit": limit,
+                    "current_hash": current_hash,
+                }.items()
+                if value is not None
+            },
         )
-        return _http.body_of(payload)
+        return _page_items(payload)
 
     async def list_devices(
         self,
@@ -582,9 +707,17 @@ class _AuthSessionsImpl:
             _P["sessions_devices"],
             label="sessions.devices",
             user_id=user_id,
-            params={"offset": offset, "limit": limit, "current_hash": current_hash},
+            params={
+                key: value
+                for key, value in {
+                    "offset": offset,
+                    "limit": limit,
+                    "current_hash": current_hash,
+                }.items()
+                if value is not None
+            },
         )
-        return _http.body_of(payload)
+        return _page_items(payload)
 
     async def revoke_session(self, db: Any, user_id: uuid.UUID, session_id: str) -> bool:
         payload = await _http.delete(

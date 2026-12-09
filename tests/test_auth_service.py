@@ -3,13 +3,13 @@ import hashlib
 from typing import Any, cast
 
 import pytest
+from auth.err import BizError
+from auth.errors import AuthErr
+from auth.models import RefreshToken, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.errors import AuthErr
-from auth.models import RefreshToken, User
 from app.db.base import expires_at
-from app.err import BizError
 
 
 @pytest.fixture

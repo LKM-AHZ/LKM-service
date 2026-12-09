@@ -9,12 +9,12 @@
 import base64
 
 import pytest
+from auth.config import settings
+from auth.models import Profile, TinodeLink, User
+from auth.security import create_access_token, hashpwd
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.models import Profile, TinodeLink, User
-from auth.security import create_access_token, hashpwd
-from app.config import settings
 from tests.conftest import Client
 
 _BRIDGE_TOKEN = "tinode-bridge-token-0123456789abcdef"

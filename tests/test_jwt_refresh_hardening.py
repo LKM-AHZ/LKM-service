@@ -8,18 +8,17 @@ from types import SimpleNamespace
 
 import jwt
 import pytest
+from auth import admin_router, jwt_keys, router, service_auth
+from auth.config import settings
+from auth.deps import CurrentUser
+from auth.err import BizError
+from auth.errors import AuthErr
+from auth.schemas import RefreshRequest
+from auth.security import create_access_token, decode_access_token
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import Request
 from pydantic import SecretStr, ValidationError
-
-from auth import admin_router, jwt_keys, router, service_auth
-from auth.deps import CurrentUser
-from auth.errors import AuthErr
-from auth.schemas import RefreshRequest
-from auth.security import create_access_token, decode_access_token
-from app.config import settings
-from app.err import BizError
 
 
 @pytest.fixture(autouse=True)

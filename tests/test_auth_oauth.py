@@ -3,11 +3,10 @@
 from typing import Any
 
 import pytest
+from auth.config import settings
+from auth.models import OAuthState, UserOAuth
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from auth.models import OAuthState, UserOAuth
-from app.config import settings
 
 
 @pytest.fixture
@@ -79,11 +78,11 @@ class TestOAuthState:
         assert records[0].consumed
 
     async def should_reject_already_consumed_state(self, db: AsyncSession):
+        from auth.err import BizError
         from auth.service_oauth import (
             consume_oauth_state,
             generate_oauth_state,
         )
-        from app.err import BizError
 
         state = await generate_oauth_state(db, "login")
         await consume_oauth_state(db, state, "login")
@@ -92,11 +91,11 @@ class TestOAuthState:
             await consume_oauth_state(db, state, "login")
 
     async def should_reject_wrong_purpose(self, db: AsyncSession):
+        from auth.err import BizError
         from auth.service_oauth import (
             consume_oauth_state,
             generate_oauth_state,
         )
-        from app.err import BizError
 
         state = await generate_oauth_state(db, "login")
         with pytest.raises(BizError):
@@ -181,8 +180,8 @@ class TestOauthRouterCallback:
         from unittest.mock import patch
 
         from auth import router_oauth
+        from auth.err import BizError
         from auth.errors import AuthErr
-        from app.err import BizError
 
         async def _boom(db: AsyncSession, code: str, state: str) -> None:
             raise BizError(AuthErr.OAUTH_EMAIL_TAKEN)
@@ -202,6 +201,7 @@ class TestOAuthEmailAutoBind:
     ):
         from unittest.mock import AsyncMock, patch
 
+        from auth.err import BizError
         from auth.errors import AuthErr
         from auth.models import User
         from auth.providers.github import GithubOAuth
@@ -211,7 +211,6 @@ class TestOAuthEmailAutoBind:
             generate_oauth_state,
             handle_github_callback,
         )
-        from app.err import BizError
 
         db.add(
             User(
@@ -279,8 +278,8 @@ class TestDesktopRedirect:
         ],
     )
     def should_reject_non_loopback_redirects(self, url: str):
+        from auth.err import BizError
         from auth.service_oauth import normalize_desktop_redirect
-        from app.err import BizError
 
         with pytest.raises(BizError):
             normalize_desktop_redirect(url)
@@ -288,8 +287,8 @@ class TestDesktopRedirect:
     def should_require_a_sha256_challenge_with_redirect(self):
         import hashlib
 
+        from auth.err import BizError
         from auth.service_oauth import normalize_desktop_challenge
-        from app.err import BizError
 
         challenge = hashlib.sha256(b"verifier-1234567890").hexdigest()
         redirect = "http://127.0.0.1:4567/cb"
@@ -321,8 +320,8 @@ class TestDesktopRedirect:
         import hashlib
         import uuid
 
+        from auth.err import BizError
         from auth.service_oauth import create_desktop_code, exchange_desktop_code
-        from app.err import BizError
 
         verifier = "verifier-1234567890-abcdef"
         challenge = hashlib.sha256(verifier.encode()).hexdigest()

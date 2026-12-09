@@ -13,18 +13,18 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator
 
-import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
-
 import auth.deps as auth_deps
 import auth.token_revocation as tv
-import app.redis as redis_mod
+import pytest
+from auth.config import settings
+from auth.err import BizError
 from auth.errors import AuthErr
 from auth.models import User
 from auth.repository import UserRepository
 from auth.security import create_access_token, hashpwd
-from app.config import settings
-from app.err import BizError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+import app.redis as redis_mod
 
 UID = uuid.UUID("00000000-0000-7000-8000-00000000abc1")
 

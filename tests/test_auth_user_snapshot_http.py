@@ -14,14 +14,11 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
-import httpx
-import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
-
 import auth.snapshot as snap_mod
 import auth.user_http as user_http
-import app.redis as redis_mod
-import app.user_cache as uc
+import httpx
+import pytest
+from auth.config import settings
 from auth.models import Profile, User
 from auth.security import hashpwd
 from auth.snapshot import (
@@ -29,7 +26,10 @@ from auth.snapshot import (
     get_user_snapshot,
     get_user_snapshot_batch,
 )
-from app.config import settings
+from sqlalchemy.ext.asyncio import AsyncSession
+
+import app.redis as redis_mod
+import app.user_cache as uc
 from tests.conftest import DB, Client
 
 

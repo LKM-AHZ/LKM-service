@@ -10,13 +10,13 @@
 import uuid
 
 import pytest
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from auth.config import settings
 from auth.models import AuditLog, Profile, User
 from auth.security import hashpwd
 from auth.service_authz import grant_exam_unlock
-from app.config import settings
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.db.base import now_iso
 from app.secrets import reveal
 from tests.conftest import DB, Client

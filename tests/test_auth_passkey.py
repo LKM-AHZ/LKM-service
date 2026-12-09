@@ -7,16 +7,15 @@ import os
 import struct
 import uuid
 
+import auth.models  # noqa: F401
 import pytest
+from auth.err import BizError
+from auth.errors import AuthErr
+from auth.models import PasskeyCredential
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-import auth.models  # noqa: F401
-from auth.errors import AuthErr
-from auth.models import PasskeyCredential
-from app.err import BizError
 
 
 @pytest.fixture

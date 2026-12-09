@@ -6,11 +6,9 @@
 import uuid
 
 import pytest
-from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from auth.admission import ACTIVE, PENDING, REJECTED
+from auth.config import settings
+from auth.err import BizError, CommonErr
 from auth.errors import AuthErr
 from auth.models import RefreshToken, User
 from auth.schemas import UserLoginPassword, UserRegLocal
@@ -27,8 +25,9 @@ from auth.service_auth import (
 )
 from auth.service_authz import authorize_user
 from auth.service_verify import create_email_verification
-from app.config import settings
-from app.err import BizError, CommonErr
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 @pytest.fixture

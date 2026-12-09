@@ -19,29 +19,37 @@ import json
 import time
 from typing import Any
 
+import auth.jwt_keys as jk
 import httpx
 import jwt
 import pytest
+from auth.config import settings as auth_settings
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 
-import auth.jwt_keys as jk
-from app.modules.health import router as health_mod
 from app.config import settings
+from app.modules.health import router as health_mod
 
 _AUD = "lkm:web"
 
 
 @pytest.fixture(autouse=True)
 def _clean_key_state(monkeypatch: pytest.MonkeyPatch) -> None:
-    """逐测复位密钥相关配置与运行期缓存，避免相互污染。"""
-    monkeypatch.setattr(settings, "jwt_private_key", None)
-    monkeypatch.setattr(settings, "jwt_public_key", None)
-    monkeypatch.setattr(settings, "jwt_private_key_file", "")
-    monkeypatch.setattr(settings, "jwt_public_key_file", "")
+    """逐测复位密钥相关配置与运行期缓存，避免相互污染。
+
+    app 与 auth 各有一份 Settings：``auth.jwt_keys`` 读 auth 的，health/验签走 app 的，
+    两边都要清（session 级 fixture 默认注入了测试密钥）。
+    """
+    import auth.config as _auth_config
+
+    for target in (settings, _auth_config.settings):
+        monkeypatch.setattr(target, "jwt_private_key", None)
+        monkeypatch.setattr(target, "jwt_public_key", None)
+        monkeypatch.setattr(target, "jwt_private_key_file", "")
+        monkeypatch.setattr(target, "jwt_public_key_file", "")
     monkeypatch.setattr(settings, "auth_http_url", "")
     monkeypatch.setattr(jk, "_fetched_public_pem", None)
     monkeypatch.setattr(jk, "_jwks_client_factory", None)
@@ -73,11 +81,15 @@ def _install_client(
             return httpx.Response(status, json=body)
         return httpx.Response(status, text=body)
 
-    monkeypatch.setattr(
-        jk,
-        "_jwks_client_factory",
-        lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    factory = lambda: httpx.AsyncClient(  # noqa: E731
+        transport=httpx.MockTransport(handler)
     )
+    # auth 的 jwt_keys 与 service 的 jwt_verify 各有一个 client factory：两边的
+    # 代码路径（decode vs health 自愈）都要能离线取 JWKS。
+    import app.ports_http.jwt_verify as app_jk
+
+    monkeypatch.setattr(jk, "_jwks_client_factory", factory)
+    monkeypatch.setattr(app_jk, "_jwks_client_factory", factory)
 
 
 # ── JWK → PEM ─────────────────────────────────────────────────────────────
@@ -110,7 +122,7 @@ class TestVerificationStatus:
 
     def should_be_ok_with_local_public_key(self, monkeypatch) -> None:
         _, pem = _keypair()
-        monkeypatch.setattr(settings, "jwt_public_key", SecretStr(pem))
+        monkeypatch.setattr(auth_settings, "jwt_public_key", SecretStr(pem))
         assert jk.verification_status() == "ok"
 
     def should_be_ok_with_private_key_only(self, monkeypatch) -> None:
@@ -121,13 +133,13 @@ class TestVerificationStatus:
             format=serialization.PrivateFormat.PKCS8,
             encryption_algorithm=serialization.NoEncryption(),
         ).decode()
-        monkeypatch.setattr(settings, "jwt_private_key", SecretStr(pem))
+        monkeypatch.setattr(auth_settings, "jwt_private_key", SecretStr(pem))
         assert jk.verification_status() == "ok"
 
     def should_not_raise_on_broken_config(self, monkeypatch) -> None:
         """配置成「有钥但内容为空」时 ``_pem`` 会抛——状态判定必须吞掉，探针不能 500。"""
-        monkeypatch.setattr(settings, "jwt_public_key", SecretStr(""))
-        monkeypatch.setattr(settings, "jwt_public_key_file", "/nonexistent/key.pem")
+        monkeypatch.setattr(auth_settings, "jwt_public_key", SecretStr(""))
+        monkeypatch.setattr(auth_settings, "jwt_public_key_file", "/nonexistent/key.pem")
         assert jk.verification_status() == "unavailable"
 
 
@@ -142,7 +154,7 @@ class TestRefreshFromJwks:
         def _boom(*_a: Any, **_k: Any) -> httpx.AsyncClient:
             raise AssertionError("本地有公钥时不应发起 JWKS 请求")
 
-        monkeypatch.setattr(settings, "jwt_public_key", SecretStr(pem))
+        monkeypatch.setattr(auth_settings, "jwt_public_key", SecretStr(pem))
         monkeypatch.setattr(jk, "_jwks_client_factory", _boom)
         assert await jk.refresh_public_key_from_jwks() is True
 
@@ -152,7 +164,7 @@ class TestRefreshFromJwks:
     async def should_fetch_and_verify_a_token(self, monkeypatch) -> None:
         """端到端：JWKS → 缓存 → ``public_key()`` → 真的能验一枚 RS256 token。"""
         private, _ = _keypair()
-        monkeypatch.setattr(settings, "auth_http_url", "http://auth:8001")
+        monkeypatch.setattr(auth_settings, "auth_http_url", "http://auth:8001")
         _install_client(monkeypatch, _jwks_for(private))
 
         assert jk.verification_status() == "unavailable"  # 拉之前：不可用
@@ -245,6 +257,7 @@ class TestReadinessReportsVerifyKey:
         self, probe_app, _stub_other_probes, monkeypatch
     ) -> None:
         _, pem = _keypair()
+        # health 自检走 service 侧（app）的本地公钥。
         monkeypatch.setattr(settings, "jwt_public_key", SecretStr(pem))
         resp = await _readiness(probe_app)
         assert resp.status_code == 200

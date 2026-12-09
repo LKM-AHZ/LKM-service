@@ -17,14 +17,10 @@ import uuid
 from collections.abc import Iterator
 from typing import Any
 
-import jwt
-import pytest
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 import auth.bot_sso as bot_sso
 import auth.router_bot_sso  # noqa: F401  # 确保 ROUTERS 已装好 bot-ticket 端点
-from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
+import jwt
+import pytest
 from auth import jwt_keys
 from auth.bot_sso import (
     BOT_SSO_ACCOUNT_LEVEL,
@@ -34,8 +30,12 @@ from auth.bot_sso import (
     BOT_SSO_TYPE,
     mint_ticket,
 )
+from auth.config import settings
 from auth.models import User
-from app.config import settings
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
 from tests.conftest import DB, Client, auth_user_uid
 
 _INTERNAL_PATH = "/api/v1/auth/internal/bot-ticket"
@@ -309,12 +309,14 @@ async def test_admin_endpoint_reports_unavailable_on_seam_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """内部铸票缝不可用 → 503（不返回空票；发不出票只是需要手动登录，但必须让运维看见）。"""
-    from auth import user_http
+    from app.ports_http import auth_http
+    from app.ports_http.ports_impl import _UsersImpl
 
-    async def _boom(**_: object) -> dict[str, object]:
-        raise user_http.UserHttpUnavailable("auth down")
+    async def _boom(*_: object, **__: object) -> dict[str, object]:
+        raise auth_http.AuthHttpUnavailable("auth down")
 
-    monkeypatch.setattr(user_http, "mint_bot_sso_ticket", _boom)
+    # service 侧铸票经 auth HTTP 端口（不是 auth.user_http）。
+    monkeypatch.setattr(_UsersImpl, "mint_bot_sso_ticket", _boom)
     await _grant_bot_panel(db)
     _set_admin_cookie(client, await _mk_admin(auth_db, "bot_ticket_broken"))
 

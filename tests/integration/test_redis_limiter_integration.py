@@ -10,12 +10,12 @@ from collections.abc import AsyncIterator
 from contextlib import suppress
 
 import pytest
+from auth import redis as redis_core
+from auth.errors import AuthErr
+from auth.redis_limiter import RedisRateLimiter
 from redis.asyncio import Redis
 
-from auth.errors import AuthErr
-from app import redis as redis_core
 from app.err import BizError
-from app.redis_limiter import RedisRateLimiter
 
 pytestmark = pytest.mark.integration
 
