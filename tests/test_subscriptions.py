@@ -18,6 +18,7 @@ from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError
 from app.modules.columns.models import Column
 from app.modules.comment.models import ContentComment
 from app.modules.comment.schemas import ContentCommentCreate
@@ -38,7 +39,6 @@ from app.modules.interaction.service import (
 from app.modules.notification import tasks as notif_tasks
 from app.modules.notification.models import Notification
 from app.modules.notification.service import NotificationType
-from app.err import BizError
 from tests.conftest import AuthUser, auth_user_uid
 
 
@@ -383,7 +383,7 @@ class TestFanout:
 
 class TestPostWatch:
     async def test_favorite_and_comment_auto_watch(
-        self, db: AsyncSession, auth_db: AsyncSession
+        self, db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
     ) -> None:
         author = await _au(auth_db, "w_author")
         fan = await _au(auth_db, "w_fan")

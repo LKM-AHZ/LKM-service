@@ -147,7 +147,7 @@ async def test_publish_snapshot_fail_open_without_redis(
     async def _none(*_a, **_k) -> None:
         return None
 
-    monkeypatch.setattr("core.redis.get_redis", _none)
+    monkeypatch.setattr("app.redis.get_redis", _none)
     assert await metrics_relay.publish_snapshot() is False
 
 
@@ -278,7 +278,7 @@ async def test_collect_once_fail_open_without_redis(
     async def _none(*_a, **_k) -> None:
         return None
 
-    monkeypatch.setattr("core.redis.get_redis", _none)
+    monkeypatch.setattr("app.redis.get_redis", _none)
     await metrics_relay.collect_once()  # 不抛
     assert _sample("metrics_relay_up") == 0
 

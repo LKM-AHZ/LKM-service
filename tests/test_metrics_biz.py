@@ -36,8 +36,9 @@ async def _discussion_created(
     裸 board_id / author_id 而 schema 无真实 board/user 会被 FK 拦截。
     这里先落真实 board + 作者，取其 uuid 主键作父。
     """
-    from app.modules.content.models import Board
     from auth.models import User
+
+    from app.modules.content.models import Board
 
     board = Board(slug="m", title="指标板", description="")
     db.add(board)
@@ -62,7 +63,7 @@ async def _discussion_created(
 
 
 async def test_post_created_total_increments_on_publish(
-    db: AsyncSession, monkeypatch
+    db: AsyncSession, auth_seam_fused: None, monkeypatch
 ) -> None:
     # 聚焦“成功发帖→+1”，绕过鉴权：post_allowed 让行。
     # （批 3 后 board 存在性走 BoardRepository.get_or_raise，不再有模块级 get_or_raise

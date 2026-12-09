@@ -19,16 +19,16 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
+import auth.redis as redis_mod
+import auth.user_cache as uc
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
-
-import app.redis as redis_mod
-import app.user_cache as uc
+from auth.cache import make_key
+from auth.config import settings
 from auth.models import Profile, User
 from auth.security import hashpwd
 from auth.snapshot import get_user_snapshot
-from app.cache import make_key
-from app.config import settings
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from tests.conftest import DB
 
 
@@ -174,11 +174,10 @@ class TestSeamCacheThroughDiffZero:
     async def test_cache_read_eq_db_read_diff_zero(
         self, db: DB, monkeypatch: Any
     ) -> None:
-        from sqlalchemy import select
-        from sqlalchemy.orm import selectinload
-
         from auth.models import User as U
         from auth.snapshot import _to_snap
+        from sqlalchemy import select
+        from sqlalchemy.orm import selectinload
 
         _enable_fake_redis(monkeypatch)
         uid, _ = await _mk_user(db, "coco", nickname="CoCo 酱", account_level="admin")
@@ -293,10 +292,9 @@ class TestAntiStaleAfterInvalidate:
         self, db: DB, monkeypatch: Any
     ) -> None:
         """端到端：缓存被失效清空后，同一用户 DB 变更 → seam 读到→回填新值，无陈旧复活。"""
+        from auth.models import User as U
         from sqlalchemy import select as sselect
         from sqlalchemy.orm import selectinload
-
-        from auth.models import User as U
 
         _enable_fake_redis(monkeypatch)
         uid, _ = await _mk_user(

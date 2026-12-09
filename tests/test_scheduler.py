@@ -2,16 +2,20 @@
 
 import pytest
 
-from boot import flows_deploy
-from boot.assemble import assemble
 from app import scheduler, task_registry
 from app.config import settings
+from boot import flows_deploy
+from boot.assemble import assemble
 
 
 def test_all_cron_jobs_have_worker_handlers() -> None:
+    # cron 声明与 handler 横跨两侧注册表：业务域在 service，auth 域在 LKM-auth。
+    import auth.tasks  # noqa: F401  （导入即触发 auth 侧注册）
+    from auth import task_registry as auth_registry
+
     assemble()
     task_registry.ensure_tasks_registered()
-    jobs = task_registry.cron_jobs()
+    jobs = [*task_registry.cron_jobs(), *auth_registry.cron_jobs()]
     ids = {job["id"] for job in jobs}
     assert {"cleanup_expired_uploads", "reconcile_user_dim", "analytics_export"} <= ids
     assert "flush_content_counters" in ids
@@ -19,8 +23,9 @@ def test_all_cron_jobs_have_worker_handlers() -> None:
     assert flush["enabled"] is not settings.counters_write_through
     handlers = {
         fn
-        for subscription in task_registry._TASK_HANDLERS
-        for fn in task_registry.handlers_for(subscription)
+        for registry in (task_registry, auth_registry)
+        for subscription in registry._TASK_HANDLERS
+        for fn in registry.handlers_for(subscription)
     }
     assert {job["fn"] for job in jobs} <= handlers
 

@@ -11,8 +11,6 @@ import json
 from typing import Any
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from auth.deps import CurrentUser
 from auth.router_onboarding import (
     get_onboarding,
@@ -20,6 +18,8 @@ from auth.router_onboarding import (
     skip_onboarding,
 )
 from auth.schemas import OnboardingStepRequest
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.err import CommonErr
 
 
@@ -132,7 +132,7 @@ class TestPutOnboardingStep:
                 cur=cur,
                 db=db,
             )
-        from app.err import BizError
+        from auth.err import BizError
 
         assert isinstance(exc.value, BizError)
         assert exc.value.errcode == CommonErr.INVALID_INPUT

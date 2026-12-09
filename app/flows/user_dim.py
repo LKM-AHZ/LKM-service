@@ -52,32 +52,6 @@ def _flow_span(traceparent: str) -> Any:
     return tracer("lkm.flows").start_as_current_span("prefect.user_dim", context=ctx)
 
 
-async def _in_session(
-    fn: Callable[[Any, Any], Awaitable[int]],
-) -> int:
-    """经 ``auth.seams.open_session_pair`` 开跨 realm 双会话执行并提交目标会话。
-
-    与 ``refresh_user_dim_event`` 同一范式：源会话只读、目标会话 commit/rollback/close，
-    不复制任何 SQL。测试仍可 monkeypatch ``auth.user_dim_sync._session_factory`` 走融合
-    schema——seam 包装是惰性取属性的，patch 照常生效。
-    """
-    from app.ports.users import open_session_pair
-
-    source_db, target_db = await open_session_pair()
-    try:
-        n = await fn(source_db, target_db)
-        await target_db.commit()
-        return n
-    except Exception:
-        await target_db.rollback()
-        raise
-    finally:
-        try:
-            await source_db.close()
-        finally:
-            await target_db.close()
-
-
 async def _reconcile_once() -> int:
     """一拍周期对账：复用 periodic 入口（自开会话 + Redis 锁 + commit），幂等。"""
     from app.ports.users import reconcile_user_dim_periodic
@@ -86,19 +60,17 @@ async def _reconcile_once() -> int:
 
 
 async def _incremental(*, window: int) -> int:
-    """单拍增量对账：一条 auth 轻扫 + 一条业务轻扫 + 差集批量 upsert（命令数恒 4/2）。"""
+    """单拍增量对账：会话对由 auth 侧自持（跨仓只走 HTTP，service 不碰 auth 库）。"""
     from app.ports.users import reconcile_user_dim_incremental
 
-    return await _in_session(
-        lambda src, tgt: reconcile_user_dim_incremental(src, tgt, window=window)
-    )
+    return await reconcile_user_dim_incremental(None, None, window=window)
 
 
 async def _sync_ids(*, user_ids: list[uuid.UUID]) -> int:
     """显式 id 批量回填：复用 sync_dim_for_ids（命令数恒 2），空列表 no-op。"""
     from app.ports.users import sync_dim_for_ids
 
-    return await _in_session(lambda src, tgt: sync_dim_for_ids(src, tgt, user_ids))
+    return await sync_dim_for_ids(None, None, user_ids)
 
 
 @task(name="user-dim-reconcile-once", retries=3, retry_delay_seconds=30)

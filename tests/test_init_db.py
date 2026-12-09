@@ -6,9 +6,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from auth.db import init as auth_init_mod
 
 import app.redis as redis_mod
-from auth.db import init as auth_init_mod
 from app.config import settings
 from app.db import init_db as init_db_mod
 
@@ -51,6 +51,12 @@ async def _enable_fake_redis(monkeypatch: Any) -> Any:
 
     monkeypatch.setattr(redis_mod.Redis, "from_url", classmethod(_from_url))
     monkeypatch.setattr(settings, "redis_url", "redis://localhost:6379/0")
+    # auth 迁移锁走 auth.redis（拆仓后独立模块单例），同一 fake 也要接上。
+    import auth.redis as auth_redis
+    from auth.config import settings as auth_settings
+
+    monkeypatch.setattr(auth_redis.Redis, "from_url", classmethod(_from_url))
+    monkeypatch.setattr(auth_settings, "redis_url", "redis://localhost:6379/0")
     return fake
 
 
@@ -112,9 +118,9 @@ async def test_invokes_rbac_seed(monkeypatch) -> None:
     from sqlalchemy.pool import StaticPool
 
     import app.db.session as db_session
+    from app.db.base import Base
     from app.modules.admin.models import RolePermission
     from app.modules.rbac.permissions import DEFAULT_GRANTS
-    from app.db.base import Base
 
     # 建一个隔离 PG schema（业务库），StaticPool 单连接 + SET search_path → 该连接所有
     # 会话（含 seed 落库）都落此 schema，避免误写开发库；测毕 drop。模式与 conftest 一致。
@@ -183,7 +189,9 @@ async def test_fail_open_when_redis_disabled(monkeypatch) -> None:
 
 async def test_init_auth_db_create_all_channel(monkeypatch) -> None:
     """use_alembic=False → 走 AuthBase.create_all 通道，不触第二迁移链。"""
-    monkeypatch.setattr(settings, "use_alembic", False)
+    from auth.config import settings as auth_settings
+
+    monkeypatch.setattr(auth_settings, "use_alembic", False)
     calls: list[str] = []
 
     async def _fake_create() -> None:
@@ -201,7 +209,9 @@ async def test_init_auth_db_create_all_channel(monkeypatch) -> None:
 async def test_init_auth_db_alembic_channel_uses_auth_lock(monkeypatch) -> None:
     """use_alembic=True → 走 auth 第二迁移链，且用独立的 auth 迁移锁。"""
     fake = await _enable_fake_redis(monkeypatch)
-    monkeypatch.setattr(settings, "use_alembic", True)
+    from auth.config import settings as auth_settings
+
+    monkeypatch.setattr(auth_settings, "use_alembic", True)
     calls: list[str] = []
 
     async def _fake_create() -> None:
@@ -220,12 +230,11 @@ async def test_init_auth_db_alembic_channel_uses_auth_lock(monkeypatch) -> None:
 
 async def test_create_auth_all_builds_all_auth_tables(monkeypatch) -> None:
     """通道落库：AuthBase.create_all 在 auth 库建出全部 18 张 auth 表。"""
+    import auth.db.session as auth_session_mod
+    from auth.db.base import auth_metadata
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import StaticPool
-
-    import auth.db.session as auth_session_mod
-    from auth.db.base import auth_metadata
 
     schema = f"s_auth_init_{os.getpid()}"
     engine = create_async_engine(settings.auth_database_url, poolclass=StaticPool)
@@ -259,10 +268,9 @@ async def test_create_auth_all_builds_all_auth_tables(monkeypatch) -> None:
 
 async def test_create_auth_all_repairs_existing_profile(auth_db, monkeypatch) -> None:
     """默认启动路径也应补旧表字段并修复脚本创建的 admin:admin。"""
-    from sqlalchemy import text
-
     import auth.db.session as auth_session_mod
     from auth.models import Profile, User
+    from sqlalchemy import text
 
     user = User(
         username="legacy_create_all_admin",
@@ -291,6 +299,7 @@ async def test_create_auth_all_repairs_existing_profile(auth_db, monkeypatch) ->
 async def test_auth_metadata_disjoint_from_business_base() -> None:
     """拆库不变量：auth 表（users/profiles…）只挂 AuthBase，不进业务 Base.metadata。"""
     from auth.db.base import auth_metadata
+
     from app.db.base import Base
     from app.db.model_registry import ensure_all_models
 

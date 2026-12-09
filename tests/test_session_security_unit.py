@@ -6,12 +6,11 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-from fastapi import Request
-
 from auth import admin_router, admin_session, security, service_auth
+from auth.err import BizError
 from auth.errors import AuthErr
 from auth.models import RefreshToken
-from app.err import BizError
+from fastapi import Request
 
 
 def _stored_token(*, mfa_at=None):

@@ -10,10 +10,9 @@
 from __future__ import annotations
 
 import pytest
-
 from auth import tasks as auth_tasks
 from auth import user_dim_sync
-from app.config import settings
+from auth.config import settings
 
 
 @pytest.fixture

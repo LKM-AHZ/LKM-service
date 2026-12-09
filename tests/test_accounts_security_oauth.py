@@ -7,10 +7,10 @@ import secrets
 import uuid
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from auth.models import RefreshToken
 from auth.models_oauth import OAuthClient, OAuthGrant
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 
@@ -91,7 +91,7 @@ async def test_security_preferences_roundtrip(
         json={"mode": "nonsense"},
         headers=_h(alice),
     )
-    assert bad.status_code == 400, bad.text
+    assert bad.status_code == 422, bad.text
 
 
 @pytest.mark.asyncio
@@ -161,7 +161,7 @@ async def test_authorized_apps_scope_validation_and_missing(
         json={"scopes": "read"},
         headers=_h(alice),
     )
-    assert bad.status_code == 400, bad.text
+    assert bad.status_code == 422, bad.text
 
     missing = await client.post(
         "/api/v1/stargate/authorized-apps/nope/scopes",

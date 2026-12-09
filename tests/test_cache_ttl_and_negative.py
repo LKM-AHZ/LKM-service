@@ -26,24 +26,39 @@ async def _reset_redis_and_disable_l1(
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[None]:
     """逐测复位 Redis 单例；并关掉 L1，让断言只针对 L2（负值不进 L1，此处也免干扰）。"""
+    import auth.redis as auth_redis
+
     monkeypatch.setattr(settings, "user_snap_l1_enabled", False)
     await redis_mod.close_redis()
     redis_mod._client = None
     redis_mod._client_pool = None
+    await auth_redis.close_redis()
+    auth_redis._client = None
+    auth_redis._client_pool = None
     yield
     await redis_mod.close_redis()
     redis_mod._client = None
     redis_mod._client_pool = None
+    await auth_redis.close_redis()
+    auth_redis._client = None
+    auth_redis._client_pool = None
 
 
 def _enable_fake_redis(monkeypatch: pytest.MonkeyPatch) -> Any:
     fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    # auth.snapshot 走 auth.user_cache/auth.redis，测试断言的 uc 是 app.user_cache；
+    # 两侧接到同一 fake（键命名空间同源），断言才能看到同一份缓存。
+    import auth.redis as auth_redis
+    from auth.config import settings as auth_settings
+
     monkeypatch.setattr(settings, "redis_url", "redis://localhost:6379/0")
+    monkeypatch.setattr(auth_settings, "redis_url", "redis://localhost:6379/0")
 
     def _from_url(cls: Any, url: str, **kwargs: Any) -> Any:
         return fake
 
     monkeypatch.setattr(redis_mod.Redis, "from_url", classmethod(_from_url))
+    monkeypatch.setattr(auth_redis.Redis, "from_url", classmethod(_from_url))
     return fake
 
 

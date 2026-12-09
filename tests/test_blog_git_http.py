@@ -10,9 +10,12 @@ from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
+from auth.models import User
+from auth.security import hashpwd
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError, CommonErr, err_info
 from app.modules.blog import backfill
 from app.modules.blog.git_http import (
     _decode_basic_auth,
@@ -22,10 +25,6 @@ from app.modules.blog.git_http import (
     maybe_backfill_after_push,
 )
 from app.modules.blog.models import BlogContent, BlogSeries
-from auth.models import User
-from auth.security import hashpwd
-from auth.user_http import UserHttpUnavailable
-from app.err import BizError, err_info
 
 
 @pytest.fixture
@@ -135,8 +134,8 @@ class TestGitHttpStreamsBody:
         """请求体应经 request.stream() 流式喂入，而非 request.body() 全量缓冲。"""
         import os
 
-        from app.modules.blog.git_http import git_http_backend
         from app.config import settings
+        from app.modules.blog.git_http import git_http_backend
 
         repo_dir = str(tmp_path / "blog_repos")
         monkeypatch.setattr(settings, "blog_repo_dir", repo_dir)
@@ -336,10 +335,12 @@ class TestRequireOwnerForPushViaSeam:
         """缝不可用（auth 不可达/配置漏）→ 401，不回落业务库直查（拆库下那里没有 users 表）。"""
         await self._series(db, _users.id, "blog-seam-down")
 
-        async def _unreachable(*, username: str, password: str):
-            raise UserHttpUnavailable("auth realm unreachable")
+        async def _unreachable(*_a, **_k):
+            raise BizError(CommonErr.UNAVAILABLE, "auth realm unreachable")
 
-        monkeypatch.setattr("auth.user_http.verify_password_via_seam", _unreachable)
+        monkeypatch.setattr(
+            "app.modules.blog.git_http.verify_password", _unreachable
+        )
         with pytest.raises(BizError) as ei:
             await _require_owner_for_push(
                 db,

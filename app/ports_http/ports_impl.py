@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import datetime
+import types
 import uuid
 from typing import Any, Literal
 
@@ -28,8 +29,23 @@ from app.contracts import (
     UserManagementItem,
     UserSnapshot,
 )
+from app.err import AuthErr, BizError, CommonErr
 from app.ports_http import auth_http as _http
 from app.ports_http.auth_http import _P, AuthHttpUnavailable
+
+
+def _chat_rows(payload: Any) -> list[dict[str, Any]]:
+    """还原 auth 聊天读缝的 JSON 行：uuid 主键/datetime 列回到业务侧期望的类型。"""
+    rows: list[dict[str, Any]] = []
+    for raw in _http.body_of(payload).get("rows", []):
+        row = dict(raw)
+        if isinstance(row.get("user_id"), str):
+            row["user_id"] = uuid.UUID(row["user_id"])
+        for key in ("created_at", "updated_at"):
+            if isinstance(row.get(key), str):
+                row[key] = datetime.datetime.fromisoformat(row[key])
+        rows.append(row)
+    return rows
 
 
 def _page_items(payload: Any) -> tuple[list[dict[str, Any]], int]:
@@ -136,7 +152,14 @@ class _AuthzImpl:
         if selected_roles is not None:
             body["selected_roles"] = list(selected_roles)
 
-        payload = await _http.post(_P["authz"], label="authz.resolve_via_seam", json=body)
+        try:
+            payload = await _http.post(
+                _P["authz"], label="authz.resolve_via_seam", json=body
+            )
+        except AuthHttpUnavailable as exc:
+            # 拿不到裁决必须 fail-closed 成 401（统一错误信封），不能让网络故障
+            # 冒成 500 —— 那会把「auth 不可用」暴露给所有在线请求。
+            raise BizError(AuthErr.TOKEN_INVALID, "Account state unavailable") from exc
         return build_current_user(
             user_id=user_id,
             verdict=_http.body_of(payload),
@@ -375,8 +398,10 @@ class _UsersImpl:
         )
 
     async def ensure_demo_user(self, **kwargs: Any) -> Any:
-        payload = await _http.post(_P["demo_user"], label="users.ensure_demo_user", json=kwargs)
-        return _http.body_of(payload)
+        payload = await _http.post(
+            _P["demo_user"], label="users.ensure_demo_user", json=kwargs
+        )
+        return uuid.UUID(str(_http.body_of(payload)["user_id"]))
 
     async def mint_bot_sso_ticket(
         self, user_id: Any, account_level: str = "admin"
@@ -395,7 +420,7 @@ class _UsersImpl:
         payload = await _http.post(
             _P["verify_password"],
             label="users.verify_password",
-            json={"account": username, "password": password},
+            json={"username": username, "password": password},
         )
         # 4xx 是业务裁决（凭据错误/锁定/准入拒绝），按“未通过”收场；
         # 不能把错误信封当成功体返回，否则调用方会因缺字段崩成 500。
@@ -515,6 +540,13 @@ class _UsersImpl:
                 "reason": reason,
             },
         )
+        if "__status__" in payload:
+            # 409（已审核）/404（不存在）等是业务裁决：把错误信封交还调用方，
+            # 不能让路由把它当作 AdmissionUserItem 校验（那会变成 500）。
+            status = _http.status_of(payload)
+            body = _http.body_of(payload) or {}
+            code = CommonErr.CONFLICT if status == 409 else CommonErr.NOT_FOUND
+            raise BizError(code, str(body.get("message") or "admission decide failed"))
         return dict(_http.body_of(payload))
 
 
@@ -562,7 +594,7 @@ class _ChatIdentityImpl:
         payload = await _http.get(
             _P["chat_search"], label="chat.search_users", params={"q": query, "limit": limit}
         )
-        return _http.body_of(payload).get("rows", [])
+        return _chat_rows(payload)
 
     async def profiles_by_tinode_uids(self, db: Any, tinode_uids: list[str]) -> Any:
         payload = await _http.get(
@@ -570,23 +602,24 @@ class _ChatIdentityImpl:
             label="chat.profiles_by_tinode_uids",
             params={"uids": tinode_uids},
         )
-        return _http.body_of(payload).get("rows", [])
+        return _chat_rows(payload)
 
     async def profiles_by_user_ids(self, db: Any, user_ids: list[uuid.UUID]) -> Any:
         payload = await _http.get(
             _P["chat_by_user_ids"],
             label="chat.profiles_by_user_ids",
-            params={"ids": _http._uuid_list(user_ids)},
+            params={"ids": ",".join(_http._uuid_list(user_ids))},
         )
-        return _http.body_of(payload).get("rows", [])
+        return _chat_rows(payload)
 
     async def resolve_uids(self, db: Any, user_ids: list[uuid.UUID]) -> Any:
         payload = await _http.get(
             _P["chat_resolve_uids"],
             label="chat.resolve_uids",
-            params={"ids": _http._uuid_list(user_ids)},
+            params={"ids": ",".join(_http._uuid_list(user_ids))},
         )
-        return _http.body_of(payload)
+        body = _http.body_of(payload)
+        return {uuid.UUID(str(uid)): value for uid, value in body.get("uids", {}).items()}
 
     async def get_active_ban(self, db: Any, user_id: uuid.UUID) -> Any:
         payload = await _http.get(
@@ -613,7 +646,16 @@ class _ChatIdentityImpl:
                 "created_by": str(created_by) if created_by else None,
             },
         )
-        return _http.body_of(payload)
+        body = _http.body_of(payload).get("ban") or {}
+        return types.SimpleNamespace(
+            user_id=uuid.UUID(str(body["user_id"])),
+            banned_until=(
+                datetime.datetime.fromisoformat(body["banned_until"])
+                if body.get("banned_until")
+                else None
+            ),
+            reason=body.get("reason"),
+        )
 
     async def clear_ban(self, db: Any, user_id: uuid.UUID) -> bool:
         payload = await _http.delete(
@@ -627,7 +669,8 @@ class _ChatIdentityImpl:
             label="chat.list_bans",
             params={"offset": offset, "limit": limit},
         )
-        return _http.body_of(payload).get("rows", [])
+        body = _http.body_of(payload)
+        return body.get("rows", []), int(body.get("total", 0))
 
 
 # ─────────────────────────── auth_sessions：登录会话 ───────────────────────────

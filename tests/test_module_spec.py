@@ -198,7 +198,7 @@ def test_external_plugin_must_declare_module(tmp_path: Path) -> None:
         spec._to_spec(manifest, builtin=False)
 
 
-@pytest.mark.parametrize("module", ["app.modules.content", "core.plugins", "auth"])
+@pytest.mark.parametrize("module", ["app.modules.content", "app.plugins", "auth"])
 def test_external_plugin_must_not_use_host_namespace(
     tmp_path: Path, module: str
 ) -> None:
@@ -222,7 +222,7 @@ def test_external_plugin_resources_must_not_use_host_namespace(
         name="evil",
         source=tmp_path / "evil" / "manifest.toml",
         module="evilpkg.main",
-        models=("core.db.base",),
+        models=("app.db.base",),
     )
     with pytest.raises(ManifestError, match="宿主命名空间"):
         spec._to_spec(manifest, builtin=False)
@@ -308,12 +308,12 @@ def test_graphql_versions_on_non_aggregate_module_is_rejected(tmp_path: Path) ->
 
 def test_resolve_migration_dir_accepts_package_only() -> None:
     """迁移路径必须是包目录；普通模块或不可导入路径在装配期报错。"""
-    resolved = spec._resolve_migration_dir("core.plugins")
+    resolved = spec._resolve_migration_dir("app.plugins")
     assert resolved.name == "plugins"
     with pytest.raises(ManifestError, match="无法导入"):
         spec._resolve_migration_dir("no_such_package_xyz")
     with pytest.raises(ManifestError, match="不是包"):
-        spec._resolve_migration_dir("core.plugins.manifest")
+        spec._resolve_migration_dir("app.plugins.manifest")
 
 
 def test_plugin_denylist_is_parsed(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -14,7 +14,9 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
+import auth.redis as redis_mod
 import auth.snapshot as snap_mod
+import auth.user_cache as uc
 import auth.user_http as user_http
 import httpx
 import pytest
@@ -28,8 +30,6 @@ from auth.snapshot import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import app.redis as redis_mod
-import app.user_cache as uc
 from tests.conftest import DB, Client
 
 
@@ -63,27 +63,42 @@ WIRE_SNAP = {
 @pytest.fixture(autouse=True)
 async def reset_globals() -> AsyncIterator[None]:
     """每用例前后复位 redis 单例 + seam 的 _client_factory 注入，杜绝跨用例残留。"""
+    import auth.redis as auth_redis
+
     await redis_mod.close_redis()
     redis_mod._client = None  # type: ignore[attr-defined]
     redis_mod._client_pool = None  # type: ignore[attr-defined]
+    await auth_redis.close_redis()
+    auth_redis._client = None  # type: ignore[attr-defined]
+    auth_redis._client_pool = None  # type: ignore[attr-defined]
     user_http._client_factory = None  # type: ignore[attr-defined]
     yield
     await redis_mod.close_redis()
     redis_mod._client = None  # type: ignore[attr-defined]
     redis_mod._client_pool = None  # type: ignore[attr-defined]
+    await auth_redis.close_redis()
+    auth_redis._client = None  # type: ignore[attr-defined]
+    auth_redis._client_pool = None  # type: ignore[attr-defined]
     user_http._client_factory = None  # type: ignore[attr-defined]
 
 
 def _enable_fake_redis(monkeypatch: pytest.MonkeyPatch) -> None:
+    import auth.redis as auth_redis
     import fakeredis.aioredis
 
+    from app.config import settings as app_settings
+
     fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    # 拆仓后 auth.snapshot 走 auth.user_cache/auth.redis，测试断言用 app.user_cache；
+    # 两侧接到同一 fake 且键命名空间一致，才能观测到同一份缓存。
     monkeypatch.setattr(settings, "redis_url", "redis://localhost:6379/0")
+    monkeypatch.setattr(app_settings, "redis_url", "redis://localhost:6379/0")
 
     def _from_url(cls: Any, url: str, **kwargs: Any) -> Any:
         return fake
 
     monkeypatch.setattr(redis_mod.Redis, "from_url", classmethod(_from_url))
+    monkeypatch.setattr(auth_redis.Redis, "from_url", classmethod(_from_url))
 
 
 def _enable_seam(monkeypatch: pytest.MonkeyPatch) -> None:

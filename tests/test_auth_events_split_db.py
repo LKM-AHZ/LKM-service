@@ -25,16 +25,16 @@ import uuid
 from collections.abc import AsyncIterator
 
 import pytest
+from auth.config import settings
+from auth.models import Profile, User
+from auth.security import hashpwd
+from auth.service_auth import upgrade_to_normal
+from auth.service_authz import grant_incubation
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 import app.redis as redis_mod
-from auth.models import Profile, User
-from auth.security import hashpwd
-from auth.service_auth import upgrade_to_normal
-from auth.service_authz import grant_incubation
-from app.config import settings
 from app.db.outbox import OutboxMessage
 
 

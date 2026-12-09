@@ -21,9 +21,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
-
 import auth as _auth_pkg
+import pytest
 
 # core/auth 拆到独立仓 LKM-auth（路径由已导入包反查，不写死检出布局）。
 _AUTH_ROOT = Path(_auth_pkg.__file__).resolve().parent.parent
@@ -37,8 +36,11 @@ _PACKAGES = (
 )
 #: 允许出现 ``os.environ`` 的文件（理由见模块 docstring）。
 _ALLOWED_ENVIRON_FILES = {
-    "core/config.py",
-    "core/secrets_bootstrap.py",
+    # 拆仓后两侧各自持有 Settings / 引导层（同一职责，分别落在两个包）。
+    "app/config.py",
+    "auth/config.py",
+    "app/secrets_bootstrap.py",
+    "auth/secrets_bootstrap.py",
     "app/modules/blog/git_http.py",
     "auth/tasks.py",
     # 运维校验脚本：把临时库名注入 alembic 子进程（读-改-写 os.environ 副本），
@@ -186,6 +188,7 @@ def test_bot_sso_constants_come_from_settings() -> None:
         BOT_SSO_TTL_SECONDS,
         BOT_SSO_TYPE,
     )
+
     from app.config import settings
 
     assert settings.bot_sso_audience == BOT_SSO_AUD

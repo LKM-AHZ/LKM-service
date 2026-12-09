@@ -15,12 +15,12 @@ import re
 import uuid
 
 import pytest
+from auth.errors import AuthErr
+from auth.security import create_access_token, hashpwd
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.errors import AuthErr
-from auth.security import create_access_token, hashpwd
 from app.err import CommonErr
 
 # 版本化 key：avatars/{uid}/v{ms}-{rand8}.webp。随机段是**有意**的（只靠毫秒的话，
@@ -34,11 +34,9 @@ async def avatar_store(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> pathlib.Path:
     """把 local 存储后端 root 指向每测独立 tmp_path，兼清 storage factory 解析缓存。"""
-    from app.config import settings
-    from app.storage.factory import get_storage
+    from auth.config import settings
 
     monkeypatch.setattr(settings, "files_store_dir", str(tmp_path))
-    get_storage.cache_clear()
     return tmp_path
 
 
