@@ -33,14 +33,25 @@ from typing import Annotated, Any
 # core/auth 已拆到独立仓 LKM-auth：CI 把两仓并排检出（./LKM-auth），本地是
 # sibling 目录（../LKM-auth）。导入它们之前先把源码树挂到 sys.path。
 _REPO_ROOT = Path(__file__).resolve().parents[1]
-for _candidate in (
-    _REPO_ROOT / "LKM-auth",
-    _REPO_ROOT.parent / "LKM-auth",
-    _REPO_ROOT.parent.parent / "LKM-auth",
-):
-    if (_candidate / "auth").is_dir():
-        sys.path.insert(0, str(_candidate))
-        break
+_AUTH_SRC = next(
+    (
+        c
+        for c in (
+            _REPO_ROOT / "LKM-auth",
+            _REPO_ROOT.parent / "LKM-auth",
+            _REPO_ROOT.parent.parent / "LKM-auth",
+        )
+        if (c / "auth").is_dir()
+    ),
+    None,
+)
+if _AUTH_SRC is not None:
+    sys.path.insert(0, str(_AUTH_SRC))
+    # 让测试启动的子进程（entrypoint / probe）也能 import core/auth。
+    _existing_path = os.environ.get("PYTHONPATH")
+    os.environ["PYTHONPATH"] = os.pathsep.join(
+        p for p in (str(_AUTH_SRC), _existing_path) if p
+    )
 
 # 确保测试始终以 test 标志运行（宽松环境：放行占位密钥等）
 os.environ["PYTEST_RUNNING"] = "1"

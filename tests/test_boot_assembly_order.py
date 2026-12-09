@@ -18,7 +18,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import auth as _auth_pkg
+
 _REPO_ROOT = Path(__file__).resolve().parents[1]
+# core/auth 在独立仓 LKM-auth；子进程的 PYTHONPATH 必须同时包含两仓根。
+_AUTH_ROOT = Path(_auth_pkg.__file__).resolve().parent.parent
 
 #: 子进程把路由清单写在带该前缀的一行里，避免被 import 期的其它 stdout 噪声干扰。
 _SENTINEL = "@@LKM_OPENAPI_PATHS@@"
@@ -57,7 +61,7 @@ def _openapi_paths(probe: str) -> set[str]:
     """在全新解释器里执行 ``probe``，返回其 app 的 openapi 路径集合。"""
     env = {
         **os.environ,
-        "PYTHONPATH": str(_REPO_ROOT),
+        "PYTHONPATH": os.pathsep.join((str(_REPO_ROOT), str(_AUTH_ROOT))),
         # conftest 同样设置：宽松环境放行占位密钥，避免 settings 的测试态校验差异。
         "PYTEST_RUNNING": "1",
     }

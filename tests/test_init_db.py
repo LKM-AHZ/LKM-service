@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -198,7 +199,7 @@ async def test_init_auth_db_create_all_channel(monkeypatch) -> None:
 
 
 async def test_init_auth_db_alembic_channel_uses_auth_lock(monkeypatch) -> None:
-    """use_alembic=True → 走 alembic_auth 第二链，且用独立的 auth 迁移锁。"""
+    """use_alembic=True → 走 auth 第二迁移链，且用独立的 auth 迁移锁。"""
     fake = await _enable_fake_redis(monkeypatch)
     monkeypatch.setattr(settings, "use_alembic", True)
     calls: list[str] = []
@@ -299,18 +300,18 @@ async def test_auth_metadata_disjoint_from_business_base() -> None:
     assert "users" not in Base.metadata.tables
 
 
-def _assert_alembic_chain(ini_name: str, baseline: str) -> None:
+def _assert_alembic_chain(
+    ini_name: str, baseline: str, repo_root: Path | None = None
+) -> None:
     """迁移链结构不变量：单头、以指定基线为根、父 revision 都存在。
 
     不把当前 head 写死：基线的历史增量已折入，之后的新改动按增量追加，每次新增
     revision 都改断言只会制造噪音；链完整性由 ``scripts/check_migrations.py`` 深检。
     """
-    from pathlib import Path
-
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
-    repo_root = Path(__file__).resolve().parents[1]
+    repo_root = repo_root or Path(__file__).resolve().parents[1]
     script = ScriptDirectory.from_config(Config(str(repo_root / ini_name)))
     revisions = list(script.walk_revisions())
 
@@ -325,8 +326,10 @@ def _assert_alembic_chain(ini_name: str, baseline: str) -> None:
 
 
 def test_auth_alembic_chain_head() -> None:
-    """alembic_auth：单头，自包含基线为根，增量 revision 线性衔接。"""
-    _assert_alembic_chain("alembic.auth.ini", "0001_auth_baseline")
+    """auth 迁移链：单头，自包含基线为根，增量 revision 线性衔接。"""
+    # auth 链随 LKM-auth 仓；以已导入模块反查仓根，不写死检出布局。
+    auth_root = Path(auth_init_mod.__file__).resolve().parents[2]
+    _assert_alembic_chain("alembic.auth.ini", "0001_auth_baseline", auth_root)
 
 
 def test_business_alembic_chain_head() -> None:

@@ -32,7 +32,7 @@ cp .env.example .env
 - 缓存与报表：`user:snap` 双级缓存（L1 进程内有界 TTL/LRU，支持批量读取和失效期间回填校验；L2 Redis 负责版本 CAS + epoch 防复活，singleflight 合并请求，L1 失效经 pub/sub 广播）；`cached_read` 热点缓存按前缀路由，显式失效用短期代次阻止在途旧值回填，跨进程锁关闭时仍正常缓存，锁命令失败立即降级；AUTH 变更事件失效；`user_dim` 离线宽表 ETL 供后台/运营报表（与在线读隔离）。
 - 读热序列化（M5 §6.5.2）：timeline、search、files、notification、interaction 列表在 Pydantic v2 校验后经 msgspec 出端口（`LKM_READ_MSGSPEC_ENABLED`，关闭回退旧路径）；基准 `loadtest/bench_read_serialize.py`。
 - 可观测：`/metrics`（prometheus-fastapi-instrumentator）+ Sentry（DSN 为空则跳过）。
-- 数据库：开发环境自动建表；生产使用 Alembic 迁移（业务库 `alembic/` 在本仓，auth 库 `alembic_auth/` 随 LKM-auth 仓）。
+- 数据库：开发环境自动建表；生产使用 Alembic 迁移（业务库 `alembic/` 在本仓，auth 库 `alembic/` 随 LKM-auth 仓）。
 
 ## 项目结构
 
@@ -69,10 +69,10 @@ cp .env.example .env
 └── loadtest/                  # 压测与序列化基准
 ```
 
-`core/`、`auth/` 与 `alembic_auth/` 在独立仓 **LKM-auth**（本地与 LKM-service 平级）：
+`core/`、`auth/` 与 `alembic/` 在独立仓 **LKM-auth**（本次检出位于根仓 `LKM-Website/LKM-auth/`，相对本仓 `../LKM-auth`）：
 `core/` 是共享基础设施与契约（不依赖 app/auth/boot），`auth/` 是认证与用户档案包
-（只依赖 core，独立 ASGI 入口 `main.py`），`alembic_auth/` 配 `alembic.auth.ini`。
-本仓通过 `PYTHONPATH` 加载它们：镜像内为 `/app/lkm-auth`，CI 并排检出到 `LKM-auth/`。
+（只依赖 core，独立 ASGI 入口 `main.py`），`alembic/` 配 `alembic.auth.ini`。
+本仓通过 `PYTHONPATH` 加载它们：镜像内为 `/app/lkm-auth`，CI 检出到 `LKM-service/LKM-auth/`。
 
 ### 依赖与新增模块
 
@@ -214,7 +214,7 @@ Git HTTP 端点（`/blog/git`）使用 HTTP Basic Auth（用户名+密码）。
 - 业务库：开发环境启动执行 `Base.metadata.create_all(bind=engine)` 自动建表（对已存在的表另做 `_sync_additive_schema` **加性补列/补索引**，只增不改）；新库设 `LKM_USE_ALEMBIC=true` 走 `alembic/` 基线与增量迁移。**TimescaleDB**：`outbox_events`/`outbox_archived` 装配为 **hypertable**（按 `created_at` 分区，已投递事件由 relay 归档后在冷表压缩；热表不按时间删除待投递事件），全局 `event_id` 由普通表 `outbox_event_keys` 唯一约束；`points_ledger` 亦转 hypertable 以承载 continuous aggregate `points_daily`；独立 auth 库的 `audit_logs` 也按 `created_at` 分区。扩展不可用时各表保留普通 PG 读写能力。详见父仓库 [部署手册](../docs/DEPLOYMENT.md)。
 
 两条链各只有**一条自包含基线**：业务库 `0001_initial`、auth 库 `0001_auth_baseline`（2026-11-21 压平基线，`versions/` 下不再有增量）。已应用旧版 revision 的数据库**不能**直接重跑基线（会撞 `relation already exists`）：先核对表结构补齐，再 `alembic stamp 0001_initial`（auth 库 `alembic -c alembic.auth.ini stamp 0001_auth_baseline`）；新库直接 `upgrade head` 即可。
-- AUTH 独立库：模型在 `auth/models.py`，使用 `auth/db/base.py` 的 AuthBase；迁移入口 `alembic_auth/`（`alembic.auth.ini`）。建库脚本位于父仓库的 `deploy/initdb/01-auth-db.sh`。schema 由 **auth 进程启动时**按 `LKM_USE_ALEMBIC` 自持初始化（`auth.db.init.init_auth_db`：非 Alembic 走 `AuthBase.create_all` 并执行加性同步，否则走认证迁移链）——auth 表独立于业务 `Base.metadata`。
+- AUTH 独立库：模型在 `auth/models.py`，使用 `auth/db/base.py` 的 AuthBase；迁移入口 `alembic/`（`alembic.auth.ini`）。建库脚本位于父仓库的 `deploy/initdb/01-auth-db.sh`。schema 由 **auth 进程启动时**按 `LKM_USE_ALEMBIC` 自持初始化（`auth.db.init.init_auth_db`：非 Alembic 走 `AuthBase.create_all` 并执行加性同步，否则走认证迁移链）——auth 表独立于业务 `Base.metadata`。
 
 大表（`content_items`、`content_comments`、outbox、浏览日志、积分流水）超过 64 MiB
 或已转 Timescale hypertable 时，启动过程不会自动对既有表加列/建索引。

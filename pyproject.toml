@@ -110,7 +110,7 @@ dev = [
 [tool.ruff]
 line-length = 88
 target-version = "py313"
-extend-exclude = ["alembic", "alembic_auth", "blog_repos"]
+extend-exclude = ["alembic", "blog_repos"]
 
 # core/auth 拆到 LKM-auth 仓后是从 config 目录之外扫描的；固定一方包，避免 isort
 # 把它们当第三方重排（与 CI 的并排检出、本地 sibling 两种布局一致）。

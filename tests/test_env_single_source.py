@@ -12,6 +12,8 @@
 - ``app/modules/blog/git_http.py``：``os.environ.copy()`` 是给 git 子进程备环境，
   不是读配置项。
 - ``auth/tasks.py``：给 Prefect 客户端**写** ``PREFECT_API_*``（库契约要求，见该处注释）。
+- ``scripts/check_schema_drift.py`` / ``scripts/check_migrations.py``：给 alembic 子进程
+  备环境（临时库名、core/auth 的 PYTHONPATH），不是运行期配置。
 """
 
 from __future__ import annotations
@@ -42,6 +44,9 @@ _ALLOWED_ENVIRON_FILES = {
     # 运维校验脚本：把临时库名注入 alembic 子进程（读-改-写 os.environ 副本），
     # 不是运行期配置，不进 Settings。
     "scripts/check_schema_drift.py",
+    # 迁移体检：给 alembic 子进程注入 PYTHONPATH（core/auth 在 LKM-auth 仓），
+    # 同样是子进程环境而非运行期配置。
+    "scripts/check_migrations.py",
 }
 
 _GETENV = re.compile(r"\bos\.getenv\s*\(")
