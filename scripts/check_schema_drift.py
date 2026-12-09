@@ -28,11 +28,20 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from _repo_paths import auth_repo_root  # noqa: E402  （依赖上面的 sys.path 注入）
+
+AUTH_ROOT = auth_repo_root()
+if AUTH_ROOT is not None and str(AUTH_ROOT) not in sys.path:
+    sys.path.insert(0, str(AUTH_ROOT))
+
 # (alembic ini, 库名 env, 临时库名, 说明)
-CHAINS: list[tuple[str, str, str, str]] = [
-    ("alembic.ini", "LKM_DB_NAME", "lkm_drift_biz", "业务库"),
-    ("alembic.auth.ini", "LKM_AUTH_DB_NAME", "lkm_drift_auth", "auth 库"),
+CHAINS: list[tuple[Path, str, str, str]] = [
+    (REPO_ROOT / "alembic.ini", "LKM_DB_NAME", "lkm_drift_biz", "业务库"),
 ]
+if AUTH_ROOT is not None:
+    CHAINS.append(
+        (AUTH_ROOT / "alembic.auth.ini", "LKM_AUTH_DB_NAME", "lkm_drift_auth", "auth 库")
+    )
 
 #: 单次 alembic 调用的硬上界（秒）：基线迁移在冷库上约十秒量级，留足余量。
 _RUN_TIMEOUT_S = 300
@@ -80,10 +89,10 @@ def _drop_database(name: str) -> None:
 
 
 def _alembic(
-    ini: str, *args: str, env: dict[str, str]
+    ini: Path, *args: str, env: dict[str, str]
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", ini, *args],
+        [sys.executable, "-m", "alembic", "-c", str(ini), *args],
         cwd=REPO_ROOT,
         env=env,
         capture_output=True,
@@ -100,10 +109,16 @@ def _fmt(result: subprocess.CompletedProcess[str]) -> str:
 
 def main() -> int:
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(REPO_ROOT)
+    roots = [str(REPO_ROOT)]
+    if AUTH_ROOT is not None:
+        roots.append(str(AUTH_ROOT))
+    env["PYTHONPATH"] = os.pathsep.join(roots)
 
     failures: list[str] = []
     for ini, name_env, scratch, label in CHAINS:
+        if not ini.exists():
+            print(f"跳过 {ini}（不存在）")
+            continue
         print(f"== {label}（{ini}）→ 临时库 {scratch}")
         env[name_env] = scratch
         try:

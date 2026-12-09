@@ -24,7 +24,7 @@ cp .env.example .env
 ## 当前能力
 
 - 认证与账号：本地/普通/邮箱/手机号注册，密码/验证码/魔法链接登录，JWT access+refresh 与登出吊销，账号等级/锁定/失败计数/限流，2FA（TOTP + 恢复码），OAuth（GitHub），Passkey（WebAuthn），账号恢复（自助 + 管理员），邮箱/手机号绑定，Onboarding 引导。
-- 认证独立服务（M3/S5 拆库 + 源码层拆包）：`users/profiles` 物理迁出业务库，AUTH 独立 ASGI 进程（`auth/main.py`，顶层包 `auth/` 与 `app/` 同级）独立部署；业务域仅经 `core.ports` / `core.contracts` 和 `user:snap` 缓存读身份，auth 实现由 `boot.assemble` 绑定，边界由 import-linter 跨包契约强制。
+- 认证独立服务（M3/S5 拆库 + 源码层拆包 + 独立仓）：`users/profiles` 物理迁出业务库，AUTH 独立 ASGI 进程（`auth/main.py`）独立部署；`core/` 与 `auth/` 位于独立仓 **LKM-auth**，由 `PYTHONPATH` 装入本仓进程；业务域仅经 `core.ports` / `core.contracts` 和 `user:snap` 缓存读身份，auth 实现由 `boot.assemble` 绑定，边界由 import-linter 跨包契约强制。
 - 内容域（content 聚合根）：社区帖子/评论/点赞（同事务维护冗余计数）、分科板块（负责人/禁言/准入）、专栏（申请/审核/文章）、问答、官方文章；只读 GraphQL 聚合。
 - 信息流域（feed）：物化时间线与 fanout；关注用户/板块归属 interaction 域。
 - 其他业务域：博客（Git 托管/星标/评论/Git HTTP）、文件库（上传/审核/下载）、积分/成就/排行榜（事件规则引擎）、考试认证、项目广场。
@@ -32,7 +32,7 @@ cp .env.example .env
 - 缓存与报表：`user:snap` 双级缓存（L1 进程内有界 TTL/LRU，支持批量读取和失效期间回填校验；L2 Redis 负责版本 CAS + epoch 防复活，singleflight 合并请求，L1 失效经 pub/sub 广播）；`cached_read` 热点缓存按前缀路由，显式失效用短期代次阻止在途旧值回填，跨进程锁关闭时仍正常缓存，锁命令失败立即降级；AUTH 变更事件失效；`user_dim` 离线宽表 ETL 供后台/运营报表（与在线读隔离）。
 - 读热序列化（M5 §6.5.2）：timeline、search、files、notification、interaction 列表在 Pydantic v2 校验后经 msgspec 出端口（`LKM_READ_MSGSPEC_ENABLED`，关闭回退旧路径）；基准 `loadtest/bench_read_serialize.py`。
 - 可观测：`/metrics`（prometheus-fastapi-instrumentator）+ Sentry（DSN 为空则跳过）。
-- 数据库：开发环境自动建表；生产使用 Alembic 迁移（业务库 `alembic/`，auth 库 `alembic_auth/`）。
+- 数据库：开发环境自动建表；生产使用 Alembic 迁移（业务库 `alembic/` 在本仓，auth 库 `alembic_auth/` 随 LKM-auth 仓）。
 
 ## 项目结构
 
@@ -63,31 +63,23 @@ cp .env.example .env
 │       ├── search/            # 检索引擎与增量索引
 │       ├── points/            # 积分、成就、排行榜
 │       └── exam/ projects/ rbac/ health/
-├── auth/                      # 认证与用户档案包，只依赖 core，不导入 app/boot
-│   ├── main.py                # 独立 AUTH ASGI 入口
-│   ├── bootstrap.py           # 认证路由、模型、任务、错误码与端口实现登记
-│   ├── ports_impl.py          # core.ports 的认证侧实现
-│   ├── db/                    # AuthBase、独立引擎/会话与 schema 初始化
-│   └── router*.py service*.py models.py snapshot.py seams.py …
-├── core/                      # 共享基础设施与契约，不依赖 app/auth/boot
-│   ├── contracts.py ports/    # 共享类型与跨包调用端口
-│   ├── db/                    # 业务库会话、Repository、outbox、模型登记
-│   ├── storage/               # Local/S3 对象存储抽象
-│   ├── flows/                 # 可由调度回落直调的纯体层
-│   └── messaging.py rabbitmq.py cache*.py worker*.py …
 ├── alembic/                   # 业务库迁移；配置 alembic.ini
-├── alembic_auth/              # 认证库迁移；配置 alembic.auth.ini
 ├── tests/                     # 单元/集成测试；deploy/ 是父仓部署契约
 ├── scripts/                   # SQL 检查、数据迁移、在线 DDL 等工具
 └── loadtest/                  # 压测与序列化基准
 ```
+
+`core/`、`auth/` 与 `alembic_auth/` 在独立仓 **LKM-auth**（本地与 LKM-service 平级）：
+`core/` 是共享基础设施与契约（不依赖 app/auth/boot），`auth/` 是认证与用户档案包
+（只依赖 core，独立 ASGI 入口 `main.py`），`alembic_auth/` 配 `alembic.auth.ini`。
+本仓通过 `PYTHONPATH` 加载它们：镜像内为 `/app/lkm-auth`，CI 并排检出到 `LKM-auth/`。
 
 ### 依赖与新增模块
 
 依赖方向为 `boot → app/auth/core`、`app → core`、`auth → core`。业务包通过
 `core.ports` 和 `core.contracts` 读取身份与鉴权能力；具体实现在 `auth.ports_impl`，由
 `boot.assemble` 绑定。不要在业务模块直接导入 auth 内部实现，也不要把业务模型放进 core。
-`uv run lint-imports` 强制四组边界，配置见 `pyproject.toml`。
+`PYTHONPATH=../LKM-auth uv run lint-imports` 强制四组边界，配置见 `pyproject.toml`。
 
 新增业务域时，在 `app/modules/<domain>/` 内维护路由、schema、service、repository 和模型，
 按现有模块需要选择文件；REST/GraphQL 出口在 `__init__.py` 暴露并加入 `registry.MODULES`，

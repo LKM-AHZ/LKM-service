@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # ---- 构建阶段:用 uv 安装依赖 ----
 FROM python:3.13-slim-bookworm AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.12.12 /uv /uvx /bin/
@@ -18,7 +19,11 @@ RUN apt-get update \
 
 COPY --from=builder /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" \
-    PYTHONPATH="/app"
+    PYTHONPATH="/app:/app/lkm-auth"
+
+# core/auth 源码在独立仓 LKM-auth：由名为 lkm_auth 的额外构建上下文注入
+# （compose 的 additional_contexts / CI 的 build-contexts）。
+COPY --from=lkm_auth / /app/lkm-auth
 
 COPY . .
 

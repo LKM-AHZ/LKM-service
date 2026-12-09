@@ -21,7 +21,18 @@ from pathlib import Path
 
 import pytest
 
-_PACKAGES = ("app", "auth", "boot", "core", "scripts", "loadtest")
+import auth as _auth_pkg
+
+# core/auth 拆到独立仓 LKM-auth（路径由已导入包反查，不写死检出布局）。
+_AUTH_ROOT = Path(_auth_pkg.__file__).resolve().parent.parent
+_PACKAGES = (
+    ("app", None),
+    ("boot", None),
+    ("scripts", None),
+    ("loadtest", None),
+    ("auth", _AUTH_ROOT),
+    ("core", _AUTH_ROOT),
+)
 #: 允许出现 ``os.environ`` 的文件（理由见模块 docstring）。
 _ALLOWED_ENVIRON_FILES = {
     "core/config.py",
@@ -37,24 +48,23 @@ _GETENV = re.compile(r"\bos\.getenv\s*\(")
 _ENVIRON = re.compile(r"\bos\.environ\b")
 
 
-def _py_files() -> list[Path]:
+def _py_files() -> list[tuple[str, Path]]:
+    """返回 ``(相对路径, 文件)``；core/auth 相对 LKM-auth 仓根，其余相对本仓根。"""
     root = Path(__file__).resolve().parent.parent
-    files: list[Path] = []
-    for pkg in _PACKAGES:
-        files.extend(sorted((root / pkg).rglob("*.py")))
+    files: list[tuple[str, Path]] = []
+    for pkg, base in _PACKAGES:
+        base = root if base is None else base
+        files.extend(
+            (path.relative_to(base).as_posix(), path)
+            for path in sorted((base / pkg).rglob("*.py"))
+        )
     return files
-
-
-def _rel(path: Path) -> str:
-    return str(path.relative_to(Path(__file__).resolve().parent.parent)).replace(
-        "\\", "/"
-    )
 
 
 def test_no_os_getenv_outside_settings() -> None:
     offenders = [
-        f"{_rel(p)}:{i}"
-        for p in _py_files()
+        f"{rel}:{i}"
+        for rel, p in _py_files()
         for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
         if _GETENV.search(line) and not line.lstrip().startswith("#")
     ]
@@ -66,9 +76,9 @@ def test_no_os_getenv_outside_settings() -> None:
 
 def test_os_environ_only_in_allowlisted_files() -> None:
     offenders = [
-        f"{_rel(p)}:{i}"
-        for p in _py_files()
-        if _rel(p) not in _ALLOWED_ENVIRON_FILES
+        f"{rel}:{i}"
+        for rel, p in _py_files()
+        if rel not in _ALLOWED_ENVIRON_FILES
         for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
         if _ENVIRON.search(line) and not line.lstrip().startswith("#")
     ]

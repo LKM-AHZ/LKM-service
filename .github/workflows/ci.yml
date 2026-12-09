@@ -18,6 +18,8 @@ concurrency:
 
 env:
   PYTEST_RUNNING: "1"
+  # core/auth 来自并排检出的 LKM-auth（每个 job 的 checkout 步骤放在 ./LKM-auth）。
+  PYTHONPATH: LKM-auth
 
 jobs:
   lint:
@@ -26,16 +28,21 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: LKM-AHZ/LKM-auth
+          path: LKM-auth
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: true
       - run: uv sync --frozen
       # core/boot 原先不在扫描面里（typecheck 覆盖了它们，lint 没有）：把范围补齐，
       # 免得依赖方向与风格问题只在 pyright/ty 里被间接发现。
-      - run: uv run ruff check app auth core boot tests scripts
+      - run: uv run ruff check --config pyproject.toml app boot tests scripts LKM-auth/core LKM-auth/auth
       # 格式门禁：此前只有 ruff check（规则），没有 ruff format（排版），
       # 换行/引号风格全靠人工。实测 605 个文件已全部格式化，可直接收成阻断门禁。
-      - run: uv run ruff format --check app auth core boot tests scripts
+      - run: uv run ruff format --check --config pyproject.toml app boot tests scripts LKM-auth/core LKM-auth/auth
       - run: uv run lint-imports
       - run: uv run python scripts/check_raw_sql.py
 
@@ -50,6 +57,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: LKM-AHZ/LKM-auth
+          path: LKM-auth
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: true
@@ -58,7 +70,7 @@ jobs:
       # **tests/ 不直接纳入**：存量诊断约 480 条（monkeypatch / ASGI 桩 / fixture 动态类型），
       # 一次性塞进门禁只会立刻变红、再被 continue-on-error 绕过。改用棘轮：只禁止**新增**，
       # 基线在 tests/type_debt_baseline.txt，清理后由 --update 下调。
-      - run: uv run ty check app auth core boot scripts
+      - run: uv run ty check --extra-search-path LKM-auth app boot scripts LKM-auth/core LKM-auth/auth
       - run: uv run python scripts/check_type_debt.py
 
   migrations:
@@ -67,6 +79,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: LKM-AHZ/LKM-auth
+          path: LKM-auth
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: true
@@ -102,6 +119,11 @@ jobs:
       # 真实 Redis 由 integration job 的 Testcontainers 提供。
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: LKM-AHZ/LKM-auth
+          path: LKM-auth
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: true
@@ -167,6 +189,11 @@ jobs:
       LKM_AUTH_DB_PASSWORD: ${{ vars.CI_POSTGRES_PASSWORD || 'postgres' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: LKM-AHZ/LKM-auth
+          path: LKM-auth
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: true
@@ -188,11 +215,18 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: LKM-AHZ/LKM-auth
+          path: LKM-auth
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          build-contexts: |
+            lkm_auth=LKM-auth
           push: false
           tags: lkm-service:ci
           cache-from: type=gha
@@ -215,6 +249,11 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: LKM-AHZ/LKM-auth
+          path: LKM-auth
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: 校验镜像仓配置
         env:
@@ -262,6 +301,8 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          build-contexts: |
+            lkm_auth=LKM-auth
           push: true
           # 双标签：不可变（commit SHA，回滚可定位）+ 可变（分支名，便于运维取最新）
           tags: |

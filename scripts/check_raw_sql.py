@@ -23,8 +23,18 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _repo_paths import auth_repo_root  # noqa: E402
+
+AUTH_ROOT = auth_repo_root()
+
 # core / auth / app 均为顶层包与生产代码，同受裸 SQL 门禁约束。
-SCAN_ROOTS = [REPO_ROOT / "core", REPO_ROOT / "app", REPO_ROOT / "auth"]
+# core/auth 在 LKM-auth 仓：(路径基准, 扫描根)，基准用于还原 ALLOWLIST 的相对路径。
+SCAN_ROOTS: list[tuple[Path, Path]] = [(REPO_ROOT, REPO_ROOT / "app")]
+if AUTH_ROOT is not None:
+    SCAN_ROOTS += [(AUTH_ROOT, AUTH_ROOT / "core"), (AUTH_ROOT, AUTH_ROOT / "auth")]
 
 ALLOWLIST: dict[str, str] = {
     "core/db/init_db.py": "建表/索引/扩展装配与 TimescaleDB 策略，DDL 无法 ORM 化",
@@ -136,12 +146,14 @@ def main() -> int:
         str
     ] = []  # 门禁自身故障（读不了文件/语法错/扫描根缺失/allowlist 失效）
     scanned: set[str] = set()
-    for scan_root in SCAN_ROOTS:
+    if AUTH_ROOT is None:
+        scan_errors.append("LKM-auth 源码树不存在（需并排检出 ../LKM-auth 或 ./LKM-auth）")
+    for base, scan_root in SCAN_ROOTS:
         if not scan_root.is_dir():
             scan_errors.append(f"扫描根不存在或不是目录：{scan_root}")
             continue
         for path in sorted(scan_root.rglob("*.py")):
-            rel = path.relative_to(REPO_ROOT).as_posix()
+            rel = path.relative_to(base).as_posix()
             scanned.add(rel)
             try:
                 source = path.read_text(encoding="utf-8")

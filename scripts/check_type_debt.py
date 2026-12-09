@@ -24,13 +24,24 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_PATH = REPO_ROOT / "tests" / "type_debt_baseline.txt"
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _repo_paths import auth_repo_root  # noqa: E402
+
+AUTH_ROOT = auth_repo_root()
+
 _DIAGNOSTIC_RE = re.compile(r"Found (\d+) diagnostics?")
 _RUN_TIMEOUT_S = 600
 
 
 def _count() -> int:
+    args = [sys.executable, "-m", "ty", "check"]
+    if AUTH_ROOT is not None:
+        args += ["--extra-search-path", str(AUTH_ROOT)]
+    args.append("tests")
     result = subprocess.run(
-        [sys.executable, "-m", "ty", "check", "tests"],
+        args,
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,

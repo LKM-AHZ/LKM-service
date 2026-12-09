@@ -23,11 +23,24 @@
 import asyncio
 import contextlib
 import os
+import sys
 import uuid
 from collections.abc import AsyncGenerator, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
+
+# core/auth 已拆到独立仓 LKM-auth：CI 把两仓并排检出（./LKM-auth），本地是
+# sibling 目录（../LKM-auth）。导入它们之前先把源码树挂到 sys.path。
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+for _candidate in (
+    _REPO_ROOT / "LKM-auth",
+    _REPO_ROOT.parent / "LKM-auth",
+    _REPO_ROOT.parent.parent / "LKM-auth",
+):
+    if (_candidate / "auth").is_dir():
+        sys.path.insert(0, str(_candidate))
+        break
 
 # 确保测试始终以 test 标志运行（宽松环境：放行占位密钥等）
 os.environ["PYTEST_RUNNING"] = "1"
@@ -63,7 +76,7 @@ from core.db.shared_objects import ensure_shared_objects
 # 生产侧由 boot.backend / boot.workers.* 承担同一件事。
 assemble()
 
-from app.main import app  # noqa: E402
+from app.main import app
 
 # 复用类型的别名，供各测试文件 import 使用
 DB = Annotated[AsyncSession, pytest.fixture]

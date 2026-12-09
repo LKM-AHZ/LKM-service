@@ -18,6 +18,7 @@ docker-compose*.yml
 blog_repos/
 files_store/
 tests/
+LKM-auth/
 docs/
 .github/
 .idea/
