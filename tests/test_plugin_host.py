@@ -13,8 +13,8 @@ from typing import Any
 import pytest
 
 from app.modules import spec as app_spec
-from core.plugins import host
-from core.plugins.manifest import Manifest, load_manifests
+from app.plugins import host
+from app.plugins.manifest import Manifest, load_manifests
 
 
 def _manifest(

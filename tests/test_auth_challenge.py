@@ -30,8 +30,8 @@ from auth.deps import require_device_id
 from auth.errors import AuthErr
 from auth.models import TOTP, Profile, User
 from auth.security import encrypt_secret, generate_totp_secret, hashpwd
-from core.db.base import now_iso
-from core.err import BizError, CommonErr
+from app.db.base import now_iso
+from app.err import BizError, CommonErr
 
 _PASSWORD = "secret123456"
 

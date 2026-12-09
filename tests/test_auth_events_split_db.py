@@ -29,13 +29,13 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
-import core.redis as redis_mod
+import app.redis as redis_mod
 from auth.models import Profile, User
 from auth.security import hashpwd
 from auth.service_auth import upgrade_to_normal
 from auth.service_authz import grant_incubation
-from core.config import settings
-from core.db.outbox import OutboxMessage
+from app.config import settings
+from app.db.outbox import OutboxMessage
 
 
 @pytest.fixture(autouse=True)

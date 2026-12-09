@@ -38,12 +38,12 @@ from app.modules.accounts.schemas import (
     PunishmentUpdateIn,
     StatusIn,
 )
-from core.config import settings
-from core.contracts import CurrentUser, UserSnapshot
-from core.db.base import now_iso
-from core.err import BizError, CommonErr
-from core.ports import points as points_port
-from core.ports.snapshot import get_user_snapshot, get_user_snapshot_by_username
+from app.config import settings
+from app.contracts import CurrentUser, UserSnapshot
+from app.db.base import now_iso
+from app.err import BizError, CommonErr
+from app.ports import points as points_port
+from app.ports.snapshot import get_user_snapshot, get_user_snapshot_by_username
 
 CREDIT_BASELINE = settings.credit_baseline
 

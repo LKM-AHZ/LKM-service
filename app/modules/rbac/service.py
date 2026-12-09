@@ -9,10 +9,10 @@ from typing import Any
 
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.repository import ResourceRepository, RolePermissionRepository
-from core.contracts import CurrentUser
-from core.db.repository import DbSession
-from core.err import BizError, CommonErr
-from core.rbac_roles import composite_role, role_closure
+from app.contracts import CurrentUser
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
+from app.rbac_roles import composite_role, role_closure
 
 
 async def role_has_permission(

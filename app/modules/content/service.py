@@ -44,28 +44,28 @@ from app.modules.content.schemas import (
     ContentItemCreate,
     ContentItemInfo,
 )
-from core.cache import (
+from app.cache import (
     bump_collection_version,
     cache_invalidate,
     cached_read,
     collection_version,
     make_key,
 )
-from core.common import PageData, paginate_offset, paginate_pages
-from core.config import settings
-from core.db.base import now_iso
-from core.db.repository import DbSession
-from core.err import BizError, CommonErr, ErrCode
-from core.metrics import post_created_total
-from core.ports import columns as columns_port
-from core.ports import comment as comment_port
-from core.ports import feed as feed_port
-from core.ports import interaction as interaction_port
-from core.ports import points as points_port
-from core.ports import reports as reports_port
-from core.ports.audit import record_audit
-from core.ports.snapshot import get_user_display_names as _author_map
-from core.ports.snapshot import get_user_snapshot
+from app.common import PageData, paginate_offset, paginate_pages
+from app.config import settings
+from app.db.base import now_iso
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr, ErrCode
+from app.metrics import post_created_total
+from app.ports import columns as columns_port
+from app.ports import comment as comment_port
+from app.ports import feed as feed_port
+from app.ports import interaction as interaction_port
+from app.ports import points as points_port
+from app.ports import reports as reports_port
+from app.ports.audit import record_audit
+from app.ports.snapshot import get_user_display_names as _author_map
+from app.ports.snapshot import get_user_snapshot
 
 READING_WPM = 300  # 每 300 字约 1 分钟阅读时间
 
@@ -166,7 +166,7 @@ async def list_items(
 
 
 async def _new_write_session() -> DbSession:
-    from core.db.session import new_session
+    from app.db.session import new_session
 
     return await new_session()
 

@@ -15,8 +15,8 @@ from app.modules.admin.models import (
     RolePermission,
 )
 from app.modules.rbac.permissions import DEFAULT_GRANTS
-from core.db.base import Base  # noqa: F401  （随 auth.models 一起确保模型元数据可见）
-from core.db.session import new_worker_session as new_session
+from app.db.base import Base  # noqa: F401  （随 auth.models 一起确保模型元数据可见）
+from app.db.session import new_worker_session as new_session
 
 
 def _rows() -> list[dict[str, str]]:

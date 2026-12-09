@@ -15,8 +15,8 @@ from typing import Any
 
 import httpx
 
-from core import secrets_bootstrap
-from core.secrets_bootstrap import bootstrap
+from app import secrets_bootstrap
+from app.secrets_bootstrap import bootstrap
 
 _BASE_ENV: dict[str, str] = {
     "LKM_INFISICAL_ENABLED": "true",

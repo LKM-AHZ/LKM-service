@@ -19,7 +19,7 @@ from app.modules.blog.models import (
     BlogSeries,
     BlogStar,
 )
-from core.db.repository import AsyncRepository
+from app.db.repository import AsyncRepository
 
 
 class BlogSeriesRepository(AsyncRepository[BlogSeries]):

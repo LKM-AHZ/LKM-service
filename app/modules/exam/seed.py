@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.exam.models import Exam, ExamQuestion
-from core.db.session import new_worker_session as new_session
+from app.db.session import new_worker_session as new_session
 
 
 class _QuestionSpec(TypedDict):

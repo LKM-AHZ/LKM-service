@@ -36,7 +36,7 @@ from app.modules.points.service import (
     list_tasks,
 )
 from auth.security import create_access_token
-from core.err import BizError
+from app.err import BizError
 from tests.conftest import auth_user_uid
 
 

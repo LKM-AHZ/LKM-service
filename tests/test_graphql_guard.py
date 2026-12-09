@@ -18,7 +18,7 @@ import pytest
 import strawberry
 from prometheus_client import REGISTRY
 
-from core.config import settings
+from app.config import settings
 from tests.conftest import Client
 
 # 前端真实查询（社区内容列表的 CONTENT_ITEMS

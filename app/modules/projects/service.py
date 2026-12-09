@@ -40,14 +40,14 @@ from app.modules.projects.schemas import (
     ReviewJoinRequestRequest,
     ReviewProjectApplicationRequest,
 )
-from core.common import PageData, paginate_offset, paginate_pages
-from core.db.base import now_iso
-from core.db.repository import DbSession
-from core.err import BizError
-from core.ports import notification as notification_port
-from core.ports.audit import record_audit
-from core.ports.snapshot import get_user_display_names as _applicant_names
-from core.ports.snapshot import get_user_snapshot_batch
+from app.common import PageData, paginate_offset, paginate_pages
+from app.db.base import now_iso
+from app.db.repository import DbSession
+from app.err import BizError
+from app.ports import notification as notification_port
+from app.ports.audit import record_audit
+from app.ports.snapshot import get_user_display_names as _applicant_names
+from app.ports.snapshot import get_user_snapshot_batch
 
 #: 角色层级：所有写操作按「角色 ≥ 某级」判定。
 ROLE_RANK: dict[str, int] = {
@@ -355,7 +355,7 @@ async def _apply_incubation(db: DbSession, applicant_id: uuid.UUID) -> None:
     ``auth.seams.grant_incubation_from_business`` 打 auth 内部写端点落地 auth realm
     （测试用 ``auth_seam_realm`` 替身），不再有本地同库执行的回退分支。
     """
-    from core.ports.users import grant_incubation_from_business
+    from app.ports.users import grant_incubation_from_business
 
     await grant_incubation_from_business(db, applicant_id)
 

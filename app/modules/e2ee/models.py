@@ -21,7 +21,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.db.base import (
+from app.db.base import (
     Base,
     UTCDateTime,
     UUIDPrimaryKeyMixin,

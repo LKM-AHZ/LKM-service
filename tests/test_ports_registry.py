@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from core.ports import registry
+from app.ports import registry
 
 
 def _fresh_name() -> str:

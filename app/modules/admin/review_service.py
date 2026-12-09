@@ -16,11 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.models import Report
 from app.modules.admin.schemas import AdminReviewQueueItem, AdminReviewSummary
-from core.ports import columns as columns_port
-from core.ports import content as content_port
-from core.ports import files as files_port
-from core.ports import projects as projects_port
-from core.ports.users import count_admission_users
+from app.ports import columns as columns_port
+from app.ports import content as content_port
+from app.ports import files as files_port
+from app.ports import projects as projects_port
+from app.ports.users import count_admission_users
 
 logger = logging.getLogger(__name__)
 

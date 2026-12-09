@@ -20,9 +20,9 @@ from typing import Any
 from jwt import PyJWTError
 
 from app.ports_http.jwt_verify import decode_access_token
-from core.contracts import CurrentUser
-from core.err import AuthErr, BizError, CommonErr
-from core.rbac_roles import session_roles_claim
+from app.contracts import CurrentUser
+from app.err import AuthErr, BizError, CommonErr
+from app.rbac_roles import session_roles_claim
 
 # ── auth 侧 ``/auth/internal/authz`` 的 cause 枚举（必须逐字同值） ──
 CAUSE_LOCKED = "locked"

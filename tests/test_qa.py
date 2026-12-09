@@ -27,7 +27,7 @@ from app.modules.qa.service import (
     get_question,
     list_questions,
 )
-from core.err import BizError
+from app.err import BizError
 from tests.conftest import auth_user_uid
 
 

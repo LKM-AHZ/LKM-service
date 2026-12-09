@@ -22,13 +22,13 @@ from app.modules.comment.repository import (
     ContentCommentRepository,
 )
 from app.modules.comment.schemas import ContentCommentCreate
-from core.common import PageData, paginate_offset, paginate_pages
-from core.db.repository import DbSession
-from core.err import BizError, CommonErr
-from core.ports import content as content_port
-from core.ports import interaction as interaction_port
-from core.ports import points as points_port
-from core.ports.snapshot import get_user_display_names as _author_map
+from app.common import PageData, paginate_offset, paginate_pages
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
+from app.ports import content as content_port
+from app.ports import interaction as interaction_port
+from app.ports import points as points_port
+from app.ports.snapshot import get_user_display_names as _author_map
 
 
 def _comment_to_schema(

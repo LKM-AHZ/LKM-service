@@ -23,8 +23,8 @@ from app.modules.points.service import (
     spend,
     transfer,
 )
-from core.db.base import Base
-from core.err import BizError
+from app.db.base import Base
+from app.err import BizError
 from tests.conftest import auth_user_uid
 
 
@@ -162,7 +162,7 @@ class TestConcurrency:
         from sqlalchemy.ext.asyncio import create_async_engine
         from sqlalchemy.pool import NullPool
 
-        from core.config import settings
+        from app.config import settings
 
         url = settings.database_url
         # schema 名含 pid：xdist 并行时各 worker 不撞名

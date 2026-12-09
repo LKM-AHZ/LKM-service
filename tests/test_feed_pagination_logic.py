@@ -11,8 +11,8 @@ from app.modules.admin.moderation.engine import Rule
 from app.modules.feed import feed as feed_src
 from app.modules.feed import service
 from app.modules.feed.schemas import FeedItem
-from core.ports import interaction as interaction_port
-from core.ports import moderation as moderation_port
+from app.ports import interaction as interaction_port
+from app.ports import moderation as moderation_port
 
 
 def _item(n: int, *, item_type: str = "discussion", title: str = "visible") -> FeedItem:

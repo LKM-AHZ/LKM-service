@@ -14,9 +14,9 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.contracts import CurrentUser
-from core.db.session import get_read_session, get_session
-from core.ports.authz import get_current_user, get_optional_user
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.ports.authz import get_current_user, get_optional_user
 
 from . import service
 from .schemas import EventCreate, EventUpdate

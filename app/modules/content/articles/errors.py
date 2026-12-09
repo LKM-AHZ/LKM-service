@@ -1,4 +1,4 @@
-from core.err import NS_ARTICLES, ErrCode, register
+from app.err import NS_ARTICLES, ErrCode, register
 
 
 class ArticleErr(ErrCode):

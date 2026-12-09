@@ -15,8 +15,8 @@ from sqlalchemy.sql import Select
 
 from app.contracts.search import IndexDoc
 from app.modules.content.models import ContentItem, ContentStatus
-from core.common import parse_tags
-from core.ports.snapshot import get_user_display_names, get_user_snapshot_batch
+from app.common import parse_tags
+from app.ports.snapshot import get_user_display_names, get_user_snapshot_batch
 
 #: ILIKE 子串匹配的转义字符（与 search 侧一致）。
 _LIKE_ESCAPE = "\\"

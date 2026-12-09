@@ -4,8 +4,8 @@ import pytest
 
 from boot import flows_deploy
 from boot.assemble import assemble
-from core import scheduler, task_registry
-from core.config import settings
+from app import scheduler, task_registry
+from app.config import settings
 
 
 def test_all_cron_jobs_have_worker_handlers() -> None:

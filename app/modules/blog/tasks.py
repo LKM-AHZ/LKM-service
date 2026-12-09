@@ -20,11 +20,11 @@ from typing import cast
 from sqlalchemy import select
 
 from app.modules.blog.models import BlogRepoQuarantine, BlogSeries
-from core.config import settings
-from core.db.session import new_worker_session as new_session
-from core.messaging import RKEY_RECONCILE, SUB_JOBS
-from core.redis import get_redis
-from core.task_registry import register_cron_job, register_task
+from app.config import settings
+from app.db.session import new_worker_session as new_session
+from app.messaging import RKEY_RECONCILE, SUB_JOBS
+from app.redis import get_redis
+from app.task_registry import register_cron_job, register_task
 
 logger = logging.getLogger(__name__)
 

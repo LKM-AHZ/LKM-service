@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import pytest
 
-from core import config as config_mod
-from core.db import session as session_mod
-from core.db.session import create_realm_async_engine
+from app import config as config_mod
+from app.db import session as session_mod
+from app.db.session import create_realm_async_engine
 
 
 @pytest.fixture

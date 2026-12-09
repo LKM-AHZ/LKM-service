@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from core import messaging, pulsar_lag
-from core.bus.transports import rabbitmq
-from core.config import settings
+from app import messaging, pulsar_lag
+from app.bus.transports import rabbitmq
+from app.config import settings
 
 
 async def test_publish_selects_rabbitmq(

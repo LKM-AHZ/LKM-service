@@ -31,7 +31,7 @@ from app.modules.exam.service import (
     start_attempt,
     submit_attempt,
 )
-from core.err import BizError
+from app.err import BizError
 from tests.conftest import auth_user_uid
 
 

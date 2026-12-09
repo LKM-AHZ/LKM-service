@@ -1,4 +1,4 @@
-from core.err import NS_POINTS, ErrCode, register
+from app.err import NS_POINTS, ErrCode, register
 
 
 class PointsErr(ErrCode):

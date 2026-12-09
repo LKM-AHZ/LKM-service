@@ -2,8 +2,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from core import config
-from core.storage import factory
+from app import config
+from app.storage import factory
 
 
 def test_storage_factory_invalidates_on_changed_settings(

@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 
 from app.modules.columns.models import Column, ColumnApplication, ColumnPost
-from core.db.repository import AsyncRepository
+from app.db.repository import AsyncRepository
 
 
 class ColumnRepository(AsyncRepository[Column]):

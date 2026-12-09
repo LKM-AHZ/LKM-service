@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.ports import snapshot
+from app.ports import snapshot
 
 
 async def test_display_names_deduplicate_ids(monkeypatch):

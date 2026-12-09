@@ -183,7 +183,7 @@ async def test_realtime_call_lifecycle(
 ) -> None:
     from pydantic import SecretStr
 
-    from core.config import settings
+    from app.config import settings
 
     alice = await _user(auth_db, "alice")
 

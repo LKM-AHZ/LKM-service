@@ -12,9 +12,9 @@ import jwt
 
 from app.modules.notification.models import NotificationToken
 from app.modules.notification.repository import NotificationTokenRepository
-from core.config import Settings, settings
-from core.db.session import new_worker_session
-from core.secrets import reveal
+from app.config import Settings, settings
+from app.db.session import new_worker_session
+from app.secrets import reveal
 
 logger = logging.getLogger(__name__)
 

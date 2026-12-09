@@ -41,8 +41,8 @@ from app.modules.content.boards.service import (
 )
 from app.modules.content.models import Board, BoardApplication
 from auth.models import AuditLog
-from core.db.base import now_iso
-from core.err import BizError
+from app.db.base import now_iso
+from app.err import BizError
 from tests.conftest import AuthUser, auth_user_uid
 
 

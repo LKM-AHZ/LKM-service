@@ -28,9 +28,9 @@ from app.modules.posts.schemas import (
     ReplyCreate,
 )
 from app.modules.publisher.service import get_publisher
-from core.contracts import CurrentUser
-from core.db.session import get_read_session, get_session
-from core.ports.authz import get_current_user, get_optional_user
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.ports.authz import get_current_user, get_optional_user
 
 router = APIRouter(prefix="/sphere", tags=["posts"])
 
@@ -42,7 +42,7 @@ def _base_url(request: Request) -> str:
 def _uuid_or_404(value: str) -> uuid.UUID:
     parsed = service._parse_uuid(value)
     if parsed is None:
-        from core.err import BizError, CommonErr
+        from app.err import BizError, CommonErr
 
         raise BizError(CommonErr.NOT_FOUND, "帖子不存在")
     return parsed
@@ -368,7 +368,7 @@ async def get_collection(
     for item in rows:
         if item["slug"] == slug:
             return item
-    from core.err import BizError, CommonErr
+    from app.err import BizError, CommonErr
 
     raise BizError(CommonErr.NOT_FOUND, "合集不存在")
 
@@ -531,7 +531,7 @@ async def collection_neighbor(
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> dict[str, Any]:
-    from core.err import BizError, CommonErr
+    from app.err import BizError, CommonErr
 
     if direction not in ("prev", "next"):
         raise BizError(CommonErr.NOT_FOUND, "没有相邻帖子")

@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 
-from core.ports import points as points_port
-from core.ports.registry import PortNotBound
+from app.ports import points as points_port
+from app.ports.registry import PortNotBound
 
 
 class _FakeWriter:

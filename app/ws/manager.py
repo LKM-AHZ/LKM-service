@@ -22,8 +22,8 @@ from contextlib import suppress
 from typing import Any, Protocol
 
 from app.ws.broker import CHANNEL_UPLOAD, parse_channel
-from core.cache import make_key
-from core.redis import get_redis
+from app.cache import make_key
+from app.redis import get_redis
 
 logger = logging.getLogger(__name__)
 

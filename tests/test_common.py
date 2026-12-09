@@ -2,7 +2,7 @@
 
 from fastapi.responses import JSONResponse
 
-from core.common import (
+from app.common import (
     PageData,
     PaginateDep,
     PaginateParams,
@@ -11,7 +11,7 @@ from core.common import (
     parse_tags,
     tag_names_sequence,
 )
-from core.err import CommonErr, _wrap_result, resp_json
+from app.err import CommonErr, _wrap_result, resp_json
 
 
 def test_parse_tags_list_passthrough() -> None:

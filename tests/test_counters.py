@@ -18,7 +18,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import core.redis as redis_mod
+import app.redis as redis_mod
 from app.modules.comment.models import ContentComment
 from app.modules.comment.schemas import ContentCommentCreate
 from app.modules.comment.service import create_comment
@@ -34,11 +34,11 @@ from app.modules.content.models import ContentItem, ContentLike
 from app.modules.content.service import like_item, unlike_item
 from app.modules.interaction.models import InteractionFavorite
 from app.modules.interaction.service import add_favorite, remove_favorite
-from core import counters
-from core.config import settings
-from core.messaging import SUB_JOBS
-from core.metrics import counts_reconcile_repeated_total
-from core.task_registry import cron_jobs, ensure_tasks_registered, handlers_for
+from app import counters
+from app.config import settings
+from app.messaging import SUB_JOBS
+from app.metrics import counts_reconcile_repeated_total
+from app.task_registry import cron_jobs, ensure_tasks_registered, handlers_for
 from tests.conftest import auth_user_uid
 
 

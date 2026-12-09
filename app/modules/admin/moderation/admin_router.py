@@ -22,10 +22,10 @@ from app.modules.admin.moderation.schemas import (
 )
 from app.modules.admin.permissions import require_permission
 from app.modules.rbac.permissions import Permission
-from core.common import ApiResp, ListData
-from core.contracts import CurrentUser
-from core.db.session import get_session
-from core.err import respond
+from app.common import ApiResp, ListData
+from app.contracts import CurrentUser
+from app.db.session import get_session
+from app.err import respond
 
 router = APIRouter(prefix="/admin/moderation", tags=["admin-moderation"])
 

@@ -11,9 +11,9 @@ from pathlib import Path
 from typing import BinaryIO
 
 from app.modules.files.errors import FileErr
-from core.config import settings
-from core.err import BizError
-from core.storage.base import StorageBackend
+from app.config import settings
+from app.err import BizError
+from app.storage.base import StorageBackend
 
 _CHUNK = 1024 * 1024
 

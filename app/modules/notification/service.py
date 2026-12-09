@@ -32,11 +32,11 @@ from app.modules.notification.schemas import (
     PreferenceOut,
     TokenOut,
 )
-from core.common import PageData, paginate_offset, paginate_pages
-from core.config import settings
-from core.db.repository import DbSession
-from core.err import BizError, CommonErr
-from core.ports import interaction as interaction_port
+from app.common import PageData, paginate_offset, paginate_pages
+from app.config import settings
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
+from app.ports import interaction as interaction_port
 
 
 class NotificationType(StrEnum):

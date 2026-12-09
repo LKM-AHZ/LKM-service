@@ -49,13 +49,13 @@ from app.modules.publisher.service import (
     get_publisher,
     require_role,
 )
-from core.config import settings
-from core.contracts import UserSnapshot
-from core.db.base import now_iso
-from core.err import BizError, CommonErr
-from core.ports import files as files_port
-from core.ports.snapshot import get_user_snapshot_batch
-from core.secrets import reveal
+from app.config import settings
+from app.contracts import UserSnapshot
+from app.db.base import now_iso
+from app.err import BizError, CommonErr
+from app.ports import files as files_port
+from app.ports.snapshot import get_user_snapshot_batch
+from app.secrets import reveal
 
 logger = logging.getLogger(__name__)
 

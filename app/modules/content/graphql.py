@@ -21,8 +21,8 @@ from app.modules.content.service import (
     get_item_by_slug,
     list_items,
 )
-from core.err import BizError
-from core.ports import comment as comment_port
+from app.err import BizError
+from app.ports import comment as comment_port
 
 # 公开 GraphQL 仅暴露该状态的内容（对齐 REST 列表的 PUBLISHED 过滤）
 PUBLISHED_STATUS = ContentStatus.PUBLISHED.value

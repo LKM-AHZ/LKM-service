@@ -15,13 +15,13 @@ import uuid
 
 from app.modules.points.rules import RULE_DELTAS
 from app.modules.points.service import reward
-from core.db.session import new_worker_session as new_session
-from core.messaging import (
+from app.db.session import new_worker_session as new_session
+from app.messaging import (
     SUB_POINTS_REWARD,
     SUB_POINTS_STATS,
     SUB_POINTS_TASKS,
 )
-from core.task_registry import register_task
+from app.task_registry import register_task
 
 
 async def apply_point_reward(user_id: uuid.UUID, event: str, ref_id: str) -> None:

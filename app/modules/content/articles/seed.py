@@ -8,8 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.content.articles.models import Article, ArticleCategory
-from core.db.base import now_iso
-from core.db.session import new_worker_session as new_session
+from app.db.base import now_iso
+from app.db.session import new_worker_session as new_session
 
 _CATEGORIES: list[dict[str, int | str]] = [
     {"slug": "announcement", "title": "官方公告", "sort": 0},

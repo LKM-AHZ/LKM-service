@@ -25,8 +25,8 @@ from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 
-from core.plugins.host import PluginSet, discover_entry_points
-from core.plugins.manifest import Manifest, ManifestError, load_manifests
+from app.plugins.host import PluginSet, discover_entry_points
+from app.plugins.manifest import Manifest, ManifestError, load_manifests
 
 _MODULES_DIR = Path(__file__).parent
 
@@ -175,7 +175,7 @@ def _check_unique_resources(specs: tuple[ModuleSpec, ...]) -> None:
 
 def _disabled_plugins() -> frozenset[str]:
     """``LKM_PLUGIN_DENYLIST``：逗号分隔的外部插件名，在入口点加载前剔除。"""
-    from core.config import settings
+    from app.config import settings
 
     return frozenset(
         name.strip() for name in settings.plugin_denylist.split(",") if name.strip()

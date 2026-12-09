@@ -7,8 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
 from app.modules.admin.models import RolePermission
 from auth.models import AuditLog, Profile, User
-from core.db.base import now_iso
-from core.err import CommonErr
+from app.db.base import now_iso
+from app.err import CommonErr
 from tests.conftest import DB, Client
 
 

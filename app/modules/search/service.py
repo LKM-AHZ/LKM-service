@@ -29,12 +29,12 @@ from app.modules.search.engines.factory import get_engine
 from app.modules.search.errors import SearchErr
 from app.modules.search.repository import SearchRepository
 from app.modules.search.schemas import SearchHit
-from core.common import PageData, paginate_offset, paginate_pages
-from core.db.repository import DbSession
-from core.err import BizError
-from core.metrics import search_engine_fallback_total
-from core.ports import interaction as interaction_port
-from core.ports.snapshot import get_user_display_names as _author_map
+from app.common import PageData, paginate_offset, paginate_pages
+from app.db.repository import DbSession
+from app.err import BizError
+from app.metrics import search_engine_fallback_total
+from app.ports import interaction as interaction_port
+from app.ports.snapshot import get_user_display_names as _author_map
 
 logger = logging.getLogger(__name__)
 

@@ -713,7 +713,7 @@ class _OAuthStoreImpl:
 
 def bind_all() -> None:
     """把 service 侧的 auth 域端口实现绑定进 core.ports（幂等）。"""
-    from core import ports
+    from app import ports
 
     ports.install("authz", _AuthzImpl())
     ports.install("snapshot", _SnapshotImpl())

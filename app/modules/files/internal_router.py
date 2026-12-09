@@ -25,10 +25,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.files import bot_media
 from app.modules.files.models import BotMediaSource
-from core.common import ApiResp
-from core.db.session import get_read_session, get_session
-from core.err import respond
-from core.internal_auth import require_bot_service
+from app.common import ApiResp
+from app.db.session import get_read_session, get_session
+from app.err import respond
+from app.internal_auth import require_bot_service
 
 router = APIRouter(
     prefix="/internal/files",
@@ -87,7 +87,7 @@ async def media_status(
     db: AsyncSession = Depends(get_read_session),
 ) -> BotMediaStatusOut:
     """内部面状态与体量统计。"""
-    from core.config import settings
+    from app.config import settings
 
     data = await bot_media.stats(db)
     return BotMediaStatusOut(

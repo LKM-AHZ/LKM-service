@@ -18,8 +18,8 @@ from auth.service_auth import (
     hash_refresh_token,
     store_refresh_token,
 )
-from core.err import BizError
-from core.ports import authz as authz_port
+from app.err import BizError
+from app.ports import authz as authz_port
 from tests.conftest import AuthUser, auth_user_uid
 
 

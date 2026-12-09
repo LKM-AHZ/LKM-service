@@ -8,15 +8,15 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel
 from sqlalchemy import text
 
-from core import redis as redis_client
-from core.common import ApiResp
-from core.config import settings
-from core.db.init_db import is_db_initialized
-from core.db.session import get_async_engine
-from core.err import respond
-from core.ports.verify_keys import refresh_verify_key, verify_key_status
-from core.pulsar_lag import probe_health as probe_pulsar_health
-from core.secrets import reveal
+from app import redis as redis_client
+from app.common import ApiResp
+from app.config import settings
+from app.db.init_db import is_db_initialized
+from app.db.session import get_async_engine
+from app.err import respond
+from app.ports.verify_keys import refresh_verify_key, verify_key_status
+from app.pulsar_lag import probe_health as probe_pulsar_health
+from app.secrets import reveal
 
 router = APIRouter(tags=["health"])
 

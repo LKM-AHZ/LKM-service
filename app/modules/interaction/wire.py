@@ -13,7 +13,7 @@ import uuid
 import msgspec
 
 from app.modules.interaction.schemas import FavoriteItem, HistoryItem
-from core.common import PageData
+from app.common import PageData
 
 
 class FavoriteItemWire(msgspec.Struct):

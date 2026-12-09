@@ -13,8 +13,8 @@ from typing import Any
 from sqlalchemy import func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.ports import content as content_port
-from core.ports import files as files_port
+from app.ports import content as content_port
+from app.ports import files as files_port
 
 
 class SearchRepository:

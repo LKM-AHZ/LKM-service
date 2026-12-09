@@ -34,8 +34,8 @@ from app.modules.blog.service import (
 from auth.schemas import ProfileUpdate
 from auth.security import create_access_token, hashpwd
 from auth.service import update_profile
-from core.config import settings
-from core.err import BizError, CommonErr
+from app.config import settings
+from app.err import BizError, CommonErr
 
 
 @pytest.fixture

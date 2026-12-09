@@ -3,7 +3,7 @@
 from app.modules.columns.errors import ColumnErr
 from app.modules.content.errors import ContentErr
 from app.modules.files.errors import FileErr
-from core.err import ERRTABLE, CommonErr, ErrCode
+from app.err import ERRTABLE, CommonErr, ErrCode
 
 
 def test_all_error_modules_register_without_duplicate() -> None:

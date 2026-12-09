@@ -23,7 +23,7 @@ import logging
 import uuid
 from typing import Any
 
-from core.redis import get_redis
+from app.redis import get_redis
 
 logger = logging.getLogger(__name__)
 

@@ -30,8 +30,8 @@ import jwt.algorithms
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from core.config import settings
-from core.secrets import reveal
+from app.config import settings
+from app.secrets import reveal
 
 logger = logging.getLogger("lkm.jwt_verify")
 

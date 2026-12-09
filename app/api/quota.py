@@ -12,15 +12,15 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.common import ApiResp
-from core.config import settings
-from core.contracts import CurrentUser
-from core.db.session import get_read_session
-from core.err import BizError, CommonErr, respond
-from core.ports import columns as columns_port
-from core.ports import files as files_port
-from core.ports import projects as projects_port
-from core.ports.authz import get_optional_user
+from app.common import ApiResp
+from app.config import settings
+from app.contracts import CurrentUser
+from app.db.session import get_read_session
+from app.err import BizError, CommonErr, respond
+from app.ports import columns as columns_port
+from app.ports import files as files_port
+from app.ports import projects as projects_port
+from app.ports.authz import get_optional_user
 
 router = APIRouter(prefix="/quotas", tags=["quotas"])
 

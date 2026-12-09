@@ -13,7 +13,7 @@ from sqlalchemy import Boolean, Index, Integer, String, Text, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.db.base import (
+from app.db.base import (
     Base,
     SoftDeleteMixin,
     UTCDateTime,

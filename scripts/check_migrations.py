@@ -39,7 +39,7 @@ _RUN_TIMEOUT_S = 120
 
 
 def _env() -> dict[str, str]:
-    """子进程环境：core/auth 可能来自 sibling 的 LKM-auth 源码树。"""
+    """子进程环境：auth 可能来自 sibling 的 LKM-auth 源码树。"""
     env = os.environ.copy()
     roots = [str(REPO_ROOT)]
     if AUTH_ROOT is not None:

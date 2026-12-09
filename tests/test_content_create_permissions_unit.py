@@ -12,7 +12,7 @@ from app.modules.content import service as content_service
 from app.modules.content.boards.errors import BoardErr
 from app.modules.content.schemas import ContentItemCreate
 from app.modules.rbac.permissions import Permission
-from core.err import BizError, CommonErr
+from app.err import BizError, CommonErr
 
 
 @pytest.mark.asyncio

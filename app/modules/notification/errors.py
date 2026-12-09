@@ -1,4 +1,4 @@
-from core.err import (
+from app.err import (
     NS_NOTIFICATION,
     ErrCode,
     register,

@@ -38,10 +38,10 @@ from auth.user_dim_sync import (
     refresh_user_dim,
     sync_dim_for_ids,
 )
-from core.config import settings
-from core.db.base import Base
-from core.db.model_registry import ensure_all_models
-from core.db.user_dim import UserDim
+from app.config import settings
+from app.db.base import Base
+from app.db.model_registry import ensure_all_models
+from app.db.user_dim import UserDim
 
 # 合法 uuid7 形态的不存在 id（sync 应被 join 丢弃）。
 _MISSING_ID = uuid.UUID("00000000-0000-7000-8000-000000000999")

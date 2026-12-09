@@ -21,7 +21,7 @@ from app.modules.interaction.schemas import (
     FRIEND_STATUS_PENDING,
 )
 from app.ws import manager as ws_manager
-from core.err import BizError
+from app.err import BizError
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 

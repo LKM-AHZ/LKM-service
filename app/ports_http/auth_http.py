@@ -26,8 +26,8 @@ from typing import Any
 
 import httpx
 
-from core.config import settings
-from core.secrets import reveal
+from app.config import settings
+from app.secrets import reveal
 
 logger = logging.getLogger("lkm.auth_http")
 

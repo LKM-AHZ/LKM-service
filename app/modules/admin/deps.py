@@ -22,10 +22,10 @@ from typing import Any
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.contracts import CurrentUser
-from core.db.session import get_session
-from core.err import BizError, CommonErr
-from core.ports.authz import (
+from app.contracts import CurrentUser
+from app.db.session import get_session
+from app.err import BizError, CommonErr
+from app.ports.authz import (
     _ADMIN_AUD,
     ACCESS_TOKEN_MINUTES,
     COOKIE_NAME,
@@ -37,7 +37,7 @@ from core.ports.authz import (
     is_jti_blocked,
     resolve_via_seam,
 )
-from core.rbac_roles import session_roles_claim
+from app.rbac_roles import session_roles_claim
 
 # —— 后台 cookie 签发/校验纯基元与常量：常量契约单一事实源 core.ports.authz（auth.admin_session
 #    实现），此处原样 re-export，供既有调用方（auth_router / users / content / moderation /

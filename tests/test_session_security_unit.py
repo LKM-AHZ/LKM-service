@@ -11,7 +11,7 @@ from fastapi import Request
 from auth import admin_router, admin_session, security, service_auth
 from auth.errors import AuthErr
 from auth.models import RefreshToken
-from core.err import BizError
+from app.err import BizError
 
 
 def _stored_token(*, mfa_at=None):

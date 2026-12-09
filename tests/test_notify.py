@@ -112,7 +112,7 @@ class TestNotifyEndpoint:
         self, client: Any, monkeypatch: pytest.MonkeyPatch, notify_token: str
     ) -> None:
         from app.modules.files import notify as notify_mod
-        from core.config import settings
+        from app.config import settings
 
         monkeypatch.setattr(settings, "files_notify_token", notify_token)
         monkeypatch.setattr(notify_mod, "_enqueue_upload", _Recorder())
@@ -127,7 +127,7 @@ class TestNotifyEndpoint:
         self, client: Any, monkeypatch: pytest.MonkeyPatch, notify_token: str
     ) -> None:
         from app.modules.files import notify as notify_mod
-        from core.config import settings
+        from app.config import settings
 
         monkeypatch.setattr(settings, "files_notify_token", notify_token)
         monkeypatch.setattr(notify_mod, "_enqueue_upload", _Recorder())
@@ -143,7 +143,7 @@ class TestNotifyEndpoint:
         self, client: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         from app.modules.files import notify as notify_mod
-        from core.config import settings
+        from app.config import settings
 
         monkeypatch.setattr(settings, "files_notify_token", "")
         monkeypatch.setattr(notify_mod, "_enqueue_upload", _Recorder())
@@ -159,7 +159,7 @@ class TestNotifyEndpoint:
         self, client: Any, monkeypatch: pytest.MonkeyPatch, notify_token: str
     ) -> None:
         from app.modules.files import notify as notify_mod
-        from core.config import settings
+        from app.config import settings
 
         monkeypatch.setattr(settings, "files_notify_token", notify_token)
         recorder = _Recorder()
@@ -181,7 +181,7 @@ class TestNotifyEndpoint:
         事件回调必须识别并取出 upload_id（Phase 2-C 真实前端路径）。
         """
         from app.modules.files import notify as notify_mod
-        from core.config import settings
+        from app.config import settings
 
         monkeypatch.setattr(settings, "files_notify_token", notify_token)
         monkeypatch.setattr(settings, "s3_prefix", "files")
@@ -201,7 +201,7 @@ class TestNotifyEndpoint:
         self, client: Any, monkeypatch: pytest.MonkeyPatch, notify_token: str
     ) -> None:
         from app.modules.files import notify as notify_mod
-        from core.config import settings
+        from app.config import settings
 
         monkeypatch.setattr(settings, "files_notify_token", notify_token)
         recorder = _Recorder()
@@ -220,7 +220,7 @@ class TestNotifyEndpoint:
         self, client: Any, monkeypatch: pytest.MonkeyPatch, notify_token: str
     ) -> None:
         from app.modules.files import notify as notify_mod
-        from core.config import settings
+        from app.config import settings
 
         monkeypatch.setattr(settings, "files_notify_token", notify_token)
         recorder = _Recorder()
@@ -240,7 +240,7 @@ class TestNotifyTask:
     """notify_upload 单元：fake redis + moto S3 真实登记；标记消失 → 幂等 no-op。"""
 
     def _moto_s3_storage(self) -> tuple[Any, Any]:
-        from core.storage.s3 import S3Storage
+        from app.storage.s3 import S3Storage
 
         client = boto3.client("s3", region_name="us-east-1")
         client.create_bucket(Bucket="lkm")
@@ -250,7 +250,7 @@ class TestNotifyTask:
         self, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         import app.modules.files.tasks as notify_task
-        from core.config import settings
+        from app.config import settings
 
         monkeypatch.setattr(settings, "storage_backend", "s3")
         with mock_aws():

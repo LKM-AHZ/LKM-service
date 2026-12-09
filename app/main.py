@@ -20,33 +20,33 @@ from app.api.graphql import (
 from app.api.router import api_router
 from app.modules import registry
 from app.ws.manager import manager
-from core import clickhouse, lifecycle, messaging, user_cache_events
-from core import logging as logger
-from core import redis as redis_client
-from core.apm import init_sentry
-from core.config import settings
-from core.contracts import CurrentUser
-from core.db.init_db import init_db
-from core.db.session import (
+from app import clickhouse, lifecycle, messaging, user_cache_events
+from app import logging as logger
+from app import redis as redis_client
+from app.apm import init_sentry
+from app.config import settings
+from app.contracts import CurrentUser
+from app.db.init_db import init_db
+from app.db.session import (
     AsyncSession,
     dispose_engine,
     get_async_engine,
 )
-from core.db.session import (
+from app.db.session import (
     get_read_session as get_graphql_session,  # GraphQL 仅 Query(纯读)，避免空提交
 )
-from core.err import BizError, map_err, resp_json
-from core.metrics import setup_metrics
-from core.metrics_relay import start_reporter as start_metrics_relay_reporter
-from core.metrics_relay import stop_reporter as stop_metrics_relay_reporter
-from core.middleware import GraphQLHTTPMiddleware, install_security_middleware
-from core.ports.authz import get_optional_user
-from core.ports.verify_keys import (
+from app.err import BizError, map_err, resp_json
+from app.metrics import setup_metrics
+from app.metrics_relay import start_reporter as start_metrics_relay_reporter
+from app.metrics_relay import stop_reporter as stop_metrics_relay_reporter
+from app.middleware import GraphQLHTTPMiddleware, install_security_middleware
+from app.ports.authz import get_optional_user
+from app.ports.verify_keys import (
     start_verify_key_refresh,
     stop_verify_key_refresh,
 )
-from core.pulsar_lag import start_lag_reporter, stop_lag_reporter
-from core.tracing import (
+from app.pulsar_lag import start_lag_reporter, stop_lag_reporter
+from app.tracing import (
     instrument_sqlalchemy,
     setup_tracing,
     shutdown_tracing,

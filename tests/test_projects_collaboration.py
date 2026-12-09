@@ -49,7 +49,7 @@ from app.modules.projects.service import (
     submit_join_request,
     update_project,
 )
-from core.err import BizError
+from app.err import BizError
 from tests.conftest import AuthUser, auth_user_uid
 
 

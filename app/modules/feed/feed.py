@@ -25,11 +25,11 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.feed.schemas import FeedItem
-from core.ports import columns as columns_port
-from core.ports import content as content_port
-from core.ports import projects as projects_port
-from core.ports import qa as qa_port
-from core.ports.snapshot import get_user_display_names as _author_map
+from app.ports import columns as columns_port
+from app.ports import content as content_port
+from app.ports import projects as projects_port
+from app.ports import qa as qa_port
+from app.ports.snapshot import get_user_display_names as _author_map
 
 _PREVIEW_LEN = 150
 

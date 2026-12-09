@@ -20,8 +20,8 @@ from app.modules.search import service as search_service
 from app.modules.search import sync as search_sync
 from app.modules.search.engines import factory as engine_factory
 from app.modules.search.engines.meili import MeiliSearchEngine
-from core.config import settings
-from core.metrics import search_engine_fallback_total
+from app.config import settings
+from app.metrics import search_engine_fallback_total
 from tests.conftest import AuthUser, auth_user_uid
 from tests.fakes import FakeSearchEngine
 

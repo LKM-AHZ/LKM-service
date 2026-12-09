@@ -35,12 +35,12 @@ from app.modules.chat.schemas import (
     InviteCreateRequest,
     MemberStateIn,
 )
-from core.config import settings
-from core.db.base import now_iso
-from core.err import BizError, CommonErr
-from core.ports import chat_identity as chat_identity_port
-from core.ports import notification as notification_port
-from core.ports import reports as reports_port
+from app.config import settings
+from app.db.base import now_iso
+from app.err import BizError, CommonErr
+from app.ports import chat_identity as chat_identity_port
+from app.ports import notification as notification_port
+from app.ports import reports as reports_port
 
 
 def account_json(row: dict[str, Any], base_url: str) -> dict[str, Any]:
@@ -964,7 +964,7 @@ async def invite_to_call(
     payload 带 ``call_id``/``caller_id``：桌面端把这条通知还原成来电面板，
     只靠 ``room_id`` 既无法去重也拿不到发起人。
     """
-    from core.ports import notification as notification_port
+    from app.ports import notification as notification_port
 
     call = await _active_call(db, room_id)
     await notification_port.create(

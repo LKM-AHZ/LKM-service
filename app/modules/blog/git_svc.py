@@ -7,8 +7,8 @@ from typing import Any, cast
 import yaml
 
 from app.modules.blog.errors import BlogErr
-from core.config import settings
-from core.err import BizError, CommonErr
+from app.config import settings
+from app.err import BizError, CommonErr
 
 _SAFE_REPO_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 

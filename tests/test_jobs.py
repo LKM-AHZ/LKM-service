@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from core import jobs, messaging
+from app import jobs, messaging
 
 
 @pytest.fixture(autouse=True)

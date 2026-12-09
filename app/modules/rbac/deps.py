@@ -19,10 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.service import user_has_permission
-from core.contracts import CurrentUser
-from core.db.session import get_session
-from core.err import BizError, CommonErr
-from core.ports.authz import get_current_user
+from app.contracts import CurrentUser
+from app.db.session import get_session
+from app.err import BizError, CommonErr
+from app.ports.authz import get_current_user
 
 
 def RequirePermission(permission: Permission) -> Any:

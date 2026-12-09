@@ -16,8 +16,8 @@ from app.modules.content.errors import ContentErr
 from app.modules.content.events import enqueue_content_event
 from app.modules.content.models import ContentItem
 from app.modules.content.repository import BoardRepository, ContentItemRepository
-from core.cache import bump_collection_version
-from core.metrics import post_created_total
+from app.cache import bump_collection_version
+from app.metrics import post_created_total
 
 
 async def _ensure_qa_board(db: AsyncSession) -> uuid.UUID:

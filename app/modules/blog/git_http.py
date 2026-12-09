@@ -13,10 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.blog import backfill, git_svc
 from app.modules.blog.models import BlogSeries
-from core.config import settings
-from core.db.session import get_read_session, new_session
-from core.err import BizError, CommonErr
-from core.ports.users import verify_password
+from app.config import settings
+from app.db.session import get_read_session, new_session
+from app.err import BizError, CommonErr
+from app.ports.users import verify_password
 
 logger = logging.getLogger(__name__)
 

@@ -16,9 +16,9 @@ from typing import Any
 
 import pytest
 
-import core.redis as redis_mod
-from core import outbox_relay
-from core.config import settings
+import app.redis as redis_mod
+from app import outbox_relay
+from app.config import settings
 
 
 @pytest.fixture(autouse=True)

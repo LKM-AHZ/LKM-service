@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm.collections import InstrumentedList
 
 from app.modules.blog.models import BlogSeriesStatus
-from core.contracts import ProfileInfo
+from app.contracts import ProfileInfo
 
 # ---- request schemas ----
 

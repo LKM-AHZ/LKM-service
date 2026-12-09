@@ -31,15 +31,15 @@ from app.modules.notification.service import (
     is_type_enabled,
 )
 from app.ws.broker import publish_notification
-from core.config import settings
-from core.db.session import new_worker_session as new_session
-from core.messaging import SUB_NOTIFICATION
-from core.ports import comment as comment_port
-from core.ports import content as content_port
-from core.ports import interaction as interaction_port
-from core.ports import qa as qa_port
-from core.ports.snapshot import get_user_snapshot
-from core.task_registry import register_task
+from app.config import settings
+from app.db.session import new_worker_session as new_session
+from app.messaging import SUB_NOTIFICATION
+from app.ports import comment as comment_port
+from app.ports import content as content_port
+from app.ports import interaction as interaction_port
+from app.ports import qa as qa_port
+from app.ports.snapshot import get_user_snapshot
+from app.task_registry import register_task
 
 logger = logging.getLogger(__name__)
 

@@ -18,7 +18,7 @@ import pytest
 
 import auth.user_http as user_http
 from auth.circuit_breaker import CircuitBreaker, auth_http_breaker
-from core.config import settings
+from app.config import settings
 
 
 class _Clock:

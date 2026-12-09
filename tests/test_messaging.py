@@ -12,12 +12,12 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from prometheus_client import REGISTRY
 
-from core import messaging, worker_dlq
-from core.bus import consumer as bus_consumer
-from core.bus import runtime as bus_runtime
-from core.bus import schema as bus_schema
-from core.bus import topics as bus_topics
-from core.config import settings
+from app import messaging, worker_dlq
+from app.bus import consumer as bus_consumer
+from app.bus import runtime as bus_runtime
+from app.bus import schema as bus_schema
+from app.bus import topics as bus_topics
+from app.config import settings
 from tests.fakes import InMemoryTransport
 
 

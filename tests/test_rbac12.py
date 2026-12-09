@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from sqlalchemy.dialects import postgresql
 
-import core.rbac_roles as rbac_roles
+import app.rbac_roles as rbac_roles
 from app.modules.content.boards.router import owner_update_board
 from app.modules.content.boards.schemas import BoardUpdate
 from app.modules.rbac.permissions import Permission
@@ -20,9 +20,9 @@ from auth.router import _ActivateRolesRequest, activate_roles
 from auth.service_auth import hash_refresh_token, refresh_access_token
 from auth.service_authz import CAUSE_SESSION_REVOKED, authorize_user
 from auth.service_roles import list_users_for_role, set_user_role
-from core.contracts import CurrentUser
-from core.err import BizError, CommonErr
-from core.rbac_roles import (
+from app.contracts import CurrentUser
+from app.err import BizError, CommonErr
+from app.rbac_roles import (
     SeparationConstraint,
     _validate_hierarchy,
     activated_roles,

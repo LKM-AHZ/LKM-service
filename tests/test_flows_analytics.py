@@ -16,7 +16,7 @@ from app.flows.analytics import (
     analytics_export_flow,
     orchestrate_analytics_export,
 )
-from core.flows import analytics_body
+from app.flows import analytics_body
 
 
 async def should_call_moved_export_bodies(monkeypatch: pytest.MonkeyPatch) -> None:

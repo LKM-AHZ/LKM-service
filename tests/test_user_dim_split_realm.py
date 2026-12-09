@@ -19,7 +19,7 @@ from auth.user_dim_sync import (
     refresh_user_dim,
     sync_dim_for_ids,
 )
-from core.db.user_dim import UserDim
+from app.db.user_dim import UserDim
 
 
 async def _mk_user(

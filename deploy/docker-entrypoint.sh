@@ -11,4 +11,4 @@ if [ "$#" -eq 0 ]; then
     exit 1
 fi
 
-exec python -m core.secrets_bootstrap "$@"
+exec python -m app.secrets_bootstrap "$@"

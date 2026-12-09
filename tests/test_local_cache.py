@@ -3,7 +3,7 @@
 import asyncio
 from typing import Any
 
-import core.local_cache as local_cache
+import app.local_cache as local_cache
 
 
 async def test_set_get_roundtrip() -> None:

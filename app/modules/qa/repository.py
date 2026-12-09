@@ -11,7 +11,7 @@ import uuid
 from sqlalchemy import case, func, select
 
 from app.modules.qa.models import QAAnswer, QAQuestion, QAQuestionImage
-from core.db.repository import AsyncRepository
+from app.db.repository import AsyncRepository
 
 
 class QAQuestionRepository(AsyncRepository[QAQuestion]):

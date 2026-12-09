@@ -29,9 +29,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.feed import feed as feed_src
 from app.modules.feed.models import FeedFanoutState, FeedItemMaterialized
 from app.modules.feed.schemas import FeedItem
-from core.cache import cache_get, cache_set, make_key
-from core.config import settings
-from core.ports import interaction as interaction_port
+from app.cache import cache_get, cache_set, make_key
+from app.config import settings
+from app.ports import interaction as interaction_port
 
 logger = logging.getLogger(__name__)
 

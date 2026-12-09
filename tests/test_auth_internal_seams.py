@@ -16,9 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth.models import AuditLog, Profile, User
 from auth.security import hashpwd
 from auth.service_authz import grant_exam_unlock
-from core.config import settings
-from core.db.base import now_iso
-from core.secrets import reveal
+from app.config import settings
+from app.db.base import now_iso
+from app.secrets import reveal
 from tests.conftest import DB, Client
 
 

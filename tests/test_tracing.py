@@ -18,9 +18,9 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
 
-from core import logging as lkm_logging
-from core import tracing
-from core.config import settings
+from app import logging as lkm_logging
+from app import tracing
+from app.config import settings
 
 
 def _fresh_app() -> FastAPI:

@@ -59,13 +59,13 @@ from app.modules.exam.service import (
     start_trial,
     submit_attempt,
 )
-from core.cache import (
+from app.cache import (
     bump_collection_version,
     cached_read,
     collection_version,
     make_key,
 )
-from core.common import (
+from app.common import (
     ApiResp,
     ListData,
     ModuleStatus,
@@ -73,10 +73,10 @@ from core.common import (
     PaginateDep,
     PaginateParams,
 )
-from core.contracts import CurrentUser
-from core.db.session import get_read_session, get_session
-from core.err import respond
-from core.ports.authz import RequireLevel, get_current_user
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import respond
+from app.ports.authz import RequireLevel, get_current_user
 
 
 def _status() -> ModuleStatus:

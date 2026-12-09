@@ -22,7 +22,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.db.base import (  # 注意是 db.base 不是 db.models
+from app.db.base import (  # 注意是 db.base 不是 db.models
     Base,
     UTCDateTime,
     UUIDPrimaryKeyMixin,

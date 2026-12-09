@@ -19,9 +19,9 @@ from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access
 from app.modules.admin.models import RolePermission
 from app.modules.rbac.permissions import Permission
 from auth.models import Profile, User
-from core.config import settings
-from core.db.event_failure import EventFailure
-from core.db.outbox import OutboxMessage
+from app.config import settings
+from app.db.event_failure import EventFailure
+from app.db.outbox import OutboxMessage
 from tests.conftest import DB, Client
 
 

@@ -13,9 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.service import user_permissions
-from core.contracts import CurrentUser
-from core.db.session import get_session
-from core.err import respond
+from app.contracts import CurrentUser
+from app.db.session import get_session
+from app.err import respond
 
 from .deps import require_admin
 from .permissions import require_permission

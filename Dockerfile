@@ -21,8 +21,8 @@ COPY --from=builder /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONPATH="/app"
 
-# **跨仓库只走网络，不走 import**：本镜像不含 auth 源码。core 由本仓自带
-# （COPY . . 带入），auth 域的 9 个端口由 app/ports_http 经 HTTP 缝调
+# **跨仓库只走网络，不走 import**：本镜像不含 auth 源码。app/（已含原 core 底座）
+# 由 COPY . . 带入，auth 域的 9 个端口由 app/ports_http 经 HTTP 缝调
 # auth 服务的 /auth/internal/*。故不再有 lkm_auth 构建上下文。
 COPY . .
 

@@ -7,7 +7,7 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from core import lifecycle
+from app import lifecycle
 
 
 @pytest.fixture(autouse=True)

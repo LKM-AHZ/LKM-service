@@ -35,7 +35,7 @@ from auth.bot_sso import (
     mint_ticket,
 )
 from auth.models import User
-from core.config import settings
+from app.config import settings
 from tests.conftest import DB, Client, auth_user_uid
 
 _INTERNAL_PATH = "/api/v1/auth/internal/bot-ticket"

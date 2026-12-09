@@ -57,7 +57,7 @@ filterwarnings = [
 
 [tool.coverage.run]
 # 只统计业务代码；scripts/、tests/、alembic/ 不进覆盖率口径。
-source = ["app", "auth", "core", "boot"]
+source = ["app", "boot"]
 
 [tool.coverage.report]
 # 只列未覆盖行：不 skip 的话 term 报告会把每个文件的所有行刷一遍。
@@ -70,7 +70,7 @@ exclude_lines = [
 ]
 
 [tool.basedpyright]
-include = ["core", "app", "auth"]
+include = ["app", "boot"]
 typeCheckingMode = "standard"
 reportOverlappingOverload = false
 reportUnknownArgumentType = true
@@ -112,10 +112,10 @@ line-length = 88
 target-version = "py313"
 extend-exclude = ["alembic", "blog_repos"]
 
-# core/auth 拆到 LKM-auth 仓后是从 config 目录之外扫描的；固定一方包，避免 isort
+# auth 在 LKM-auth 仓、从 config 目录之外扫描；固定一方包，避免 isort
 # 把它们当第三方重排（与 CI 的并排检出、本地 sibling 两种布局一致）。
 [tool.ruff.lint.isort]
-known-first-party = ["app", "boot", "core", "auth"]
+known-first-party = ["app", "boot"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "UP", "B", "RUF", "SIM", "ASYNC", "PERF", "ANN"]
@@ -131,15 +131,15 @@ extend-immutable-calls = [
     "fastapi.Depends", "fastapi.Security",
     "fastapi.Query", "fastapi.Path", "fastapi.Header",
     "fastapi.Cookie", "fastapi.Body", "fastapi.Form", "fastapi.File",
-    "core.ports.authz.RequireLevel",
-    "core.ports.admin_guard.require_admin_2fa",
+    "app.ports.authz.RequireLevel",
+    "app.ports.admin_guard.require_admin_2fa",
     "app.modules.rbac.deps.RequirePermission",
-    "core.common.PaginateDep",
+    "app.common.PaginateDep",
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["ANN"]  # 测试函数不强制返回类型标注
-"tests/conftest.py" = ["E402"]  # 先把 LKM-auth 源码树注入 sys.path，再导入 auth/core
+"tests/conftest.py" = ["E402"]  # 先把 LKM-auth 源码树注入 sys.path，再导入 auth
 "main.py" = ["F401"]       # from boot.backend import app 是 uvicorn 入口
 
 [tool.ruff.format]
@@ -156,20 +156,73 @@ exclude = ["tests"]
 # 架构边界门禁。
 # **跨仓库只走网络，不走 import**：auth 已不在本仓（独立仓 LKM-auth），本仓任何
 # 模块都不得 import auth——跨仓能力一律经 app/ports_http 的 HTTP 缝调用。
-# 允许：app → core、boot → {app, core}；
-# 禁止：core → {app, auth, boot}；app/boot → auth（跨仓，禁止 import）。
+# 原独立 core 包已并入 app/，故「core 不依赖 app」这条契约改为「底座不依赖业务层」：
+# 允许：业务层 → 底座、boot → app；
+# 禁止：底座 → 业务层；app/boot → auth（跨仓，禁止 import）。
 [tool.importlinter]
-root_packages = ["core", "app", "boot"]
+root_packages = ["app", "boot"]
 # auth 在独立仓 LKM-auth，不在本仓的 PYTHONPATH 上。声明为外部包后，下面的
 # forbidden 契约才能检查「本仓任何模块都不得 import auth」——这是「跨仓库只走网络」
 # 的机器强制：一旦有人写 `import auth`，CI 立刻失败。
 include_external_packages = true
 
+# 底座 = 原 core 的顶层模块与子包（现位于 app/ 下）。它们不认识业务域，
+# 业务规则只允许单向流入底座（业务层 → 底座），不得反向。
 [[tool.importlinter.contracts]]
-name = "边界: core 不依赖 app/auth/boot"
+name = "边界: 底座不依赖业务层"
 type = "forbidden"
-source_modules = ["core"]
-forbidden_modules = ["app", "auth", "boot"]
+source_modules = [
+    "app.apm",
+    "app.bloom",
+    "app.cache",
+    "app.cache_lock",
+    "app.clickhouse",
+    "app.client_ip",
+    "app.common",
+    "app.config",
+    "app.counters",
+    "app.err",
+    "app.event_contract",
+    "app.internal_auth",
+    "app.jobs",
+    "app.lifecycle",
+    "app.local_cache",
+    "app.logging",
+    "app.messaging",
+    "app.metrics",
+    "app.metrics_relay",
+    "app.middleware",
+    "app.outbox_relay",
+    "app.pulsar_lag",
+    "app.rbac_roles",
+    "app.redis",
+    "app.scheduler",
+    "app.secrets",
+    "app.secrets_bootstrap",
+    "app.singleflight",
+    "app.task_registry",
+    "app.tracing",
+    "app.user_cache",
+    "app.user_cache_events",
+    "app.wire",
+    "app.worker",
+    "app.worker_dlq",
+    "app.bus",
+    "app.db",
+    "app.plugins",
+    "app.ports",
+    "app.storage",
+]
+forbidden_modules = [
+    "app.modules",
+    "app.api",
+    "app.ws",
+    "app.flows",
+    "app.bootstrap",
+    "app.main",
+    "app.ports_http",
+    "boot",
+]
 allow_indirect_imports = "false"
 
 [[tool.importlinter.contracts]]
@@ -180,13 +233,13 @@ forbidden_modules = ["auth", "boot"]
 allow_indirect_imports = "false"
 
 [[tool.importlinter.contracts]]
-name = "边界: boot 不依赖 auth（跨仓只走网络）"
+name = "边界: boot 不依赖 auth（跨仓库只走网络）"
 type = "forbidden"
 source_modules = ["boot"]
 forbidden_modules = ["auth"]
 allow_indirect_imports = "false"
 
-# rbac 是业务侧共享鉴权原语；对象存储抽象位于 core.storage。
+# rbac 是业务侧共享鉴权原语；对象存储抽象位于 app.storage。
 [[tool.importlinter.contracts]]
 name = "边界: 业务模块间不任意依赖(须走公共API/白名单)"
 type = "forbidden"

@@ -1,7 +1,7 @@
 """
 裸 SQL 门禁：业务代码走 ORM，裸 SQL 只留 DDL/探活/ClickHouse（M 类 CI 门禁）。
 口径见 ``DEVELOPMENT.md``「类型门禁与 lint」：LKM-service 的 PostgreSQL 访问统一经
-SQLAlchemy ORM 与 :class:`core.db.repository.AsyncRepository`。裸 SQL 会绕开软删过滤等
+SQLAlchemy ORM 与 :class:`app.db.repository.AsyncRepository`。裸 SQL 会绕开软删过滤等
 横切逻辑、绕开分层契约（service 只 flush、sqlalchemy import 收口在 db 层），也拿不到
 ORM 的类型安全。
 本脚本以 AST 静态扫描（零依赖、不需要数据库）拦截两类回潮：
@@ -30,22 +30,31 @@ from _repo_paths import auth_repo_root  # noqa: E402
 
 AUTH_ROOT = auth_repo_root()
 
-# core / auth / app 均为顶层包与生产代码，同受裸 SQL 门禁约束。
-# core/auth 在 LKM-auth 仓：(路径基准, 扫描根)，基准用于还原 ALLOWLIST 的相对路径。
+# app / auth 均为顶层包与生产代码，同受裸 SQL 门禁约束。
+# 两侧都已无独立 core/（service 侧底座并入 app/，auth 侧并入其 auth/）：
+# (路径基准, 扫描根)，基准用于还原 ALLOWLIST 的相对路径。
 SCAN_ROOTS: list[tuple[Path, Path]] = [(REPO_ROOT, REPO_ROOT / "app")]
 if AUTH_ROOT is not None:
-    SCAN_ROOTS += [(AUTH_ROOT, AUTH_ROOT / "core"), (AUTH_ROOT, AUTH_ROOT / "auth")]
+    SCAN_ROOTS += [(AUTH_ROOT, AUTH_ROOT / "auth")]
 
+# 键为「相对各自路径基准」的 posix 路径：本仓条目相对 REPO_ROOT，auth 条目相对 AUTH_ROOT。
+# 两仓的原 core/* 都已并入各自的 app/ 与 auth/（见 app/db、app/clickhouse.py、app/flows/）。
 ALLOWLIST: dict[str, str] = {
-    "core/db/init_db.py": "建表/索引/扩展装配与 TimescaleDB 策略，DDL 无法 ORM 化",
-    "core/db/shared_objects.py": "库级共享对象（pg_trgm / uuid_generate_v7）DDL，无法 ORM 化",
-    "core/db/base.py": "uuid_generate_v7() 作为列 server_default",
+    # 本仓（原 core/* 已并入 app/*）
+    "app/db/init_db.py": "建表/索引/扩展装配与 TimescaleDB 策略，DDL 无法 ORM 化",
+    "app/db/shared_objects.py": "库级共享对象（pg_trgm / uuid_generate_v7）DDL，无法 ORM 化",
+    "app/db/base.py": "uuid_generate_v7() 作为列 server_default",
+    "app/clickhouse.py": "ClickHouse 专用 client，无 ORM",
+    "app/flows/ops_daily_body.py": "ClickHouse 按日聚合查询，无 ORM",
+    "app/modules/health/router.py": "业务库探活 SELECT 1",
+    "app/modules/admin/analytics_router.py": "ClickHouse 查询，无 ORM",
+    # LKM-auth 仓（原 core/* 已并入其 auth/*）
+    "auth/db/shared_objects.py": "库级共享对象（pg_trgm / uuid_generate_v7）DDL，无法 ORM 化",
+    "auth/db/base.py": "uuid_generate_v7() 作为列 server_default",
     "auth/db/init.py": "审计 hypertable 的扩展与建表装配 DDL",
     "auth/health.py": "auth 库探活 SELECT 1",
-    "app/modules/health/router.py": "业务库探活 SELECT 1",
-    "core/clickhouse.py": "ClickHouse 专用 client，无 ORM",
-    "core/flows/ops_daily_body.py": "ClickHouse 按日聚合查询，无 ORM（B3 从 app/flows 下沉）",
-    "app/modules/admin/analytics_router.py": "ClickHouse 查询，无 ORM",
+    "auth/clickhouse.py": "ClickHouse 专用 client，无 ORM",
+    "auth/flows/ops_daily_body.py": "ClickHouse 按日聚合查询，无 ORM",
 }
 
 #: 裸 SQL 语句前导关键字；按空白（空格/换行/制表）而非字面空格匹配分隔符——三引号 SQL 的

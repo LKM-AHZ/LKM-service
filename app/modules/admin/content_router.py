@@ -13,13 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.content import ContentItemInfo
 from app.modules.rbac.permissions import Permission
-from core.client_ip import client_ip
-from core.common import ApiResp, PageData, PaginateDep, PaginateParams
-from core.contracts import CurrentUser
-from core.db.session import get_session
-from core.err import respond
-from core.ports import content_admin as content_port
-from core.ports.audit import record_audit
+from app.client_ip import client_ip
+from app.common import ApiResp, PageData, PaginateDep, PaginateParams
+from app.contracts import CurrentUser
+from app.db.session import get_session
+from app.err import respond
+from app.ports import content_admin as content_port
+from app.ports.audit import record_audit
 
 from .deps import require_admin, require_admin_2fa
 from .permissions import require_permission

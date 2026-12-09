@@ -21,9 +21,9 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import StaticPool
 
-from core.config import settings
-from core.db.base import Base
-from core.db.model_registry import ensure_all_models
+from app.config import settings
+from app.db.base import Base
+from app.db.model_registry import ensure_all_models
 
 
 def _load_migration_module(path: Path):

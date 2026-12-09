@@ -27,7 +27,7 @@ from app.modules.content.articles.schemas import (
     CategoryCreate,
     CategoryOut,
 )
-from core.cache import (
+from app.cache import (
     TTL_ITEM_S,
     TTL_LIST_S,
     bump_collection_version,
@@ -36,14 +36,14 @@ from core.cache import (
     collection_version,
     make_key,
 )
-from core.common import PageData, paginate_offset, paginate_pages
-from core.contracts import ProfileInfo, profile_info_from_snap
-from core.db.base import now_iso
-from core.db.repo import get_or_raise
-from core.db.repository import DbSession
-from core.err import BizError, CommonErr
-from core.ports import points as points_port
-from core.ports.snapshot import get_user_snapshot_batch
+from app.common import PageData, paginate_offset, paginate_pages
+from app.contracts import ProfileInfo, profile_info_from_snap
+from app.db.base import now_iso
+from app.db.repo import get_or_raise
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
+from app.ports import points as points_port
+from app.ports.snapshot import get_user_snapshot_batch
 
 # 默认阅读速度：中文约 300 字/分钟
 READING_SPEED_CPS = 300

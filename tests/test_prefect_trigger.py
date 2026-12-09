@@ -13,7 +13,7 @@ import pytest
 
 from auth import tasks as auth_tasks
 from auth import user_dim_sync
-from core.config import settings
+from app.config import settings
 
 
 @pytest.fixture

@@ -31,9 +31,9 @@ from app.modules.interaction.models import (
     UserFollow,
     UserRelationship,
 )
-from core.db.base import now_iso
-from core.db.repository import AsyncRepository, DbSession
-from core.ports import content as content_port
+from app.db.base import now_iso
+from app.db.repository import AsyncRepository, DbSession
+from app.ports import content as content_port
 
 
 class InteractionContentItemRepository:

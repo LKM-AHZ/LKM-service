@@ -11,7 +11,7 @@ from pydantic import (
 )
 
 from app.modules.files.models import FileClassification
-from core.common import parse_tags
+from app.common import parse_tags
 
 
 class FileCreate(BaseModel):

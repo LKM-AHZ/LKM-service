@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import auth.models  # noqa: F401
 from auth.errors import AuthErr
 from auth.models import PasskeyCredential
-from core.err import BizError
+from app.err import BizError
 
 
 @pytest.fixture

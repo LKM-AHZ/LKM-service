@@ -44,8 +44,8 @@ from app.modules.columns.service import (
 from auth.errors import AuthErr
 from auth.models import AuditLog
 from auth.security import create_access_token
-from core.db.base import now_iso
-from core.err import BizError, CommonErr
+from app.db.base import now_iso
+from app.err import BizError, CommonErr
 from tests.conftest import AuthUser, auth_user_uid
 
 

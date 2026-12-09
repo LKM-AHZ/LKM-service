@@ -25,8 +25,8 @@ boards / articleCategories）与 REST ``/api/v1/health``；以及一组低频 au
 
 from locust import HttpUser, between, task
 
-from core.config import settings
-from core.secrets import reveal
+from app.config import settings
+from app.secrets import reveal
 
 # auth 登录探测：密码登录走 Redis 限流，负载下多数会被限流拒(ACCOUNT_LOCKED)，属预期。
 # 凭据一律从环境取——明文密码写进仓库等于把 bench 账号密码公开（会被 secret scanner 抓，

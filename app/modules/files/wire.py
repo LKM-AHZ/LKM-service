@@ -12,7 +12,7 @@ import uuid
 import msgspec
 
 from app.modules.files.schemas import FileInfo
-from core.common import PageData
+from app.common import PageData
 
 
 class FileInfoWire(msgspec.Struct):

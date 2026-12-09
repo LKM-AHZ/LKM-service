@@ -10,10 +10,10 @@ from typing import Any
 import pytest
 
 from app.flows.ops_daily import _collect, orchestrate_ops_daily
-from core import clickhouse
-from core.flows import ops_daily_body
-from core.messaging import SUB_JOBS
-from core.task_registry import ensure_tasks_registered, handlers_for
+from app import clickhouse
+from app.flows import ops_daily_body
+from app.messaging import SUB_JOBS
+from app.task_registry import ensure_tasks_registered, handlers_for
 
 
 async def test_collect_calls_moved_report_body(monkeypatch: pytest.MonkeyPatch) -> None:

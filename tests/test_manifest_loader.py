@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from core.plugins.manifest import (
+from app.plugins.manifest import (
     MANIFEST_FILENAME,
     Manifest,
     ManifestError,

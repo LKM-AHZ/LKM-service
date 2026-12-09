@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-import core.redis as redis_mod
-from core.config import settings
+import app.redis as redis_mod
+from app.config import settings
 
 
 @pytest.fixture(autouse=True)

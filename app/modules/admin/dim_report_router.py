@@ -11,16 +11,16 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.rbac.permissions import Permission
-from core.common import (
+from app.common import (
     ApiResp,
     PageData,
     PaginateDep,
     PaginateParams,
     paginate_pages,
 )
-from core.contracts import CurrentUser
-from core.db.session import get_read_session
-from core.err import respond
+from app.contracts import CurrentUser
+from app.db.session import get_read_session
+from app.err import respond
 
 from .deps import require_admin
 from .dim_report import list_user_dim

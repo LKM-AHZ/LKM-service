@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.comment.errors import CommentErr
 from app.modules.comment.models import ContentComment
-from core.err import BizError
+from app.err import BizError
 
 
 @dataclass(frozen=True)

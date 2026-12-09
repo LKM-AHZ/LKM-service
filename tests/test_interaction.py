@@ -25,7 +25,7 @@ from app.modules.interaction.service import (
     unwatch_post,
     watch_post,
 )
-from core.err import BizError
+from app.err import BizError
 from tests.conftest import auth_user_uid
 
 # 不存在的 content id（uuid 形态），用于未命中路径。

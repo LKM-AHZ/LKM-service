@@ -14,13 +14,13 @@ from starlette.responses import Response
 from app.modules.feed.schemas import FeedResponse
 from app.modules.feed.service import get_timeline
 from app.modules.feed.wire import to_wire
-from core.common import ApiResp
-from core.config import settings
-from core.contracts import CurrentUser
-from core.db.session import get_read_session
-from core.err import respond
-from core.ports.authz import get_optional_user
-from core.wire import msgspec_ok
+from app.common import ApiResp
+from app.config import settings
+from app.contracts import CurrentUser
+from app.db.session import get_read_session
+from app.err import respond
+from app.ports.authz import get_optional_user
+from app.wire import msgspec_ok
 
 timeline_router = APIRouter(prefix="/timeline", tags=["timeline"])
 

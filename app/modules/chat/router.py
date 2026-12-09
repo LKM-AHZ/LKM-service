@@ -37,11 +37,11 @@ from app.modules.chat.schemas import (
 from app.modules.e2ee import register_group_device
 from app.ports_http.session import auth_read_session as get_chat_auth_read_session
 from app.ports_http.session import auth_write_session as get_chat_auth_session
-from core.contracts import CurrentUser
-from core.db.session import get_read_session, get_session
-from core.err import BizError, CommonErr
-from core.ports import chat_identity as chat_identity_port
-from core.ports.authz import RequireLevel, get_current_user
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import BizError, CommonErr
+from app.ports import chat_identity as chat_identity_port
+from app.ports.authz import RequireLevel, get_current_user
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 admin_router = APIRouter(prefix="/admin/chat", tags=["admin-chat"])

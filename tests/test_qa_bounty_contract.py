@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from app.modules.qa.errors import QaErr
 from app.modules.qa.images import _webp
 from app.modules.qa.schemas import AnswerCreate, QuestionCreate
-from core.err import BizError
+from app.err import BizError
 
 
 def _question(**changes: object) -> QuestionCreate:

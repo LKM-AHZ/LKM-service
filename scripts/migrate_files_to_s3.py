@@ -11,8 +11,8 @@ import asyncio
 import hashlib
 from pathlib import Path
 
-from core.config import settings
-from core.storage.factory import get_storage
+from app.config import settings
+from app.storage.factory import get_storage
 
 
 def _local_files(root: Path) -> list[Path]:

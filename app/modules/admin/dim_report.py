@@ -35,7 +35,7 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.db.user_dim import UserDim
+from app.db.user_dim import UserDim
 
 from .schemas import DimUserRow
 

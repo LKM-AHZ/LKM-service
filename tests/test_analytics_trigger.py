@@ -12,8 +12,8 @@ from typing import Any
 import pytest
 
 from auth import tasks as auth_tasks
-from core.config import settings
-from core.flows import analytics_body
+from app.config import settings
+from app.flows import analytics_body
 
 
 @pytest.fixture

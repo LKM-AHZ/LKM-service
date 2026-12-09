@@ -58,12 +58,12 @@ from app.modules.publisher.schemas import (
     TagRecordOut,
     VerifiedDomainOut,
 )
-from core.config import settings
-from core.contracts import UserSnapshot
-from core.db.base import now_iso
-from core.err import BizError, CommonErr
-from core.ports import content as content_port
-from core.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
+from app.config import settings
+from app.contracts import UserSnapshot
+from app.db.base import now_iso
+from app.err import BizError, CommonErr
+from app.ports import content as content_port
+from app.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
 
 #: 已知发布者开关（与 desktop 的 ``publisherFeatureFlags`` 一致）。
 KNOWN_FEATURE_FLAGS = frozenset({"followRequiresApproval", "postsRequireFollow"})

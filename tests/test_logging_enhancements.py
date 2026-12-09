@@ -12,8 +12,8 @@ from collections.abc import Iterator
 
 import pytest
 
-from core import logging as lkm_logging
-from core.config import settings
+from app import logging as lkm_logging
+from app.config import settings
 
 
 def _record(level: int = logging.ERROR, msg: str = "boom") -> logging.LogRecord:

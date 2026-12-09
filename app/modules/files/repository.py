@@ -18,10 +18,10 @@ from sqlalchemy.orm import aliased
 
 from app.modules.files.errors import FileErr
 from app.modules.files.models import FileStatus, LibraryFile, UploadSession
-from core.contracts import CurrentUser
-from core.db.repository import AsyncRepository
-from core.err import BizError
-from core.ports import projects as projects_port
+from app.contracts import CurrentUser
+from app.db.repository import AsyncRepository
+from app.err import BizError
+from app.ports import projects as projects_port
 
 
 class UploadSessionRepository(AsyncRepository[UploadSession]):

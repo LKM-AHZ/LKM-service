@@ -2,10 +2,10 @@ from typing import Any
 
 from sqlalchemy import select
 
-from core import messaging, worker_dlq
-from core.config import settings
-from core.db.dlq import DlqMessage
-from core.db.outbox import OUTBOX_PENDING, OUTBOX_PUBLISHED, OutboxMessage
+from app import messaging, worker_dlq
+from app.config import settings
+from app.db.dlq import DlqMessage
+from app.db.outbox import OUTBOX_PENDING, OUTBOX_PUBLISHED, OutboxMessage
 
 
 def test_make_model_maps_payload() -> None:

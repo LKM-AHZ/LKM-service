@@ -25,7 +25,7 @@ from app.modules.points.service import (
     list_ledger,
     list_tasks,
 )
-from core.common import (
+from app.common import (
     ApiResp,
     ListData,
     ModuleStatus,
@@ -34,10 +34,10 @@ from core.common import (
     PaginateParams,
     paginate_pages,
 )
-from core.contracts import CurrentUser
-from core.db.session import get_read_session, get_session
-from core.err import respond
-from core.ports.authz import get_current_user
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import respond
+from app.ports.authz import get_current_user
 
 
 def _status() -> ModuleStatus:

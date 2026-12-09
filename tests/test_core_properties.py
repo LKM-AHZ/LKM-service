@@ -6,9 +6,9 @@ import uuid
 from hypothesis import given
 from hypothesis import strategies as st
 
-from core.cache import make_key
-from core.common import paginate_offset, paginate_pages, parse_tags
-from core.counters import COUNTER_FIELDS, counter_key, parse_counter_key
+from app.cache import make_key
+from app.common import paginate_offset, paginate_pages, parse_tags
+from app.counters import COUNTER_FIELDS, counter_key, parse_counter_key
 
 
 @given(

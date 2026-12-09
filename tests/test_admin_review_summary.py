@@ -13,7 +13,7 @@ from app.modules.content.models import BoardApplication
 from app.modules.files.models import LibraryFile
 from app.modules.projects.models import ProjectApplication
 from auth.models import Profile, User
-from core.db.base import now_iso
+from app.db.base import now_iso
 from tests.conftest import DB, Client
 
 

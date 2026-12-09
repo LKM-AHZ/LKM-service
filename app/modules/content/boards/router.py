@@ -34,19 +34,19 @@ from app.modules.content.models import Board
 from app.modules.rbac.deps import RequirePermission
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.service import check_owner, user_has_permission
-from core.common import (
+from app.common import (
     ApiResp,
     ModuleStatus,
     PageData,
     PaginateDep,
     PaginateParams,
 )
-from core.contracts import CurrentUser
-from core.db.repository import VersionConflictError
-from core.db.session import get_read_session, get_session
-from core.err import BizError, CommonErr, ErrCode, respond
-from core.ports import admin_guard as admin_guard_port
-from core.ports.authz import get_current_user
+from app.contracts import CurrentUser
+from app.db.repository import VersionConflictError
+from app.db.session import get_read_session, get_session
+from app.err import BizError, CommonErr, ErrCode, respond
+from app.ports import admin_guard as admin_guard_port
+from app.ports.authz import get_current_user
 
 CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
 # 危险操作（审核通过/驳回等破坏性写操作）：需已通过 2FA 且信任未过期（1 小时）；

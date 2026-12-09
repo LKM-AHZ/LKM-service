@@ -18,8 +18,8 @@ from auth.deps import CurrentUser
 from auth.errors import AuthErr
 from auth.schemas import RefreshRequest
 from auth.security import create_access_token, decode_access_token
-from core.config import settings
-from core.err import BizError
+from app.config import settings
+from app.err import BizError
 
 
 @pytest.fixture(autouse=True)

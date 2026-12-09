@@ -1,4 +1,4 @@
-from core.err import NS_FILES, ErrCode, register
+from app.err import NS_FILES, ErrCode, register
 
 
 class FileErr(ErrCode):

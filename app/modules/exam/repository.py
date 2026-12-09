@@ -28,9 +28,9 @@ from app.modules.exam.models import (
     ExamTrial,
     ExamWrongAnswer,
 )
-from core.db.base import now_iso
-from core.db.repository import AsyncRepository
-from core.err import BizError
+from app.db.base import now_iso
+from app.db.repository import AsyncRepository
+from app.err import BizError
 
 
 def _question_options() -> tuple[Any, ...]:

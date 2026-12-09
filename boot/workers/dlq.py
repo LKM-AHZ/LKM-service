@@ -10,7 +10,7 @@ from boot.assemble import assemble
 
 assemble()
 
-from core.worker_dlq import consume_dlq  # noqa: E402
+from app.worker_dlq import consume_dlq  # noqa: E402
 
 
 async def _main() -> None:

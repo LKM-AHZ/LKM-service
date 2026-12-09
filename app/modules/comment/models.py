@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import ForeignKey, Index, Integer, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from core.db.base import (  # 注意是 db.base 不是 db.models
+from app.db.base import (  # 注意是 db.base 不是 db.models
     Base,
     SoftDeleteMixin,
     UTCDateTime,

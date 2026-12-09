@@ -28,8 +28,8 @@ from auth.service_auth import (
     store_refresh_token,
 )
 from auth.service_authz import authorize_user
-from core.db.base import now_iso
-from core.err import BizError
+from app.db.base import now_iso
+from app.err import BizError
 
 _PASSWORD = "secret123456"
 

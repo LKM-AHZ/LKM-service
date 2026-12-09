@@ -4,8 +4,8 @@ import asyncio
 import logging
 
 from boot.assemble import assemble
-from core.logging import setup_logging
-from core.worker import run_default_worker
+from app.logging import setup_logging
+from app.worker import run_default_worker
 
 assemble()
 

@@ -14,7 +14,7 @@ from app.modules.calendar import service
 from app.modules.calendar.errors import CalendarErr
 from app.modules.calendar.schemas import EventCreate, EventUpdate, RecurrenceIn
 from app.modules.interaction.models import UserFollow
-from core.err import BizError
+from app.err import BizError
 from tests.conftest import AuthUser, auth_user_uid
 
 UTC = datetime.UTC

@@ -7,8 +7,8 @@ import pytest
 
 from app.modules.content import graphql as content_graphql
 from app.modules.content.errors import ContentErr
-from core.common import PageData
-from core.err import BizError
+from app.common import PageData
+from app.err import BizError
 
 
 @pytest.mark.asyncio

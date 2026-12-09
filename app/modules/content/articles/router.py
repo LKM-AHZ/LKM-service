@@ -34,12 +34,12 @@ from app.modules.content.articles.service import (
 from app.modules.rbac.deps import RequirePermission
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.service import check_owner
-from core.common import ApiResp, PageData, PaginateDep, PaginateParams
-from core.contracts import CurrentUser
-from core.db.repository import VersionConflictError
-from core.db.session import get_read_session, get_session
-from core.err import ErrCode, respond
-from core.ports.authz import get_current_user
+from app.common import ApiResp, PageData, PaginateDep, PaginateParams
+from app.contracts import CurrentUser
+from app.db.repository import VersionConflictError
+from app.db.session import get_read_session, get_session
+from app.err import ErrCode, respond
+from app.ports.authz import get_current_user
 
 router = APIRouter(prefix="/articles", tags=["articles"])
 

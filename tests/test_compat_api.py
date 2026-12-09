@@ -5,7 +5,7 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.compat import _parse_html
-from core.config import settings
+from app.config import settings
 from tests.conftest import AuthUser, Client, auth_user_uid
 
 

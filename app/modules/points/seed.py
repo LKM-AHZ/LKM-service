@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.points.models import Achievement, ExchangeItem, Task
-from core.db.session import new_worker_session as new_session
+from app.db.session import new_worker_session as new_session
 
 # ------------------------------- 成就 12 -----------------------------------
 _ACHIEVEMENTS: list[dict] = [

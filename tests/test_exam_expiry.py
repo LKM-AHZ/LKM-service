@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.exam.models import Exam, ExamAttempt
 from app.modules.exam.service import expire_overdue_attempts
-from core.db.base import now_iso
+from app.db.base import now_iso
 
 
 async def test_expire_overdue_attempts(db: AsyncSession) -> None:

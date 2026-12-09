@@ -17,7 +17,7 @@ from importlib import import_module
 from typing import Any
 
 from app.modules.spec import ERROR_MODULES, MODULE_PATHS, MODULES, SPECS
-from core.config import env_value
+from app.config import env_value
 
 __all__ = [
     "ERROR_MODULES",

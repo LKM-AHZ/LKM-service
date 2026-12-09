@@ -11,7 +11,7 @@ from app.modules.rbac.permissions import DEFAULT_GRANTS, Permission
 from app.modules.rbac.service import check_owner
 from auth.deps import CurrentUser
 from auth.models import User
-from core.err import BizError, CommonErr
+from app.err import BizError, CommonErr
 from tests.conftest import DB
 
 

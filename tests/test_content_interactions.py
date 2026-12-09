@@ -55,9 +55,9 @@ from app.modules.content.service import (
 from app.modules.interaction import graphql as interaction_graphql
 from app.modules.interaction import service as interaction_service
 from app.modules.interaction.errors import InteractionErr
-from core.common import PageData
-from core.err import BizError
-from core.ports import points as points_port
+from app.common import PageData
+from app.err import BizError
+from app.ports import points as points_port
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 

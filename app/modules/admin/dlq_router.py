@@ -16,13 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.admin.deps import require_admin, require_admin_2fa
 from app.modules.admin.permissions import require_permission
 from app.modules.rbac.permissions import Permission
-from core import worker_dlq
-from core.common import ApiResp, ListData
-from core.config import settings
-from core.contracts import CurrentUser
-from core.db.dlq import DlqMessage
-from core.db.session import get_read_session, get_session
-from core.err import BizError, CommonErr, respond
+from app import worker_dlq
+from app.common import ApiResp, ListData
+from app.config import settings
+from app.contracts import CurrentUser
+from app.db.dlq import DlqMessage
+from app.db.session import get_read_session, get_session
+from app.err import BizError, CommonErr, respond
 
 router = APIRouter(prefix="/admin/dlq", tags=["admin-dlq"])
 

@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from core.bus.transports.inmemory import InMemoryTransport
+from app.bus.transports.inmemory import InMemoryTransport
 
 #: 水位查询里的表名只接受「裸标识符」或「`库.表`」两种形式（生产常量就是库限定形式，
 #: 如 ``CH_TABLE = "lkm.event_failures"``——显式绑定库，免得随连接默认库漂移）。

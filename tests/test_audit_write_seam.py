@@ -22,8 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import auth.seams as seams
 import auth.user_http as user_http
-from core.config import settings
-from core.err import BizError, CommonErr
+from app.config import settings
+from app.err import BizError, CommonErr
 
 
 @pytest.fixture(autouse=True)

@@ -34,8 +34,8 @@ from app.modules.exam.schemas import (
     TrialCreate,
     TrialOut,
 )
-from core.db.repository import DbSession
-from core.err import BizError, CommonErr
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
 
 
 def _options(q: ExamQuestion) -> list[dict[str, str]]:

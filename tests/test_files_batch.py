@@ -10,7 +10,7 @@ from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access
 from app.modules.admin.models import RolePermission
 from app.modules.files.models import LibraryFile
 from auth.models import AuditLog, Profile, User
-from core.err import CommonErr
+from app.err import CommonErr
 from tests.conftest import DB, Client
 
 

@@ -186,7 +186,7 @@ async def test_admin_ban_and_bridge_rejection(
     assert (await auth_db.get(ChatBan, bob.id)) is not None
 
     # 认证桥：被封禁账号拿不到 Tinode 身份。
-    from core.config import settings
+    from app.config import settings
 
     bridge = "bridge-token"
     monkeypatch.setattr(settings, "tinode_auth_token", bridge)

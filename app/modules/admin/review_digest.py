@@ -15,11 +15,11 @@ import logging
 import httpx
 
 from app.modules.admin.review_service import build_review_summary, queue_labels
-from core.config import settings
-from core.db.session import new_worker_session as new_session
-from core.ports import notification as notification_port
-from core.ports.users import list_admin_ids
-from core.secrets import reveal
+from app.config import settings
+from app.db.session import new_worker_session as new_session
+from app.ports import notification as notification_port
+from app.ports.users import list_admin_ids
+from app.secrets import reveal
 
 logger = logging.getLogger(__name__)
 

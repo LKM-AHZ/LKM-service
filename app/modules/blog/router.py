@@ -26,12 +26,12 @@ from app.modules.blog.service import (
     update_series,
     write_series_file,
 )
-from core.common import ApiResp, ListData
-from core.contracts import CurrentUser
-from core.db.session import get_read_session, get_session
-from core.err import respond
-from core.ports import content as content_port
-from core.ports.authz import get_current_user
+from app.common import ApiResp, ListData
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import respond
+from app.ports import content as content_port
+from app.ports.authz import get_current_user
 
 router = APIRouter(prefix="/blog", tags=["blog"])
 

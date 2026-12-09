@@ -36,7 +36,7 @@ async def delete_series(
     as_admin: bool = True,
 ) -> uuid.UUID:
     """后台删博客系列：博客已是独立域，经 ``core.ports.blog`` 调它的写入口。"""
-    from core.ports import blog as blog_port
+    from app.ports import blog as blog_port
 
     return await blog_port.delete_series(db, series_id, actor_id, as_admin=as_admin)
 
@@ -50,7 +50,7 @@ async def delete_blog_comment(
     as_admin: bool = True,
 ) -> uuid.UUID:
     """后台删博客评论：同上，经博客域端口。"""
-    from core.ports import blog as blog_port
+    from app.ports import blog as blog_port
 
     return await blog_port.delete_comment(
         db, series_id, comment_id, actor_id, as_admin=as_admin

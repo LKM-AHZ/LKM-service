@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.modules.rbac.models import RolePermission
-from core.db.repository import AsyncRepository, DbSession
+from app.db.repository import AsyncRepository, DbSession
 
 
 class RolePermissionRepository(AsyncRepository[RolePermission]):

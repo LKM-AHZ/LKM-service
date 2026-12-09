@@ -43,21 +43,21 @@ from app.modules.interaction.schemas import (
     ViewState,
     WatchItem,
 )
-from core import counters
-from core.cache import (
+from app import counters
+from app.cache import (
     TTL_ITEM_S,
     cache_invalidate,
     cached_read,
     make_key,
 )
-from core.common import PageData, paginate_offset, paginate_pages
-from core.config import settings
-from core.db.repository import DbSession
-from core.err import BizError
-from core.ports import columns as columns_port
-from core.ports import content as content_port
-from core.ports import feed as feed_port
-from core.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
+from app.common import PageData, paginate_offset, paginate_pages
+from app.config import settings
+from app.db.repository import DbSession
+from app.err import BizError
+from app.ports import columns as columns_port
+from app.ports import content as content_port
+from app.ports import feed as feed_port
+from app.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
 
 
 async def _bookmark_count(db: DbSession, content_id: uuid.UUID) -> int:

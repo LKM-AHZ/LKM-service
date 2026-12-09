@@ -8,7 +8,7 @@ M4 把 points 拆成 reward/stats/tasks 三个订阅，生产由三个独立进�
 import asyncio
 
 from boot.assemble import assemble
-from core.worker import run_points_worker
+from app.worker import run_points_worker
 
 assemble()
 

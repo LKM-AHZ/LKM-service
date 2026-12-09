@@ -38,7 +38,7 @@ from app.modules.interaction.service import (
 from app.modules.notification import tasks as notif_tasks
 from app.modules.notification.models import Notification
 from app.modules.notification.service import NotificationType
-from core.err import BizError
+from app.err import BizError
 from tests.conftest import AuthUser, auth_user_uid
 
 

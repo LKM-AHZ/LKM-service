@@ -22,8 +22,8 @@ from app.modules.projects.models import (
     ProjectMember,
     ProjectUpdate,
 )
-from core.db.repository import AsyncRepository
-from core.err import BizError, ErrCode
+from app.db.repository import AsyncRepository
+from app.err import BizError, ErrCode
 
 
 def _project_options() -> tuple[Any, ...]:

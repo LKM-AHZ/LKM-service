@@ -14,13 +14,13 @@ from starlette.responses import Response
 from app.modules.search.schemas import SearchHit
 from app.modules.search.service import search_items
 from app.modules.search.wire import to_wire
-from core.common import ApiResp, ModuleStatus, PageData, PaginateDep, PaginateParams
-from core.config import settings
-from core.contracts import CurrentUser
-from core.db.session import get_read_session
-from core.err import respond
-from core.ports.authz import get_optional_user
-from core.wire import msgspec_ok
+from app.common import ApiResp, ModuleStatus, PageData, PaginateDep, PaginateParams
+from app.config import settings
+from app.contracts import CurrentUser
+from app.db.session import get_read_session
+from app.err import respond
+from app.ports.authz import get_optional_user
+from app.wire import msgspec_ok
 
 router = APIRouter(prefix="/search", tags=["search"])
 

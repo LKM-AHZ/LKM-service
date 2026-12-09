@@ -59,14 +59,14 @@ def assemble() -> None:
 
     boot.plugins.register_hooks()
 
-    from core.db.model_registry import ensure_all_models
-    from core.task_registry import import_task_modules
+    from app.db.model_registry import ensure_all_models
+    from app.task_registry import import_task_modules
 
     ensure_all_models()
     import_task_modules()
 
     # 缺端口即启动失败：鉴权类端口若未绑定就静默放行，是本重构最危险的失效模式
-    from core import ports
+    from app import ports
 
     ports.validate_all()
     _assembled = True

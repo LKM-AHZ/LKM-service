@@ -9,7 +9,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.modules.posts import service as posts_service
-from core.config import settings
+from app.config import settings
 
 
 @pytest.mark.asyncio

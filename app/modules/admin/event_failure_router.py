@@ -22,13 +22,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.admin.deps import require_admin, require_admin_2fa
 from app.modules.admin.permissions import require_permission
 from app.modules.rbac.permissions import Permission
-from core import messaging
-from core.common import ApiResp, ListData
-from core.config import settings
-from core.contracts import CurrentUser
-from core.db.event_failure import EventFailure, replay_failure
-from core.db.session import get_read_session, get_session
-from core.err import BizError, CommonErr, respond
+from app import messaging
+from app.common import ApiResp, ListData
+from app.config import settings
+from app.contracts import CurrentUser
+from app.db.event_failure import EventFailure, replay_failure
+from app.db.session import get_read_session, get_session
+from app.err import BizError, CommonErr, respond
 
 router = APIRouter(prefix="/admin/event-failures", tags=["admin-event-failures"])
 

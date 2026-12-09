@@ -57,11 +57,11 @@ from app.modules.exam.schemas import (
     TrialOut,
     WrongAnswerOut,
 )
-from core.db.base import now_iso
-from core.db.repository import DbSession
-from core.err import BizError, CommonErr
-from core.ports import points as points_port
-from core.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
+from app.db.base import now_iso
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
+from app.ports import points as points_port
+from app.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
 
 _LEVEL_ORDER = {"local": 0, "normal": 1, "admin": 2}
 _MASTERY_STREAK = 3
@@ -696,7 +696,7 @@ async def _upsert_certificate(
 
 async def _apply_unlock(db: DbSession, exam: Exam, user_id: uuid.UUID) -> None:
     """通过认证考试后升级 account_level/profile.role（auth 域权威升权写面）。"""
-    from core.ports.users import grant_exam_unlock_from_business
+    from app.ports.users import grant_exam_unlock_from_business
 
     if not exam.unlock_level and not exam.unlock_role:
         return

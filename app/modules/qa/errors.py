@@ -1,4 +1,4 @@
-from core.err import NS_QA, ErrCode, register
+from app.err import NS_QA, ErrCode, register
 
 
 class QaErr(ErrCode):

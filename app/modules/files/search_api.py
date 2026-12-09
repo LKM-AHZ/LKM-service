@@ -16,8 +16,8 @@ from sqlalchemy.sql import Select
 
 from app.contracts.search import IndexDoc
 from app.modules.files.models import FileStatus, LibraryFile
-from core.common import parse_tags
-from core.ports.snapshot import get_user_display_names, get_user_snapshot_batch
+from app.common import parse_tags
+from app.ports.snapshot import get_user_display_names, get_user_snapshot_batch
 
 _LIKE_ESCAPE = "\\"
 

@@ -38,11 +38,11 @@ from app.modules.interaction.schemas import (
     StargateRelationshipOut,
 )
 from app.ws.manager import manager
-from core.contracts import UserSnapshot
-from core.db.base import now_iso
-from core.db.repository import DbSession
-from core.err import BizError, CommonErr
-from core.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
+from app.contracts import UserSnapshot
+from app.db.base import now_iso
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
+from app.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
 
 #: 待接受请求的有效期（与 desktop 的 requestExpiredIn 展示一致）。
 _FRIEND_REQUEST_TTL = datetime.timedelta(days=7)

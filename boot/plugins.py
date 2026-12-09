@@ -56,7 +56,7 @@ async def _shutdown_all() -> None:
 
 def register_hooks() -> None:
     """装配期调用：把插件钩子接入 ``core.lifecycle``（幂等）。"""
-    from core import lifecycle
+    from app import lifecycle
 
     lifecycle.register_startup(_startup_all)
     lifecycle.register_shutdown(_shutdown_all)

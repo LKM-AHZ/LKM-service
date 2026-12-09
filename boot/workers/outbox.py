@@ -3,9 +3,9 @@
 import asyncio
 
 from boot.assemble import assemble
-from core import metrics_relay
-from core.outbox_relay import run_outbox_loop
-from core.tracing import setup_tracing
+from app import metrics_relay
+from app.outbox_relay import run_outbox_loop
+from app.tracing import setup_tracing
 
 assemble()
 

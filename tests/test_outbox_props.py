@@ -18,10 +18,10 @@ from hypothesis import settings as hsettings
 from hypothesis import strategies as st
 from sqlalchemy import delete, func, select, update
 
-from core import messaging, outbox_relay
-from core.config import settings
-from core.db.event_failure import EventFailure
-from core.db.outbox import (
+from app import messaging, outbox_relay
+from app.config import settings
+from app.db.event_failure import EventFailure
+from app.db.outbox import (
     _BACKOFF_CAP_S,
     MAX_TRIES,
     OUTBOX_PUBLISHED,

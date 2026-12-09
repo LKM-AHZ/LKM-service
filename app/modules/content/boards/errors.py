@@ -1,4 +1,4 @@
-from core.err import (
+from app.err import (
     NS_BOARDS,
     ErrCode,
     register,

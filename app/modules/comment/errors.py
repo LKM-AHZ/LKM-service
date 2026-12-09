@@ -6,7 +6,7 @@
 否则同一码会重复 register）。
 """
 
-from core.err import NS_CONTENT, ErrCode, register
+from app.err import NS_CONTENT, ErrCode, register
 
 
 class CommentErr(ErrCode):

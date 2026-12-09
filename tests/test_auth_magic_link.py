@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth.errors import AuthErr
 from auth.models import TOTP, MagicLink, User
 from auth.providers.console import ConsoleEmailProvider
-from core.err import BizError
+from app.err import BizError
 
 
 @pytest.fixture

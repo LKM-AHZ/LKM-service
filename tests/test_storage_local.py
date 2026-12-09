@@ -4,9 +4,9 @@ import pathlib
 
 import pytest
 
-from core.err import BizError
-from core.storage.errors import StorageErr
-from core.storage.local import LocalStorage
+from app.err import BizError
+from app.storage.errors import StorageErr
+from app.storage.local import LocalStorage
 
 
 @pytest.fixture

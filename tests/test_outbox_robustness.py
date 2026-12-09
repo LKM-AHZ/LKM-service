@@ -22,20 +22,20 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import NullPool
 
-import core.db.outbox  # noqa: F401  # 确保 OutboxMessage 入 Base.metadata
-from core import messaging, outbox_relay, worker, worker_dlq
-from core.config import settings
-from core.db.base import Base
-from core.db.dlq import DlqMessage
-from core.db.event_failure import EventFailure
-from core.db.model_registry import ensure_all_models
-from core.db.outbox import (
+import app.db.outbox  # noqa: F401  # 确保 OutboxMessage 入 Base.metadata
+from app import messaging, outbox_relay, worker, worker_dlq
+from app.config import settings
+from app.db.base import Base
+from app.db.dlq import DlqMessage
+from app.db.event_failure import EventFailure
+from app.db.model_registry import ensure_all_models
+from app.db.outbox import (
     OUTBOX_PENDING,
     OUTBOX_PUBLISHED,
     OutboxMessage,
     enqueue_outbox,
 )
-from core.db.outbox_archive import OutboxArchived
+from app.db.outbox_archive import OutboxArchived
 
 _RK = "event.apply_point"
 # 必须符合事件契约（core/event_contract）：user_id 线上是 str（uuid.UUID 过 JSON 即 str）

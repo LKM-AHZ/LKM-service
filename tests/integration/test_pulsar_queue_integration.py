@@ -15,8 +15,8 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from core import messaging
-from core.config import settings
+from app import messaging
+from app.config import settings
 
 pytestmark = pytest.mark.integration
 

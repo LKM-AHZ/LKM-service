@@ -50,7 +50,7 @@ _RUN_TIMEOUT_S = 300
 def _connect(dbname: str):  # noqa: ANN202 - psycopg2 连接对象类型随版本变化
     import psycopg2
 
-    from core.config import settings
+    from app.config import settings
 
     return psycopg2.connect(
         host=settings.db_host,

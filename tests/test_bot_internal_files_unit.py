@@ -13,9 +13,9 @@ import uuid
 import pytest
 
 from app.modules.files import bot_media
-from core import internal_auth
-from core.config import settings
-from core.err import BizError
+from app import internal_auth
+from app.config import settings
+from app.err import BizError
 
 
 @pytest.fixture

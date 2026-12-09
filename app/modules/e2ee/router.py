@@ -23,9 +23,9 @@ from app.modules.e2ee.schemas import (
     ReshareIn,
     WelcomeFanoutIn,
 )
-from core.contracts import CurrentUser
-from core.db.session import get_read_session, get_session
-from core.ports.authz import get_current_user
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.ports.authz import get_current_user
 
 router = APIRouter(prefix="/stargate/e2ee/mls", tags=["e2ee"])
 

@@ -17,7 +17,7 @@ from app.modules.content.articles.service import (
     list_tags,
     search_articles,
 )
-from core.err import BizError
+from app.err import BizError
 
 _GRAPHQL_PAGE_SIZE = 20
 _GRAPHQL_PAGE_MAX = 100

@@ -26,9 +26,9 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.ws.broker import CHANNEL_UPLOAD, CHANNELS
 from app.ws.manager import manager
-from core.db.session import new_session
-from core.err import BizError
-from core.ports.authz import resolve_current_user
+from app.db.session import new_session
+from app.err import BizError
+from app.ports.authz import resolve_current_user
 
 logger = logging.getLogger(__name__)
 

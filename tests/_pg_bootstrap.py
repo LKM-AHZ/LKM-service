@@ -23,7 +23,7 @@ import time
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover - 仅类型检查
-    from core.config import Settings
+    from app.config import Settings
 
 #: 与 CI 的 service 容器同镜像，避免「本地过、CI 挂」的版本差异。
 _IMAGE = "postgres:16-alpine"

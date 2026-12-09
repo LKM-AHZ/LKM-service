@@ -17,8 +17,8 @@ from app.modules.admin.models import RolePermission
 from app.modules.calendar.models import CalendarEvent
 from app.modules.content.models import Board
 from app.modules.notification.models import Notification, NotificationPreference
-from core.db.repository import AsyncRepository
-from core.err import BizError, CommonErr
+from app.db.repository import AsyncRepository
+from app.err import BizError, CommonErr
 from tests.conftest import DB
 
 

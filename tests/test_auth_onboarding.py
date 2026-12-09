@@ -20,7 +20,7 @@ from auth.router_onboarding import (
     skip_onboarding,
 )
 from auth.schemas import OnboardingStepRequest
-from core.err import CommonErr
+from app.err import CommonErr
 
 
 @pytest.fixture
@@ -132,7 +132,7 @@ class TestPutOnboardingStep:
                 cur=cur,
                 db=db,
             )
-        from core.err import BizError
+        from app.err import BizError
 
         assert isinstance(exc.value, BizError)
         assert exc.value.errcode == CommonErr.INVALID_INPUT

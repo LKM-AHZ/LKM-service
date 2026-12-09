@@ -23,11 +23,11 @@ from app.modules.feed import fanout
 from app.modules.feed import feed as feed_src
 from app.modules.feed.repository import FeedItemMaterializedRepository
 from app.modules.feed.schemas import FeedItem, FeedResponse
-from core.db.repository import DbSession
-from core.ports import interaction as interaction_port
-from core.ports import moderation as moderation_port
-from core.ports.moderation import ModerationResult
-from core.ports.snapshot import get_user_display_names
+from app.db.repository import DbSession
+from app.ports import interaction as interaction_port
+from app.ports import moderation as moderation_port
+from app.ports.moderation import ModerationResult
+from app.ports.snapshot import get_user_display_names
 
 
 async def _fill_authors(db: DbSession, items: list[FeedItem]) -> None:

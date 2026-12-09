@@ -15,9 +15,9 @@ from auth.admin_router import _require_role_manager
 from auth.deps import _resolve_via_seam
 from auth.repository import UserRoleRepository
 from auth.service_roles import list_users_for_role, set_user_role
-from core.contracts import CurrentUser
-from core.err import BizError, CommonErr
-from core.rbac_roles import KNOWN_ROLES, activated_roles
+from app.contracts import CurrentUser
+from app.err import BizError, CommonErr
+from app.rbac_roles import KNOWN_ROLES, activated_roles
 
 
 def test_declared_roles_match_default_permission_map() -> None:

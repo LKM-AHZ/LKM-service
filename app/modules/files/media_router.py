@@ -19,8 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.files import bot_media
 from app.modules.files.errors import FileErr
-from core.db.session import get_session
-from core.err import BizError
+from app.db.session import get_session
+from app.err import BizError
 
 router = APIRouter(prefix="/media", tags=["media"])
 

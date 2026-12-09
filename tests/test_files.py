@@ -41,9 +41,9 @@ from app.modules.files.service import (
     upload_init,
 )
 from auth.models import AuditLog
-from core.config import settings
-from core.err import BizError, CommonErr
-from core.storage.s3 import S3Storage
+from app.config import settings
+from app.err import BizError, CommonErr
+from app.storage.s3 import S3Storage
 from tests.conftest import AuthUser, auth_user_uid
 
 # 合法的 uuid7 形态（第 3 段以 7 开头、第 4 段以 8 开头），用于"不存在"的 id 用例。
@@ -1211,7 +1211,7 @@ class TestFilesPhase2BUploadInit:
             monkeypatch.setattr(svc, "_get_storage", lambda: stor)
             uploader = await _au(auth_db)
             from app.modules.files.schemas import FileCreate
-            from core.contracts import CurrentUser
+            from app.contracts import CurrentUser
 
             cur = CurrentUser(id=uploader.id, account_level="normal", role="member")
             init = await upload_init(
@@ -1248,7 +1248,7 @@ class TestFilesPhase2BUploadInit:
             stor, _ = _moto_s3_storage()
             monkeypatch.setattr("app.modules.files.service._get_storage", lambda: stor)
             uploader = await _au(auth_db)
-            from core.contracts import CurrentUser
+            from app.contracts import CurrentUser
 
             cur = CurrentUser(id=uploader.id, account_level="normal", role="member")
 
@@ -1261,7 +1261,7 @@ class TestFilesPhase2BUploadInit:
         self, db: AsyncSession, auth_db: AsyncSession
     ) -> None:
         from app.modules.files.models import UploadSession
-        from core.contracts import CurrentUser
+        from app.contracts import CurrentUser
 
         owner = await _au(auth_db, username="owner")
         other = await _au(auth_db, username="other")
@@ -1295,7 +1295,7 @@ class TestFilesPhase2BUploadInit:
         from moto import mock_aws
 
         import app.modules.files.service as svc
-        from core.contracts import CurrentUser
+        from app.contracts import CurrentUser
 
         monkeypatch.setattr(settings, "storage_backend", "s3")
         with mock_aws():
@@ -1349,7 +1349,7 @@ class TestFilesPhase2BUploadInit:
             monkeypatch.setattr(svc, "_get_storage", lambda: stor)
             uploader = await _au(auth_db)
             from app.modules.files.schemas import FileCreate
-            from core.contracts import CurrentUser
+            from app.contracts import CurrentUser
 
             cur = CurrentUser(id=uploader.id, account_level="normal", role="member")
             init = await upload_init(

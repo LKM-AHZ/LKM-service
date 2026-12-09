@@ -21,10 +21,10 @@ from urllib.parse import urljoin, urlparse
 import httpx
 from fastapi import APIRouter, Depends, Query
 
-from core.config import settings
-from core.contracts import CurrentUser
-from core.err import BizError, CommonErr
-from core.ports.authz import get_current_user
+from app.config import settings
+from app.contracts import CurrentUser
+from app.err import BizError, CommonErr
+from app.ports.authz import get_current_user
 
 router = APIRouter(tags=["compat"])
 

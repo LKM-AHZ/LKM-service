@@ -27,8 +27,8 @@ from auth.service_auth import (
 )
 from auth.service_authz import authorize_user
 from auth.service_verify import create_email_verification
-from core.config import settings
-from core.err import BizError, CommonErr
+from app.config import settings
+from app.err import BizError, CommonErr
 
 
 @pytest.fixture

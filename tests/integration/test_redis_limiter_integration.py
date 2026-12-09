@@ -13,9 +13,9 @@ import pytest
 from redis.asyncio import Redis
 
 from auth.errors import AuthErr
-from core import redis as redis_core
-from core.err import BizError
-from core.redis_limiter import RedisRateLimiter
+from app import redis as redis_core
+from app.err import BizError
+from app.redis_limiter import RedisRateLimiter
 
 pytestmark = pytest.mark.integration
 

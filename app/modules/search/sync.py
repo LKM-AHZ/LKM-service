@@ -16,11 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.search.engines.base import SearchEngine
 from app.modules.search.engines.factory import get_engine
-from core.config import settings
-from core.db.session import new_worker_session as new_session
-from core.ports import content as content_port
-from core.ports import files as files_port
-from core.ports.snapshot import get_user_snapshot_batch
+from app.config import settings
+from app.db.session import new_worker_session as new_session
+from app.ports import content as content_port
+from app.ports import files as files_port
+from app.ports.snapshot import get_user_snapshot_batch
 
 logger = logging.getLogger(__name__)
 

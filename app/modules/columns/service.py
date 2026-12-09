@@ -38,7 +38,7 @@ from app.modules.columns.schemas import (
     ColumnPostCreate,
     ColumnPostInfo,
 )
-from core.cache import (
+from app.cache import (
     TTL_ITEM_S,
     TTL_LIST_S,
     bump_collection_version,
@@ -46,12 +46,12 @@ from core.cache import (
     collection_version,
     make_key,
 )
-from core.common import PageData, paginate_offset, paginate_pages
-from core.db.base import now_iso
-from core.db.repository import DbSession
-from core.err import BizError, ErrCode
-from core.metrics import post_created_total
-from core.ports.audit import record_audit
+from app.common import PageData, paginate_offset, paginate_pages
+from app.db.base import now_iso
+from app.db.repository import DbSession
+from app.err import BizError, ErrCode
+from app.metrics import post_created_total
+from app.ports.audit import record_audit
 
 
 def get_column_plan() -> dict[str, Any]:

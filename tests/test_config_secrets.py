@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from core.config import Settings
+from app.config import Settings
 
 _SECRETS = {
     "totp_encryption_key": "t" * 48,

@@ -33,21 +33,21 @@ from app.modules.files.schemas import (
     FileInfo,
     UploadInitResp,
 )
-from core.common import PageData, paginate_offset, paginate_pages, parse_tags
-from core.config import settings
-from core.contracts import CurrentUser
-from core.db.outbox import enqueue_outbox
-from core.db.repo import get_or_raise
-from core.db.repository import DbSession
-from core.err import BizError
-from core.messaging import RKEY_FILE_CHANGED
-from core.ports import points as points_port
-from core.ports import projects as projects_port
-from core.ports.audit import record_audit
-from core.ports.snapshot import get_user_display_names as _uploader_map
-from core.storage.base import Readable, StorageBackend
-from core.storage.errors import StorageErr
-from core.storage.factory import get_storage_for_settings as _get_storage
+from app.common import PageData, paginate_offset, paginate_pages, parse_tags
+from app.config import settings
+from app.contracts import CurrentUser
+from app.db.outbox import enqueue_outbox
+from app.db.repo import get_or_raise
+from app.db.repository import DbSession
+from app.err import BizError
+from app.messaging import RKEY_FILE_CHANGED
+from app.ports import points as points_port
+from app.ports import projects as projects_port
+from app.ports.audit import record_audit
+from app.ports.snapshot import get_user_display_names as _uploader_map
+from app.storage.base import Readable, StorageBackend
+from app.storage.errors import StorageErr
+from app.storage.factory import get_storage_for_settings as _get_storage
 
 logger = logging.getLogger(__name__)
 

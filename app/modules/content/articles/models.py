@@ -6,7 +6,7 @@ import uuid
 from sqlalchemy import ForeignKey, Index, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from core.db.base import (
+from app.db.base import (
     Base,
     SoftDeleteMixin,
     UTCDateTime,

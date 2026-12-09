@@ -1,6 +1,6 @@
 """自动审校规则错误码。"""
 
-from core.err import NS_MODERATION, ErrCode, register
+from app.err import NS_MODERATION, ErrCode, register
 
 
 class ModerationErr(ErrCode):

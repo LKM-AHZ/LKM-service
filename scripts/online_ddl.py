@@ -16,8 +16,8 @@ from contextlib import closing
 import psycopg2
 from psycopg2.extensions import connection
 
-from core.config import settings
-from core.secrets import reveal
+from app.config import settings
+from app.secrets import reveal
 
 LARGE_TABLES = (
     "content_items",

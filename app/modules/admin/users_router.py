@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.rbac.permissions import Permission
 from app.ports_http.session import auth_read_session as get_admin_auth_read_session
-from core.common import (
+from app.common import (
     ApiResp,
     ListData,
     PageData,
@@ -27,12 +27,12 @@ from core.common import (
     PaginateParams,
     paginate_pages,
 )
-from core.contracts import CurrentUser
-from core.db.session import get_read_session
-from core.err import respond
-from core.ports import content as content_port
-from core.ports import files as files_port
-from core.ports.snapshot import (
+from app.contracts import CurrentUser
+from app.db.session import get_read_session
+from app.err import respond
+from app.ports import content as content_port
+from app.ports import files as files_port
+from app.ports.snapshot import (
     count_active_users,
     list_user_snapshots,
     user_count_by_day,

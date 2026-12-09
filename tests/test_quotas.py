@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.columns.models import Column
 from app.modules.files.models import FileStatus, LibraryFile
 from app.modules.projects.models import Project, ProjectMember
-from core.config import settings
+from app.config import settings
 from tests.conftest import AuthUser, Client, auth_user_uid
 
 

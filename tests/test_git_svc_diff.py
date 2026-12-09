@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from app.modules.blog import git_svc
-from core.config import settings
+from app.config import settings
 
 # CI runner 没有全局 user.name/user.email，`git commit-tree` 会以 exit 128 失败
 # （本地开发机恰好配了身份，所以只在 CI 红）。显式给出提交身份，不依赖环境配置。

@@ -38,7 +38,7 @@ from app.modules.interaction.service import (
 )
 from app.modules.notification.service import create_notification, list_notifications
 from app.modules.search.service import search_items
-from core.err import BizError, CommonErr
+from app.err import BizError, CommonErr
 from tests.conftest import AuthUser, auth_user_uid
 
 

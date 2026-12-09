@@ -3,7 +3,7 @@
 import asyncio
 
 from boot.assemble import assemble
-from core.worker import run_points_stats_worker
+from app.worker import run_points_stats_worker
 
 assemble()
 

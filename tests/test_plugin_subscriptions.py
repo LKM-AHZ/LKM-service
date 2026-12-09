@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from core import messaging, worker
-from core.bus import topics
+from app import messaging, worker
+from app.bus import topics
 
 
 @pytest.fixture(autouse=True)

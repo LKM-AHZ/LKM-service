@@ -32,7 +32,7 @@ from auth.security import (
     decode_access_token,
     decode_temp_token,
 )
-from core.config import settings
+from app.config import settings
 
 _PRIVATE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 _PRIVATE_PEM = _PRIVATE_KEY.private_bytes(

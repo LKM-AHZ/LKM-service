@@ -13,10 +13,10 @@ from typing import Any
 import fakeredis.aioredis
 import pytest
 
-import core.bloom as bloom
-import core.redis as redis_mod
-import core.user_cache as uc
-from core.config import settings
+import app.bloom as bloom
+import app.redis as redis_mod
+import app.user_cache as uc
+from app.config import settings
 
 
 @pytest.fixture(autouse=True)

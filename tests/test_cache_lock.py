@@ -10,12 +10,12 @@ from typing import Any
 
 import pytest
 
-import core.redis as redis_mod
-from core import cache as cache_mod
-from core import cache_lock
-from core.cache import cached_read
-from core.cache_lock import _release, l2_lock
-from core.config import settings
+import app.redis as redis_mod
+from app import cache as cache_mod
+from app import cache_lock
+from app.cache import cached_read
+from app.cache_lock import _release, l2_lock
+from app.config import settings
 
 
 @pytest.fixture(autouse=True)

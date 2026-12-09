@@ -19,9 +19,9 @@ from app.modules.files.repository import LibraryFileRepository
 from app.modules.files.retention import archive_file, backup_file, delete_archive
 from app.modules.files.search_api import build_file_doc
 from app.modules.files.service import _require_visible
-from core.config import settings
-from core.contracts import CurrentUser
-from core.err import BizError
+from app.config import settings
+from app.contracts import CurrentUser
+from app.err import BizError
 
 
 class _Storage:

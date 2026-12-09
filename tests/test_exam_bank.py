@@ -20,7 +20,7 @@ from app.modules.exam.schemas import (
     QuestionUpdate,
 )
 from app.modules.exam.service import create_exam_ex, start_attempt
-from core.err import BizError
+from app.err import BizError
 from tests.conftest import auth_user_uid
 
 

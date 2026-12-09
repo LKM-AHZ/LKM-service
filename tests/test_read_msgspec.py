@@ -22,10 +22,10 @@ from app.modules.notification.schemas import NotificationOut
 from app.modules.notification.wire import to_wire as notification_to_wire
 from app.modules.search.schemas import SearchHit
 from app.modules.search.wire import to_wire as search_to_wire
-from core.common import ApiResp, PageData, PaginateParams
-from core.config import Settings, settings
-from core.err import _wrap_result
-from core.wire import msgspec_ok
+from app.common import ApiResp, PageData, PaginateParams
+from app.config import Settings, settings
+from app.err import _wrap_result
+from app.wire import msgspec_ok
 
 _EXPECTED_KEYS = {
     "item_type",

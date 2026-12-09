@@ -26,9 +26,9 @@ from app.modules.content.models import (
     ContentStatus,
     ContentType,
 )
-from core.db.repository import AsyncRepository
-from core.err import BizError, CommonErr
-from core.ports import exam as exam_port
+from app.db.repository import AsyncRepository
+from app.err import BizError, CommonErr
+from app.ports import exam as exam_port
 
 
 class ContentItemRepository(AsyncRepository[ContentItem]):

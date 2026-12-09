@@ -9,7 +9,7 @@ from strawberry.types.info import Info
 from app.modules.projects.errors import ProjectErr
 from app.modules.projects.schemas import ProjectMemberOut, ProjectOut
 from app.modules.projects.service import get_project_ex, list_projects
-from core.err import BizError
+from app.err import BizError
 
 
 @strawberry.type

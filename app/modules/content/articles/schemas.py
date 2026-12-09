@@ -10,7 +10,7 @@ from pydantic import (
     model_validator,
 )
 
-from core.contracts import ProfileInfo
+from app.contracts import ProfileInfo
 
 
 class ArticleListItem(BaseModel):

@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-import core.redis as redis_mod
-from core import cache as cache_mod
-from core.cache import (
+import app.redis as redis_mod
+from app import cache as cache_mod
+from app.cache import (
     bump_collection_version,
     cache_get,
     cache_invalidate,
@@ -17,7 +17,7 @@ from core.cache import (
     collection_version,
     make_key,
 )
-from core.config import settings
+from app.config import settings
 
 
 @pytest.fixture(autouse=True)
@@ -55,7 +55,7 @@ def test_make_key() -> None:
 
 def test_make_key_honors_env(monkeypatch) -> None:
     """env 变化 → key 命名空间变化，producion 不污染 dev 缓存。"""
-    from core.config import settings
+    from app.config import settings
 
     monkeypatch.setattr(settings, "env", "production")
     assert make_key("columns:list", 1) == "lkm:production:columns:list:1"

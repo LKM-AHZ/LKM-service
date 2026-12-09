@@ -28,7 +28,7 @@ from app.modules.projects.service import (
     submit_application,
 )
 from auth.models import AuditLog, Profile, User
-from core.err import BizError
+from app.err import BizError
 from tests.conftest import AuthUser, auth_user_uid
 
 # 不存在的用户 / 项目 id（uuid7 形态），用于校验失败与未命中路径。

@@ -14,9 +14,9 @@ from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
 from httpx import ASGITransport, AsyncClient
 
-from core import middleware
-from core.config import settings
-from core.middleware import _HSTS_VALUE, install_security_middleware
+from app import middleware
+from app.config import settings
+from app.middleware import _HSTS_VALUE, install_security_middleware
 
 _SECURITY_HEADERS = {
     "x-content-type-options": "nosniff",

@@ -1,13 +1,20 @@
-"""core 双副本漂移校验：**只校验跨仓契约面，不校验实现面**。
+"""跨仓契约漂移校验：**只校验跨仓契约面，不校验实现面**。
 
-**设计前提**：core 被复制成两份（service 侧 / auth 侧），以实现「跨仓库只走网络、
-不走 import」。两份副本**允许各自演进**——实现是各仓的内部细节。真正不能分叉的是
-**跨网契约**：两侧对同一份数据的理解必须一致，否则跨网调用会静默错位。
+**设计前提**：为实现「跨仓库只走网络、不走 import」，service 侧与 auth 侧各持
+一份同名契约模块（service 侧位于 ``app/``——本仓原独立 ``core/`` 包已并入 ``app/``；
+auth 侧位于 ``LKM-auth/auth/``——该仓原独立 ``core/`` 包已并入 ``auth/``）。
+两侧**允许各自演进**——实现是各仓的内部细节。
+真正不能分叉的是**跨网契约**：两侧对同一份数据的理解必须一致，否则跨网调用会静默错位。
+
+**只比对两侧都存在的契约文件**：部分跨网端口协议（snapshot / verify_keys /
+chat_identity / auth_sessions / auth_profile / oauth_store）只在 service 侧声明——
+auth 是**实现方**（``auth/ports_impl.py`` 绑定实现），并不 import 这些协议模块，
+故 auth 侧无副本可比。这些端口的实现签名由 auth 侧自身的类型检查与测试保证。
 
 故本脚本用 AST 提取**接口形状**（签名 / 字段 / 枚举值 / 字面量常量）做比对，
 **忽略函数体、注释、文档字符串、私有符号**。这意味着：
 
-- 某侧优化了 core/db 的实现、调整了注释、重排了私有辅助函数 → **放行**
+- 某侧优化了 db 的实现、调整了注释、重排了私有辅助函数 → **放行**
 - 某侧改了端口方法签名、删了 CurrentUser 字段、改了错误码值、加了角色 → **拦下**
 
 **契约面（TIER 1，不一致即失败）**
@@ -15,18 +22,18 @@
 ===========================  ==========================================
 文件                          校验内容
 ===========================  ==========================================
-``core/ports/registry.py``  ``REQUIRED_PORTS``（两侧 validate_all 的依据）
+``ports/registry.py``      ``REQUIRED_PORTS``（两侧 validate_all 的依据）
 9 个跨网端口协议             auth 实现、service 调用的端口，公开函数签名
-``core/contracts.py``       跨网数据模型：类字段名 + 类型注解 + 枚举成员
-``core/err.py``             错误码：枚举成员名/值、Namespace 常量
-``core/rbac_roles.py``      角色表与继承关系（auth 签发、service 判权）
+``contracts.py``           跨网数据模型：类字段名 + 类型注解 + 枚举成员
+``err.py``                 错误码：枚举成员名/值、Namespace 常量
+``rbac_roles.py``          角色表与继承关系（auth 签发、service 判权）
 ===========================  ==========================================
 
 跨网端口 = auth 侧 ``auth/ports_impl.py`` 绑定的那 9 个：authz / snapshot / audit /
 users / verify_keys / chat_identity / auth_sessions / auth_profile / oauth_store。
 其余 17 个端口由 service 侧自实现自调用，不跨网，归入 TIER 2。
 
-**实现面（TIER 2，仅提示）**：其余 core 文件，以及 TIER 1 文件中被忽略的函数体。
+**实现面（TIER 2，仅提示）**：其余同名模块，以及 TIER 1 文件中被忽略的函数体。
 两侧存在差异只输出摘要，供人判断是否有意分叉；``--strict`` 下升级为失败。
 
 用法：
@@ -53,7 +60,7 @@ if str(_SCRIPTS) not in sys.path:
 
 from _repo_paths import auth_repo_root  # noqa: E402
 
-#: auth 侧绑定实现的端口 —— 这些端口的协议跨网，必须两侧一致。
+#: auth 侧绑定实现的全部跨网端口（``auth/ports_impl.py`` 的 bind_all）。
 CROSS_REPO_PORTS: tuple[str, ...] = (
     "authz",
     "snapshot",
@@ -66,13 +73,35 @@ CROSS_REPO_PORTS: tuple[str, ...] = (
     "oauth_store",
 )
 
-#: TIER 1 契约文件：相对 core/ 的路径 → 校验说明。
-CONTRACT_FILES: dict[str, str] = {
-    "ports/registry.py": "REQUIRED_PORTS 等端口注册契约",
-    **{f"ports/{p}.py": f"跨网端口协议 {p}" for p in CROSS_REPO_PORTS},
-    "contracts.py": "跨网数据模型（CurrentUser / UserSnapshot 等）",
-    "err.py": "错误码枚举与 HTTP 状态映射",
-    "rbac_roles.py": "RBAC 角色表与继承关系",
+#: 其中**两侧都有协议模块**、可做形状比对的端口。其余端口的协议只在 service 侧声明
+#: （auth 只提供实现、不 import 协议），无副本可比。
+CROSS_REPO_PORTS_BOTH_SIDES: tuple[str, ...] = (
+    "authz",
+    "audit",
+    "users",
+)
+
+#: TIER 1 契约文件：相对 service 侧 ``app/`` 与 auth 侧 ``auth/`` 的路径 → 校验说明。
+#: 只列**两侧都存在**的文件（auth 侧仅实现、不 import 的端口协议不在此列）。
+#: 值为 ``(service 侧路径, auth 侧路径, 说明)``。两侧布局不同：service 侧身份契约
+#: 并入 ``app/contracts/__init__.py``（与业务 DTO 同包），auth 侧仍是 ``auth/contracts.py``。
+CONTRACT_FILES: dict[str, tuple[str, str, str]] = {
+    "ports/registry.py": (
+        "ports/registry.py",
+        "ports/registry.py",
+        "REQUIRED_PORTS 等端口注册契约",
+    ),
+    **{
+        f"ports/{p}.py": (f"ports/{p}.py", f"ports/{p}.py", f"跨网端口协议 {p}")
+        for p in CROSS_REPO_PORTS_BOTH_SIDES
+    },
+    "contracts.py": (
+        "contracts/__init__.py",
+        "contracts.py",
+        "跨网数据模型（CurrentUser / UserSnapshot 等）",
+    ),
+    "err.py": ("err.py", "err.py", "错误码枚举与 HTTP 状态映射"),
+    "rbac_roles.py": ("rbac_roles.py", "rbac_roles.py", "RBAC 角色表与继承关系"),
 }
 
 
@@ -239,7 +268,7 @@ def diff_contract(rel: str, svc: dict[str, Any], auth: dict[str, Any]) -> list[s
             elif sv != av:
                 problems.append(f"{label} {name} 不一致：service={_fmt(sv)} auth={_fmt(av)}")
 
-    return [f"core/{rel}: {p}" for p in problems]
+    return [f"{rel}: {p}" for p in problems]
 
 
 def _hash(path: Path) -> str:
@@ -263,14 +292,15 @@ def main() -> int:
     parser.add_argument("-v", "--verbose", action="store_true", help="打印差异明细")
     args = parser.parse_args()
 
-    svc_core = REPO_ROOT / "core"
+    # service 侧契约模块位于 app/（本仓原独立 core/ 包已并入 app/）。
+    svc_core = REPO_ROOT / "app"
     if not svc_core.is_dir():
-        print(f"[FAIL] 本仓缺少 core/：{svc_core}")
+        print(f"[FAIL] 本仓缺少 app/：{svc_core}")
         return 1
 
     auth_root = auth_repo_root()
     if auth_root is None:
-        msg = "找不到 LKM-auth 仓（core 双副本无法比对）"
+        msg = "找不到 LKM-auth 仓（跨仓契约无法比对）"
         if args.allow_missing:
             print(f"[SKIP] {msg}")
             return 0
@@ -278,32 +308,35 @@ def main() -> int:
         print("       期望布局：../LKM-auth 或 ./LKM-auth；单仓场景请加 --allow-missing")
         return 1
 
-    auth_core = auth_root / "core"
+    # auth 侧契约模块位于其 auth/ 包内（该仓已无独立 core/ 包）。
+    auth_core = auth_root / "auth"
     if not auth_core.is_dir():
-        print(f"[FAIL] LKM-auth 缺少 core/：{auth_core}")
+        print(f"[FAIL] LKM-auth 缺少 auth/：{auth_core}")
         return 1
 
     # ---- TIER 1：契约面 ----
     contract_problems: list[str] = []
     checked = 0
-    for rel, desc in CONTRACT_FILES.items():
-        sp, ap = svc_core / rel, auth_core / rel
+    for rel, (svc_rel, auth_rel, desc) in CONTRACT_FILES.items():
+        sp, ap = svc_core / svc_rel, auth_core / auth_rel
         if not sp.is_file():
-            contract_problems.append(f"core/{rel}: service 侧缺失（{desc}）")
+            contract_problems.append(f"{rel}: service 侧缺失（{desc}）")
             continue
         if not ap.is_file():
-            contract_problems.append(f"core/{rel}: auth 侧缺失（{desc}）")
+            contract_problems.append(f"{rel}: auth 侧缺失（{desc}）")
             continue
         try:
             svc_shape = extract_contract(sp)
             auth_shape = extract_contract(ap)
         except SyntaxError as exc:
-            contract_problems.append(f"core/{rel}: 语法错误，无法提取契约：{exc}")
+            contract_problems.append(f"{rel}: 语法错误，无法提取契约：{exc}")
             continue
         checked += 1
         contract_problems.extend(diff_contract(rel, svc_shape, auth_shape))
 
     # ---- TIER 2：实现面（仅摘要） ----
+    # auth 侧目录是整个 auth/ 包（含大量认证域专有模块），与 service 侧 app/ 天然
+    # 不对称，故这里只比对**两侧同名**的模块，不再报告「仅一侧有」（那已无意义）。
     svc_files = {
         str(p.relative_to(svc_core))
         for p in svc_core.rglob("*.py")
@@ -314,14 +347,12 @@ def main() -> int:
         for p in auth_core.rglob("*.py")
         if "__pycache__" not in p.parts
     }
-    impl_notes: list[str] = [f"仅 service 有：core/{rel}" for rel in sorted(svc_files - auth_files)]
-    impl_notes.extend(f"仅 auth 有：core/{rel}" for rel in sorted(auth_files - svc_files))
-    impl_notes.extend(
-        f"实现有差异：core/{rel}"
+    impl_notes: list[str] = [
+        f"实现有差异：{rel}"
         for rel in sorted(svc_files & auth_files)
         # 契约文件已按接口形状校验，不重复按字节判
         if rel not in CONTRACT_FILES and _hash(svc_core / rel) != _hash(auth_core / rel)
-    )
+    ]
 
     # ---- 输出 ----
     if contract_problems:
@@ -334,7 +365,14 @@ def main() -> int:
         return 1
 
     print(f"[OK] 跨仓契约一致：{checked} 个契约文件接口形状相同")
-    print(f"     覆盖 {len(CROSS_REPO_PORTS)} 个跨网端口 + 数据/错误码/角色契约")
+    print(
+        f"     覆盖 {len(CROSS_REPO_PORTS_BOTH_SIDES)} 个双侧端口协议"
+        " + 数据/错误码/角色契约"
+    )
+    print(
+        f"     另有 {len(CROSS_REPO_PORTS) - len(CROSS_REPO_PORTS_BOTH_SIDES)} 个端口"
+        "仅 service 侧声明协议（auth 只提供实现），不参与比对"
+    )
 
     if impl_notes:
         tag = "[FAIL]" if args.strict else "[INFO]"
@@ -348,7 +386,7 @@ def main() -> int:
             print("     实现是各仓内部细节，允许分叉；若非有意，请人工确认。")
         return 1 if args.strict else 0
 
-    print("[OK] 实现面逐字节一致")
+    print("[OK] 双侧同名模块实现逐字节一致")
     return 0
 
 

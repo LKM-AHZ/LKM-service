@@ -40,9 +40,9 @@ from app.modules.publisher.schemas import (
     TagUpdate,
     VerifiedDomainOut,
 )
-from core.contracts import CurrentUser
-from core.db.session import get_read_session, get_session
-from core.ports.authz import get_current_user
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.ports.authz import get_current_user
 
 router = APIRouter(prefix="/sphere/publishers", tags=["publisher"])
 tags_router = APIRouter(prefix="/sphere/posts/tags", tags=["publisher-tags"])

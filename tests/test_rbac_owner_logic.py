@@ -11,8 +11,8 @@ from app.modules.content.models import ContentItem
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.repository import ResourceRepository
 from app.modules.rbac.service import check_owner
-from core.contracts import CurrentUser
-from core.err import BizError, CommonErr
+from app.contracts import CurrentUser
+from app.err import BizError, CommonErr
 
 
 def _actor(user_id: uuid.UUID) -> CurrentUser:

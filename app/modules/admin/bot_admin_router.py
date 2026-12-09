@@ -27,14 +27,14 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.rbac.permissions import Permission
-from core.client_ip import client_ip
-from core.common import ApiResp
-from core.config import settings
-from core.contracts import CurrentUser
-from core.db.session import get_session
-from core.err import BizError, CommonErr, respond
-from core.ports.audit import record_audit
-from core.secrets import reveal
+from app.client_ip import client_ip
+from app.common import ApiResp
+from app.config import settings
+from app.contracts import CurrentUser
+from app.db.session import get_session
+from app.err import BizError, CommonErr, respond
+from app.ports.audit import record_audit
+from app.secrets import reveal
 
 from .deps import require_admin
 from .permissions import require_permission

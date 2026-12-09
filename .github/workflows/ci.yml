@@ -18,7 +18,8 @@ concurrency:
 
 env:
   PYTEST_RUNNING: "1"
-  # core/auth 来自并排检出的 LKM-auth（每个 job 的 checkout 步骤放在 ./LKM-auth）。
+  # auth 来自并排检出的 LKM-auth（每个 job 的 checkout 步骤放在 ./LKM-auth）。
+  # auth 仓已无 core/（其底座并入 auth/）；本仓 core 也已并入 app/。
   PYTHONPATH: LKM-auth
 
 jobs:
@@ -28,7 +29,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      # auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: LKM-AHZ/LKM-auth
@@ -37,12 +38,12 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --frozen
-      # core/boot 原先不在扫描面里（typecheck 覆盖了它们，lint 没有）：把范围补齐，
+      # boot 原先不在扫描面里（typecheck 覆盖了它，lint 没有）：把范围补齐，
       # 免得依赖方向与风格问题只在 pyright/ty 里被间接发现。
-      - run: uv run ruff check --config pyproject.toml app boot tests scripts LKM-auth/core LKM-auth/auth
+      - run: uv run ruff check --config pyproject.toml app boot tests scripts LKM-auth/auth
       # 格式门禁：此前只有 ruff check（规则），没有 ruff format（排版），
       # 换行/引号风格全靠人工。实测 605 个文件已全部格式化，可直接收成阻断门禁。
-      - run: uv run ruff format --check --config pyproject.toml app boot tests scripts LKM-auth/core LKM-auth/auth
+      - run: uv run ruff format --check --config pyproject.toml app boot tests scripts LKM-auth/auth
       - run: uv run lint-imports
       - run: uv run python scripts/check_raw_sql.py
 
@@ -57,7 +58,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      # auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: LKM-AHZ/LKM-auth
@@ -66,11 +67,11 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --frozen
-      # 扫描面刻意包含 core/boot/scripts：它们是 0 诊断的，纳入不增加负担。
+      # 扫描面刻意包含 boot/scripts：它们是 0 诊断的，纳入不增加负担。
       # **tests/ 不直接纳入**：存量诊断约 480 条（monkeypatch / ASGI 桩 / fixture 动态类型），
       # 一次性塞进门禁只会立刻变红、再被 continue-on-error 绕过。改用棘轮：只禁止**新增**，
       # 基线在 tests/type_debt_baseline.txt，清理后由 --update 下调。
-      - run: uv run ty check --extra-search-path LKM-auth app boot scripts LKM-auth/core LKM-auth/auth
+      - run: uv run ty check --extra-search-path LKM-auth app boot scripts LKM-auth/auth
       - run: uv run python scripts/check_type_debt.py
 
   migrations:
@@ -79,7 +80,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      # auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: LKM-AHZ/LKM-auth
@@ -119,7 +120,7 @@ jobs:
       # 真实 Redis 由 integration job 的 Testcontainers 提供。
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      # auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: LKM-AHZ/LKM-auth
@@ -189,7 +190,7 @@ jobs:
       LKM_AUTH_DB_PASSWORD: ${{ vars.CI_POSTGRES_PASSWORD || 'postgres' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      # auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: LKM-AHZ/LKM-auth
@@ -215,7 +216,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      # auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: LKM-AHZ/LKM-auth
@@ -249,7 +250,7 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # core/auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
+      # auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: LKM-AHZ/LKM-auth

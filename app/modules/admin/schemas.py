@@ -4,7 +4,7 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from core.contracts import Password
+from app.contracts import Password
 
 
 class AdminLoginReq(BaseModel):

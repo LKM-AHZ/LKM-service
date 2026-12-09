@@ -39,7 +39,7 @@ from app.modules.files.wire import to_wire
 from app.modules.rbac.deps import RequirePermission
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.service import check_owner, user_has_permission
-from core.common import (
+from app.common import (
     ApiResp,
     ModuleStatus,
     PageData,
@@ -47,13 +47,13 @@ from core.common import (
     PaginateParams,
     parse_tags,
 )
-from core.config import settings
-from core.contracts import CurrentUser
-from core.db.session import get_read_session, get_session
-from core.err import BizError, CommonErr, respond
-from core.ports import admin_guard as admin_guard_port
-from core.ports.authz import get_current_user, get_optional_user
-from core.wire import msgspec_ok
+from app.config import settings
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import BizError, CommonErr, respond
+from app.ports import admin_guard as admin_guard_port
+from app.ports.authz import get_current_user, get_optional_user
+from app.wire import msgspec_ok
 
 router = APIRouter(prefix="/files", tags=["files"])
 

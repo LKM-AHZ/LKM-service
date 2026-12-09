@@ -8,8 +8,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.db.base import AuthBase, auth_metadata
-from core.config import settings
-from core.db.base import Base
+from app.config import settings
+from app.db.base import Base
 
 
 def test_auth_database_url_is_postgres_and_distinct() -> None:

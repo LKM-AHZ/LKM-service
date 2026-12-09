@@ -44,8 +44,8 @@ from strawberry.utils.await_maybe import await_maybe
 
 from app.modules import registry
 from app.modules.spec import GRAPHQL_VERSIONS
-from core.config import settings
-from core.metrics import (
+from app.config import settings
+from app.metrics import (
     graphql_query_depth,
     graphql_query_duration_seconds,
     graphql_query_rejected_total,

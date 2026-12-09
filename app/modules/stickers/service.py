@@ -25,9 +25,9 @@ from app.modules.stickers.schemas import (
     StickerCreate,
     StickerUpdate,
 )
-from core.db.base import now_iso
-from core.err import BizError, CommonErr
-from core.ports.snapshot import get_user_snapshot_batch
+from app.db.base import now_iso
+from app.err import BizError, CommonErr
+from app.ports.snapshot import get_user_snapshot_batch
 
 
 def _parse_uuid(value: str | uuid.UUID | None) -> uuid.UUID | None:

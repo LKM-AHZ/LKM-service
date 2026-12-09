@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from sqlalchemy import engine_from_config, pool
 
 from alembic import context
-from core.config import settings
+from app.config import settings
 
 # Alembic Config object
 config = context.config
@@ -25,9 +25,9 @@ config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"
 # Import all models so metadata is fully populated for autogenerate
 from app import bootstrap as app_bootstrap
 from app.modules.spec import MIGRATION_DIRS
-from core.db.base import Base
-from core.db.model_registry import ensure_all_models
-from core.db.shared_objects import TIMESCALE_AUTO_INDEXES
+from app.db.base import Base
+from app.db.model_registry import ensure_all_models
+from app.db.shared_objects import TIMESCALE_AUTO_INDEXES
 
 app_bootstrap.register()
 ensure_all_models()

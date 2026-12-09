@@ -32,8 +32,8 @@ from app.modules.points.models import (
     UserBehaviorStat,
     UserTaskProgress,
 )
-from core.db.base import now_iso
-from core.db.repository import AsyncRepository
+from app.db.base import now_iso
+from app.db.repository import AsyncRepository
 
 
 class UserBalanceRepository(AsyncRepository[UserBalance]):

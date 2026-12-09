@@ -870,8 +870,8 @@ def register() -> None:
     if _registered:
         return
 
-    from core import ports, task_registry
-    from core.db import init_db, model_registry
+    from app import ports, task_registry
+    from app.db import init_db, model_registry
 
     for path in APP_MODEL_MODULES:
         model_registry.register_module(path)

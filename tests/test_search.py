@@ -25,7 +25,7 @@ from app.modules.content.service import create_item
 from app.modules.files.models import FileStatus, LibraryFile
 from app.modules.search.errors import SearchErr
 from app.modules.search.service import search_items
-from core.err import BizError
+from app.err import BizError
 from tests.conftest import AuthUser, auth_user_uid
 
 

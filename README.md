@@ -24,7 +24,7 @@ cp .env.example .env
 ## 当前能力
 
 - 认证与账号：本地/普通/邮箱/手机号注册，密码/验证码/魔法链接登录，JWT access+refresh 与登出吊销，账号等级/锁定/失败计数/限流，2FA（TOTP + 恢复码），OAuth（GitHub），Passkey（WebAuthn），账号恢复（自助 + 管理员），邮箱/手机号绑定，Onboarding 引导。
-- 认证独立服务（M3/S5 拆库 + 源码层拆包 + 独立仓）：`users/profiles` 物理迁出业务库，AUTH 独立 ASGI 进程（`auth/main.py`）独立部署；`core/` 与 `auth/` 位于独立仓 **LKM-auth**，由 `PYTHONPATH` 装入本仓进程；业务域仅经 `core.ports` / `core.contracts` 和 `user:snap` 缓存读身份，auth 实现由 `boot.assemble` 绑定，边界由 import-linter 跨包契约强制。
+- 认证独立服务（M3/S5 拆库 + 源码层拆包 + 独立仓）：`users/profiles` 物理迁出业务库，AUTH 独立 ASGI 进程（`auth/main.py`）独立部署；`auth/` 位于独立仓 **LKM-auth**（该仓已无独立 `core/` 包，底座并入 `auth/`），由 `PYTHONPATH` 装入本仓进程；业务域仅经 `app.ports` / `app.contracts` 和 `user:snap` 缓存读身份，auth 实现由 `boot.assemble` 绑定，边界由 import-linter 跨包契约强制。
 - 内容域（content 聚合根）：社区帖子/评论/点赞（同事务维护冗余计数）、分科板块（负责人/禁言/准入）、专栏（申请/审核/文章）、问答、官方文章；只读 GraphQL 聚合。
 - 信息流域（feed）：物化时间线与 fanout；关注用户/板块归属 interaction 域。
 - 其他业务域：博客（Git 托管/星标/评论/Git HTTP）、文件库（上传/审核/下载）、积分/成就/排行榜（事件规则引擎）、考试认证、项目广场。
@@ -46,11 +46,13 @@ cp .env.example .env
 │   ├── backend.py             # 先装配，再导入 app.main
 │   ├── workers/               # default/send/notify/points*/outbox/dlq 等进程入口
 │   └── flows*.py              # Prefect flow 加载与部署入口
-├── app/                       # 业务包，只依赖 core，不直接导入 auth/boot
+├── app/                       # 唯一顶层包（业务 + 原 core 底座），不直接导入 auth/boot
 │   ├── main.py                # FastAPI、lifespan、异常处理、GraphQL 上下文
 │   ├── bootstrap.py           # 业务模型、任务、错误码、seed 和端口实现登记
-│   ├── api/                   # REST/只读 GraphQL 聚合；消费 core 中的额外路由
-│   ├── flows/                 # Prefect 业务流程与部分纯体实现
+│   ├── api/                   # REST/只读 GraphQL 聚合；消费底座中的额外路由
+│   ├── flows/                 # Prefect 业务流程与纯体层实现
+│   ├── contracts/             # 跨模块共享 DTO + 跨包身份契约
+│   ├── db/ bus/ ports/ storage/ plugins/   # 原 core 底座（不得依赖业务层）
 │   ├── ws/                    # WebSocket 路由、连接与 Redis 推送
 │   └── modules/
 │       ├── registry.py        # 业务 REST/GraphQL 出口与错误码聚合
@@ -69,27 +71,28 @@ cp .env.example .env
 └── loadtest/                  # 压测与序列化基准
 ```
 
-`core/`、`auth/` 与 `alembic/` 在独立仓 **LKM-auth**（根仓子模块，检出位于 `LKM-Website/LKM-auth/`，相对本仓 `../LKM-auth`）：
-`core/` 是共享基础设施与契约（不依赖 app/auth/boot），`auth/` 是认证与用户档案包
-（只依赖 core，独立 ASGI 入口 `main.py`），`alembic/` 配 `alembic.auth.ini`。
+`auth/` 与 `alembic/` 在独立仓 **LKM-auth**（根仓子模块，检出位于 `LKM-Website/LKM-auth/`，相对本仓 `../LKM-auth`）：
+`auth/` 是认证与用户档案包（独立 ASGI 入口 `main.py`），其底座（ORM/会话、消息总线、
+端口、存储、流程纯体层）已并入 `auth/`，该仓不再有独立 `core/` 包；`alembic/` 配 `alembic.auth.ini`。
+本仓的 `app/` 已含原 `core/` 底座（共享基础设施与契约），与 auth 仓的 `auth/` 各自独立演进。
 本仓通过 `PYTHONPATH` 加载它们：镜像内为 `/app/lkm-auth`，CI 检出到 `LKM-service/LKM-auth/`。
 
 ### 依赖与新增模块
 
-依赖方向为 `boot → app/auth/core`、`app → core`、`auth → core`。业务包通过
-`core.ports` 和 `core.contracts` 读取身份与鉴权能力；具体实现在 `auth.ports_impl`，由
-`boot.assemble` 绑定。不要在业务模块直接导入 auth 内部实现，也不要把业务模型放进 core。
+依赖方向为 `boot → app`、`业务层 → 底座`（底座不得反向依赖业务层，由 import-linter 强制）。
+业务包通过 `app.ports` 和 `app.contracts` 读取身份与鉴权能力；auth 侧实现在 `auth.ports_impl`，
+经 HTTP 缝（`app/ports_http`）调用。不要在业务模块直接导入 auth，也不要把业务模型放进底座。
 `PYTHONPATH=../LKM-auth uv run lint-imports` 强制四组边界，配置见 `pyproject.toml`。
 
 新增业务域时，在 `app/modules/<domain>/` 内维护路由、schema、service、repository 和模型，
 按现有模块需要选择文件；REST/GraphQL 出口在 `__init__.py` 暴露并加入 `registry.MODULES`，
 错误码核对 `registry._ERROR_MODULES`；模型和任务分别在 `app.bootstrap` 的
 `APP_MODEL_MODULES`、`APP_TASK_MODULES` 登记。子包的错误码须显式纳入聚合。
-新增跨包能力先在 `core.ports` 定义契约，再由所属包提供实现并在 bootstrap 登记。
+新增跨包能力先在 `app.ports` 定义契约，再由所属包提供实现并在 bootstrap 登记。
 
 后端启动链为 `main.py → boot.backend → boot.assemble → app.main`；直接使用
 `app.main:app` 会绕过组合根。AUTH 独立服务使用 `auth.main:app`，worker 使用
-`python -m boot.workers.<name>`。`core/worker*.py` 承载共享消费逻辑，不是部署装配入口。
+`python -m boot.workers.<name>`。`app/worker*.py` 承载共享消费逻辑，不是部署装配入口。
 
 ## 接口概览
 
@@ -150,14 +153,14 @@ GET  /api/v1/boards/status          # 分科板块模块状态
 
 ## 身份认证
 
-所有写操作使用 `Authorization: Bearer <access_token>`（JWT），由鉴权依赖解析；身份/展示读经 `core.ports.authz` / `core.ports.snapshot`，由 AUTH 实现选择本地或 HTTP 读缝，业务库不直连 `users` 表。
+所有写操作使用 `Authorization: Bearer <access_token>`（JWT），由鉴权依赖解析；身份/展示读经 `app.ports.authz` / `app.ports.snapshot`，由 AUTH 实现选择本地或 HTTP 读缝，业务库不直连 `users` 表。
 
 密码使用 Argon2id 哈希；新密码和登录输入最长 1024 个字符，旧短密码仍可登录。JWT 验签强制校验 `aud`、`exp`、`iat`，并限制令牌长度为 8192 字符。前后台刷新令牌每次使用后轮换，但沿用首次签发时的到期时间（默认 7 天，`LKM_REFRESH_TOKEN_EXPIRE_DAYS`），刷新不会无限延长会话；账号锁定时拒绝刷新。access token 通过 `rt_hash` 与对应刷新会话绑定，角色切换和后台 2FA 升阶要求两者匹配。部署更新后，存量 access token 若缺少 `rt_hash`，需先刷新再进行这些操作。管理员 2FA 信任窗口从实际验证时刻起算，刷新不会重置信任起点。
 
 ### RBAC0 / RBAC1 / RBAC2 / RBAC3 角色与权限
 
 - AUTH 库的 `profiles.role` 与 `users.account_level` 派生兼容旧账号的基础角色；`user_roles` 保存附加角色。一个用户可有多个角色，角色名格式为 `等级:角色`。
-- RBAC1 的角色层级在 `core/rbac_roles.py` 定义：`normal:author → normal:columnist → normal:member` 与 `admin:super_admin → admin:org_member → admin:incubated_member`。高级角色继承低级角色的权限；继承只在同一账号等级内，启动时拒绝未知角色、跨等级边和循环。`role_permissions` 仍是权限映射的实时事实源；禁用直接授权不会被 seed 恢复，但其他激活角色或低级角色的同一权限仍可能授权。
+- RBAC1 的角色层级在 `app/rbac_roles.py` 定义：`normal:author → normal:columnist → normal:member` 与 `admin:super_admin → admin:org_member → admin:incubated_member`。高级角色继承低级角色的权限；继承只在同一账号等级内，启动时拒绝未知角色、跨等级边和循环。`role_permissions` 仍是权限映射的实时事实源；禁用直接授权不会被 seed 恢复，但其他激活角色或低级角色的同一权限仍可能授权。
 - RBAC2 支持按角色集合和最大数量配置静态职责分离（SSD）与动态职责分离（DSD）。SSD 在角色分配、身份升级及鉴权时检查用户的已授权角色闭包；DSD 在每次鉴权时检查本会话的激活角色闭包。配置分别为 `LKM_RBAC_SSD_CONSTRAINTS`、`LKM_RBAC_DSD_CONSTRAINTS`，JSON 格式如 `[{"roles":["admin:content_reviewer","admin:content_publisher"],"max_roles":1}]`。两项默认 `[]`，因为现有业务没有指定实际互斥职责；配置非法时服务拒绝启动。新增 `admin:content_reviewer` 与 `admin:content_publisher` 细分角色分别授予文章审核、发布权限，可用于实际策略。
 - 无冲突时，旧令牌默认激活当前等级下的全部已分配角色。有 DSD 冲突时，默认选择一个符合约束的确定性子集。前台 `POST /api/v1/auth/roles/activate` 传 `{"roles":[...],"refresh_token":"..."}`，返回限定角色的 `access_token`；后台 `POST /api/v1/admin/auth/roles/activate` 传 `{"roles":[...]}` 并更新管理员 cookie。所选角色必须是已分配或继承的授权角色且符合 DSD；选择写入对应刷新会话，刷新轮换和 2FA 升阶保留。空数组可创建不激活任何 RBAC 角色的会话。
 - 每枚 access token 代表一个独立的激活会话；切换会签发新令牌，先前令牌仍可用至过期或撤销。DSD 限制的是单个会话中的并发角色；需要同一用户跨会话也不能持有两项职责时应配置 SSD。
@@ -266,7 +269,7 @@ uv run pytest -m integration    # 需要真实 Redis 等外部依赖
 安装项目开发依赖后，可运行以下静态检查。CI 中 Ruff、import-linter、裸 SQL 检查和 ty 均为阻断门禁；实际扫描范围见 `.github/workflows/ci.yml`：
 
 ```bash
-uv run ty check app auth core boot scripts  # 与 CI 扫描范围一致
+uv run ty check app boot scripts LKM-auth/auth  # 与 CI 扫描范围一致
 uv run ruff check     # 代码风格 / 静态检查
 uv run ruff format --check .  # 只检查格式
 uv run ruff format .          # 写入格式化结果
@@ -278,7 +281,7 @@ uv run python scripts/check_raw_sql.py  # 裸 SQL 边界
 
 ```bash
 uv run pytest
-uv run ty check app auth core boot scripts
+uv run ty check app boot scripts LKM-auth/auth
 uv run ruff check
 uv run ruff format --check .
 uv run lint-imports

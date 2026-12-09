@@ -1,4 +1,4 @@
-from core.err import NS_CONTENT, ErrCode, register, register_unique_constraint
+from app.err import NS_CONTENT, ErrCode, register, register_unique_constraint
 
 
 class ContentErr(ErrCode):

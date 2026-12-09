@@ -1,4 +1,4 @@
-from core.storage import StorageBackend, StorageErr
+from app.storage import StorageBackend, StorageErr
 
 
 def test_storage_module_importable():

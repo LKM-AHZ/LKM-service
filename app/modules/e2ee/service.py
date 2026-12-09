@@ -29,8 +29,8 @@ from app.modules.e2ee.schemas import (
     ReshareIn,
     WelcomeFanoutIn,
 )
-from core.db.base import now_iso
-from core.err import BizError, CommonErr
+from app.db.base import now_iso
+from app.err import BizError, CommonErr
 
 _MIN_KEY_PACKAGES = 3
 

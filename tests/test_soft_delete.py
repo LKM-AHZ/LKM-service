@@ -46,8 +46,8 @@ from app.modules.interaction.repository import (
 )
 from app.modules.interaction.service import add_favorite, list_history, record_view
 from app.modules.search.repository import SearchRepository
-from core.db.repository import AsyncRepository
-from core.err import BizError, CommonErr
+from app.db.repository import AsyncRepository
+from app.err import BizError, CommonErr
 from tests.conftest import DB, auth_user_uid
 
 

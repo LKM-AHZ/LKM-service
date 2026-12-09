@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from app.modules import registry, spec
-from core.plugins.manifest import ManifestError
+from app.plugins.manifest import ManifestError
 
 # ── 拆分前的字面量（顺序即语义：路由注册顺序 / 错误码导入顺序）─────────────
 _LEGACY_MODULES = (
@@ -180,7 +180,7 @@ def test_every_module_package_has_a_manifest() -> None:
 
 def test_spec_name_must_match_directory(tmp_path: Path) -> None:
     """清单 name 与目录名不一致时装配名会对不上，须在加载期拒绝。"""
-    from core.plugins.manifest import Manifest
+    from app.plugins.manifest import Manifest
 
     manifest = Manifest(
         name="wrong", source=tmp_path / "alpha" / "manifest.toml", aggregate=True
@@ -191,7 +191,7 @@ def test_spec_name_must_match_directory(tmp_path: Path) -> None:
 
 def test_external_plugin_must_declare_module(tmp_path: Path) -> None:
     """外部插件没有 ``app.modules.<name>`` 默认路径可回退，缺 module 只能报错。"""
-    from core.plugins.manifest import Manifest
+    from app.plugins.manifest import Manifest
 
     manifest = Manifest(name="demo", source=tmp_path / "demo" / "manifest.toml")
     with pytest.raises(ManifestError, match="必须声明 module"):
@@ -203,7 +203,7 @@ def test_external_plugin_must_not_use_host_namespace(
     tmp_path: Path, module: str
 ) -> None:
     """第三方插件指向宿主包会让同一模块被二次装载（路由挂两次、错误码重复注册）。"""
-    from core.plugins.manifest import Manifest
+    from app.plugins.manifest import Manifest
 
     manifest = Manifest(
         name="evil", source=tmp_path / "evil" / "manifest.toml", module=module
@@ -216,7 +216,7 @@ def test_external_plugin_resources_must_not_use_host_namespace(
     tmp_path: Path,
 ) -> None:
     """module 受保护但资源路径不受保护的话，插件仍可声明宿主模型造成二次装载。"""
-    from core.plugins.manifest import Manifest
+    from app.plugins.manifest import Manifest
 
     manifest = Manifest(
         name="evil",
@@ -230,7 +230,7 @@ def test_external_plugin_resources_must_not_use_host_namespace(
 
 def test_builtin_module_path_cannot_be_declared(tmp_path: Path) -> None:
     """内置模块的 module 由目录名推导：声明了只会让清单与目录静默不一致。"""
-    from core.plugins.manifest import Manifest
+    from app.plugins.manifest import Manifest
 
     manifest = Manifest(
         name="alpha",
@@ -243,7 +243,7 @@ def test_builtin_module_path_cannot_be_declared(tmp_path: Path) -> None:
 
 def test_builtin_resources_must_stay_in_own_namespace(tmp_path: Path) -> None:
     """跨包声明资源会让两个模块的模型/任务/错误码互相串装，登记表上看不出归属。"""
-    from core.plugins.manifest import Manifest
+    from app.plugins.manifest import Manifest
 
     manifest = Manifest(
         name="alpha",
@@ -294,7 +294,7 @@ def test_graphql_versions_derivation(tmp_path: Path) -> None:
 
 
 def test_graphql_versions_on_non_aggregate_module_is_rejected(tmp_path: Path) -> None:
-    from core.plugins.manifest import Manifest
+    from app.plugins.manifest import Manifest
 
     manifest = Manifest(
         name="alpha",
@@ -317,7 +317,7 @@ def test_resolve_migration_dir_accepts_package_only() -> None:
 
 
 def test_plugin_denylist_is_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
-    from core.config import settings
+    from app.config import settings
 
     monkeypatch.setattr(settings, "plugin_denylist", " alpha, beta ,, ")
     assert spec._disabled_plugins() == frozenset({"alpha", "beta"})

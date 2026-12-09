@@ -33,7 +33,7 @@ from typing import Any
 
 import yaml
 
-from core.config import Settings
+from app.config import Settings
 
 _ROOT = Path(__file__).resolve().parents[3]  # LKM-Website
 _COMPOSE = _ROOT / "docker-compose.yml"

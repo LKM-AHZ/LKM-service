@@ -16,12 +16,12 @@ from app.modules.content.errors import ContentErr
 from app.modules.interaction.errors import FollowErr, InteractionErr
 from app.modules.notification.errors import NotificationErr
 from app.modules.projects.errors import ProjectErr
-from core.db.session import (
+from app.db.session import (
     _is_unique_violation,
     _unique_constraint_name,
     unique_violation_errcode,
 )
-from core.err import (
+from app.err import (
     _RETRY_AFTER_SECONDS,
     NS_AUTH,
     NS_COMMON,

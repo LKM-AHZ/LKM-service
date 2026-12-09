@@ -40,7 +40,7 @@ from app.modules.interaction.service import (
 from app.modules.interaction.wire import favorites_to_wire, history_to_wire
 from app.modules.rbac.deps import RequirePermission
 from app.modules.rbac.permissions import Permission
-from core.common import (
+from app.common import (
     ApiResp,
     ListData,
     ModuleStatus,
@@ -48,12 +48,12 @@ from core.common import (
     PaginateDep,
     PaginateParams,
 )
-from core.config import settings
-from core.contracts import CurrentUser
-from core.db.session import get_read_session, get_session
-from core.err import respond
-from core.ports.authz import get_current_user, get_optional_user
-from core.wire import msgspec_ok
+from app.config import settings
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import respond
+from app.ports.authz import get_current_user, get_optional_user
+from app.wire import msgspec_ok
 
 router = APIRouter(prefix="/interaction", tags=["interaction"])
 

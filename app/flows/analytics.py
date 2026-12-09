@@ -22,7 +22,7 @@ from typing import Any
 
 from prefect import flow, task
 
-from core.config import settings
+from app.config import settings
 
 logger = logging.getLogger("lkm.flows.analytics")
 
@@ -49,7 +49,7 @@ _DEFAULT_WINDOW = _resolve_default_window()
 def _flow_span(traceparent: str) -> Any:
     """把 flow 执行挂到触发方 trace（跨进程续链，fail-open）。"""
     try:
-        from core.tracing import extract_context, tracer
+        from app.tracing import extract_context, tracer
 
         ctx = extract_context({"traceparent": traceparent}) if traceparent else None
         return tracer("lkm.flows").start_as_current_span(
@@ -62,14 +62,14 @@ def _flow_span(traceparent: str) -> Any:
 
 async def _export_failures(*, window: int) -> int:
     """业务库 event_failures → CH（复用无 Prefect 依赖的纯体层，与回落直调同源）。"""
-    from core.flows.analytics_body import run_event_failures_export
+    from app.flows.analytics_body import run_event_failures_export
 
     return await run_event_failures_export(window=window)
 
 
 async def _export_audits(*, window: int) -> int:
     """auth 库 audit_logs → CH（复用无 Prefect 依赖的纯体层）。"""
-    from core.flows.analytics_body import run_audit_logs_export
+    from app.flows.analytics_body import run_audit_logs_export
 
     return await run_audit_logs_export(window=window)
 
@@ -146,7 +146,7 @@ async def _run_cli(window: int, traceparent: str) -> dict[str, Any]:
     flow 在常驻 prefect-worker 进程内复用单例连接（不关），但 CLI 是一次性进程——
     不显式关闭会遗留 aiohttp connector（退出时报 Unclosed connector）。
     """
-    from core import clickhouse
+    from app import clickhouse
 
     try:
         return await analytics_export_flow(window=window, traceparent=traceparent)

@@ -14,10 +14,10 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 import app.modules.health.router as health_mod
-import core.pulsar_lag as pulsar_lag
+import app.pulsar_lag as pulsar_lag
 from app.modules.health.router import DependencyStatus
 from app.modules.health.router import router as health_router
-from core.config import settings
+from app.config import settings
 
 
 @pytest.fixture

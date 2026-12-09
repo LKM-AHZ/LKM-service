@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.errors import AuthErr
 from auth.models import MagicLink, Profile, RefreshToken, User
-from core.err import BizError
+from app.err import BizError
 
 
 @pytest.fixture
@@ -140,7 +140,7 @@ async def _create_magic_link(
     import datetime as dt
     import secrets
 
-    from core.db.base import now_iso as _now
+    from app.db.base import now_iso as _now
 
     raw = secrets.token_hex(32)
     token_hash = hashlib.sha256(raw.encode()).hexdigest()

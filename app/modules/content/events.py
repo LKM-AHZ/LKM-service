@@ -22,9 +22,9 @@ from typing import Final
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.content.models import ContentItem, ContentStatus
-from core.config import settings
-from core.db.outbox import enqueue_outbox
-from core.messaging import (
+from app.config import settings
+from app.db.outbox import enqueue_outbox
+from app.messaging import (
     RKEY_CONTENT_DELETED,
     RKEY_CONTENT_PUBLISHED,
     RKEY_CONTENT_UPDATED,

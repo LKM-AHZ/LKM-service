@@ -66,7 +66,7 @@ async def test_authz_seam_resolves_current_user_from_auth_realm(
         role="member",
         token_version=0,
     )
-    from core.ports.authz import resolve_current_user
+    from app.ports.authz import resolve_current_user
 
     cu = await resolve_current_user(token)
     assert cu.id == au.id

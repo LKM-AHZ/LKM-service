@@ -18,7 +18,7 @@ from app.modules.notification.models import (
     NotificationPreference,
     NotificationToken,
 )
-from core.db.repository import AsyncRepository
+from app.db.repository import AsyncRepository
 
 
 class NotificationRepository(AsyncRepository[Notification]):

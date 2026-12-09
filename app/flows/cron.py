@@ -2,7 +2,7 @@
 
 from prefect import flow
 
-from core.scheduler import fire_cron_job
+from app.scheduler import fire_cron_job
 
 
 @flow(name="cron-dispatch")

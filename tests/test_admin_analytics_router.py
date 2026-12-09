@@ -21,7 +21,7 @@ from app.main import app
 from app.modules.admin import analytics_router
 from app.modules.admin.analytics_router import get_analytics_client
 from app.modules.rbac.permissions import Permission
-from core.config import settings
+from app.config import settings
 from tests.fakes import FakeClickHouseClient
 from tests.test_admin_reports import _grant, _mk_admin, _mk_member, _set_admin_cookie
 

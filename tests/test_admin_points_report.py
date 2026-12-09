@@ -116,7 +116,7 @@ async def test_points_report_200_with_continuous_aggregate(
     from sqlalchemy.pool import NullPool
 
     from app.modules.points.models import PointsLedger
-    from core.db.init_db import (
+    from app.db.init_db import (
         _ensure_continuous_aggregates,
         _ensure_hypertables,
         _ensure_timescaledb,

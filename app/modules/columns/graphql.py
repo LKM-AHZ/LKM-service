@@ -15,7 +15,7 @@ from app.modules.columns.service import (
     list_columns,
     list_posts,
 )
-from core.err import BizError
+from app.err import BizError
 
 
 @strawberry.type

@@ -14,8 +14,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.files.models import FileStatus, LibraryFile
-from core.db.session import new_worker_session as new_session
-from core.ports.users import ensure_demo_user
+from app.db.session import new_worker_session as new_session
+from app.ports.users import ensure_demo_user
 
 _SEED_UPLOADER_USERNAME = "file_library_seed_uploader"
 _SEED_UPLOADER_NICKNAME = "文件库运营"

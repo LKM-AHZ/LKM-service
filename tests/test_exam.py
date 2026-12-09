@@ -36,7 +36,7 @@ from app.modules.exam.service import (
     submit_attempt,
 )
 from auth.models import Profile, User
-from core.err import BizError, CommonErr
+from app.err import BizError, CommonErr
 from tests.conftest import AuthUser, auth_user_uid
 
 # 不存在的考试 id（uuid 形态），用于路由未命中路径。

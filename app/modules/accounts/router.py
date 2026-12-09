@@ -33,17 +33,17 @@ from app.modules.accounts.schemas import (
 )
 from app.ports_http.session import auth_read_session as _auth_read_session
 from app.ports_http.session import auth_write_session as _auth_write_session
-from core import user_cache
-from core.contracts import CurrentUser
-from core.db.base import now_iso
-from core.db.session import get_read_session, get_session
-from core.err import BizError, CommonErr
-from core.ports import auth_profile as auth_profile_port
-from core.ports import auth_sessions as auth_sessions_port
-from core.ports import authz as authz_port
-from core.ports import oauth_store as oauth_store_port
-from core.ports.authz import get_current_user, get_optional_user
-from core.ports.snapshot import get_user_snapshot_by_username
+from app import user_cache
+from app.contracts import CurrentUser
+from app.db.base import now_iso
+from app.db.session import get_read_session, get_session
+from app.err import BizError, CommonErr
+from app.ports import auth_profile as auth_profile_port
+from app.ports import auth_sessions as auth_sessions_port
+from app.ports import authz as authz_port
+from app.ports import oauth_store as oauth_store_port
+from app.ports.authz import get_current_user, get_optional_user
+from app.ports.snapshot import get_user_snapshot_by_username
 
 router = APIRouter()
 

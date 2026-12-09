@@ -37,7 +37,7 @@ from app.modules.notification.service import (
     unread_count,
 )
 from app.modules.qa.models import QAAnswer, QAQuestion
-from core.err import BizError
+from app.err import BizError
 from tests.conftest import auth_user_uid
 
 # 聚合目标 id（Notification.target_id 为 uuid 列）；同一测试内多次复用同一值。

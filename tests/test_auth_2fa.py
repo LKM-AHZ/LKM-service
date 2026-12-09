@@ -28,7 +28,7 @@ from auth.security import (
     generate_totp_secret,
     hashpwd,
 )
-from core.err import BizError
+from app.err import BizError
 
 
 @pytest.fixture
@@ -50,7 +50,7 @@ async def fused_front_client(
     from httpx import ASGITransport, AsyncClient
 
     from app.main import app
-    from core.db.session import get_read_session, get_session
+    from app.db.session import get_read_session, get_session
 
     async def _override():
         yield fused_db_session

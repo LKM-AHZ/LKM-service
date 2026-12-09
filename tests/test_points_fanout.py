@@ -21,7 +21,7 @@ from app.modules.points.tasks import (
     apply_point_reward,
     apply_point_stats,
 )
-from core import messaging, task_registry
+from app import messaging, task_registry
 from tests.conftest import auth_user_uid
 
 _SUB_NAMES = (

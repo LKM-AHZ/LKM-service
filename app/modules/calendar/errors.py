@@ -1,4 +1,4 @@
-from core.err import NS_CALENDAR, ErrCode, register
+from app.err import NS_CALENDAR, ErrCode, register
 
 
 class CalendarErr(ErrCode):

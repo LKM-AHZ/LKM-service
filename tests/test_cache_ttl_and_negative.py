@@ -15,10 +15,10 @@ from typing import Any
 import fakeredis.aioredis
 import pytest
 
-import core.redis as redis_mod
-import core.user_cache as uc
-from core.cache import cache_set, jitter_ttl
-from core.config import settings
+import app.redis as redis_mod
+import app.user_cache as uc
+from app.cache import cache_set, jitter_ttl
+from app.config import settings
 
 
 @pytest.fixture(autouse=True)

@@ -25,7 +25,7 @@ from app.modules.blog.models import BlogContent, BlogSeries
 from auth.models import User
 from auth.security import hashpwd
 from auth.user_http import UserHttpUnavailable
-from core.err import BizError, err_info
+from app.err import BizError, err_info
 
 
 @pytest.fixture
@@ -136,7 +136,7 @@ class TestGitHttpStreamsBody:
         import os
 
         from app.modules.blog.git_http import git_http_backend
-        from core.config import settings
+        from app.config import settings
 
         repo_dir = str(tmp_path / "blog_repos")
         monkeypatch.setattr(settings, "blog_repo_dir", repo_dir)

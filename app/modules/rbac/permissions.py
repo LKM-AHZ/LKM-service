@@ -10,7 +10,7 @@
 from enum import StrEnum
 from typing import NamedTuple
 
-from core.rbac_roles import composite_role
+from app.rbac_roles import composite_role
 
 
 class Permission(StrEnum):

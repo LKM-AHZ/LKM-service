@@ -40,12 +40,12 @@ from app.modules.files.models import (
     LibraryFile,
 )
 from app.modules.files.service import _buffer_and_hash
-from core.config import settings
-from core.db.repository import DbSession
-from core.err import BizError
-from core.secrets import reveal
-from core.storage.errors import StorageErr
-from core.storage.factory import get_storage_for_settings as _get_storage
+from app.config import settings
+from app.db.repository import DbSession
+from app.err import BizError
+from app.secrets import reveal
+from app.storage.errors import StorageErr
+from app.storage.factory import get_storage_for_settings as _get_storage
 
 logger = logging.getLogger(__name__)
 

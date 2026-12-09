@@ -3,7 +3,7 @@ from pydantic import ValidationError
 
 from auth import deps, schemas, snapshot
 from auth.security import PASSWORD_MAX_LENGTH
-from core import contracts
+from app import contracts
 
 
 def test_auth_reexports_shared_contracts() -> None:

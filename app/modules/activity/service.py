@@ -33,10 +33,10 @@ from app.modules.activity.schemas import (
     ReviewIn,
     ScrobbleIn,
 )
-from core.contracts import UserSnapshot
-from core.db.base import now_iso
-from core.err import BizError, CommonErr
-from core.ports import snapshot as snapshot_port
+from app.contracts import UserSnapshot
+from app.db.base import now_iso
+from app.err import BizError, CommonErr
+from app.ports import snapshot as snapshot_port
 
 
 # ── 序列化 ──────────────────────────────────────────────────────────────

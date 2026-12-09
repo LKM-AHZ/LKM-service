@@ -48,8 +48,9 @@ _AUTH_SRC = next(
     None,
 )
 if _AUTH_SRC is not None:
-    # 追加而非插到最前：本仓自带的 core/ 必须优先于 auth 仓的 core/ 副本，
-    # 否则测试会验到另一份 core，与生产（只用本仓 core）不一致。
+    # 追加而非插到最前：本仓自带的 core/ 必须优先。auth 仓已无 core/ 包（其底座
+    # 已并入 auth/，且 auth 侧不再 import core），故两者不再有同名包冲突；追加只为
+    # 让 `import auth.*` 可见，同时保证本仓 core/ 仍是唯一 core。
     sys.path.append(str(_AUTH_SRC))
     # 让测试启动的子进程（entrypoint / probe）也能 import core/auth。
     _existing_path = os.environ.get("PYTHONPATH")
@@ -79,12 +80,12 @@ from sqlalchemy.pool import NullPool, StaticPool
 
 from auth.db.base import auth_metadata
 from boot.assemble import assemble
-from core import local_cache as _local_cache
-from core import singleflight as _singleflight
-from core.config import settings
-from core.db.base import Base
-from core.db.session import get_read_session, get_session
-from core.db.shared_objects import ensure_shared_objects
+from app import local_cache as _local_cache
+from app import singleflight as _singleflight
+from app.config import settings
+from app.db.base import Base
+from app.db.session import get_read_session, get_session
+from app.db.shared_objects import ensure_shared_objects
 
 # 收集期即装配（不能放 fixture）：下面 `from app.main import app` 在**收集阶段**就构建
 # API 路由，鉴权依赖经 core.ports 取实现——晚于此已绑定的端口会抛 PortNotBound。
@@ -204,7 +205,7 @@ def _ensure_pg_shared_objects() -> None:
 
     async def _run() -> None:
         # 与生产两条建库链同源（core.db.shared_objects），避免测试与生产漂移。
-        from core.db.shared_objects import ensure_shared_objects
+        from app.db.shared_objects import ensure_shared_objects
 
         for url in (settings.database_url, settings.auth_database_url):
             engine = create_async_engine(url, poolclass=NullPool)
@@ -244,7 +245,7 @@ def _reset_message_bus_shutdown() -> Iterator[None]:
     ``shutdown()``/``_release_resources()`` 已经把 client、producer 缓存与 transport 全部释放，
     故这里只需复位标记：模块回到「未初始化、首次使用时惰性重建」的状态。
     """
-    from core.bus import runtime
+    from app.bus import runtime
 
     runtime._closed = False
     yield
@@ -382,7 +383,7 @@ def _pg_templates(_ensure_pg_shared_objects: None) -> Iterator[None]:
         return
 
     async def _build() -> None:
-        from core.db.model_registry import ensure_all_models
+        from app.db.model_registry import ensure_all_models
 
         ensure_all_models()
         await _build_template(_TMPL_BIZ, settings.database_url, (Base.metadata,))
@@ -728,7 +729,7 @@ def _install_user_seam(carrier: AsyncSession, monkeypatch: pytest.MonkeyPatch) -
       /auth/internal/verify-password 端点），供 blog git HTTP-Basic 路径消费。
     """
     from auth import user_http as uh
-    from core.config import settings as _cfg
+    from app.config import settings as _cfg
 
     monkeypatch.setattr(_cfg, "auth_http_url", "http://auth-realm-test")
     monkeypatch.setattr(_cfg, "auth_http_token", "internal-test-secret")
@@ -786,7 +787,7 @@ def _install_user_seam(carrier: AsyncSession, monkeypatch: pytest.MonkeyPatch) -
             active_badge=(p.active_badge if p else None),
             activated_at=u.activated_at,
         )
-        from core.user_cache import version_of_updated_at
+        from app.user_cache import version_of_updated_at
 
         version = version_of_updated_at(u.updated_at) if u.updated_at else None
         return _snap_to_dict(snap), version
@@ -971,7 +972,7 @@ async def auth_seam_fused(
 async def _reset_global_engines() -> AsyncGenerator[None]:
     yield
     from auth.db.session import dispose_auth_engine
-    from core.db.session import dispose_engine
+    from app.db.session import dispose_engine
 
     await dispose_engine()
     await dispose_auth_engine()

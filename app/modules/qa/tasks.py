@@ -6,9 +6,9 @@
 
 from __future__ import annotations
 
-from core.db.session import new_worker_session as new_session
-from core.messaging import RKEY_CLEANUP, SUB_JOBS
-from core.task_registry import register_cron_job, register_task
+from app.db.session import new_worker_session as new_session
+from app.messaging import RKEY_CLEANUP, SUB_JOBS
+from app.task_registry import register_cron_job, register_task
 
 
 async def expire_qa_bounties() -> None:

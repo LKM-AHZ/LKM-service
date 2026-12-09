@@ -25,10 +25,10 @@ from app.modules.activity.schemas import (
     ReviewIn,
     ScrobblesIn,
 )
-from core.contracts import CurrentUser
-from core.db.session import get_read_session, get_session
-from core.err import BizError, CommonErr
-from core.ports.authz import get_current_user
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import BizError, CommonErr
+from app.ports.authz import get_current_user
 
 router = APIRouter(prefix="/pulsar", tags=["activity"])
 

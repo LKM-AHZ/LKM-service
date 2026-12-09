@@ -27,19 +27,19 @@ from app.modules.qa.schemas import (
     QuestionDetail,
     QuestionOut,
 )
-from core.cache import (
+from app.cache import (
     bump_collection_version,
     cached_read,
     collection_version,
     make_key,
 )
-from core.common import PageData, paginate_offset, paginate_pages
-from core.db.base import now_iso
-from core.db.repository import DbSession
-from core.err import BizError
-from core.ports import content as content_port
-from core.ports import points as points_port
-from core.ports.snapshot import get_user_display_names as _author_map
+from app.common import PageData, paginate_offset, paginate_pages
+from app.db.base import now_iso
+from app.db.repository import DbSession
+from app.err import BizError
+from app.ports import content as content_port
+from app.ports import points as points_port
+from app.ports.snapshot import get_user_display_names as _author_map
 
 
 def _qa_plain(text: str, limit: int = 150) -> str:

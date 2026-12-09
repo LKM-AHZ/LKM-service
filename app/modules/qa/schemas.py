@@ -4,7 +4,7 @@ from typing import Annotated, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from core.config import settings
+from app.config import settings
 
 MAX_BOUNTY_POINTS = settings.qa_max_bounty_points
 

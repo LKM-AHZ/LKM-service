@@ -16,10 +16,10 @@ from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.contracts import UserSnapshot
-from core.err import BizError
-from core.ports.interaction import get_following_ids
-from core.ports.snapshot import get_user_snapshot_batch
+from app.contracts import UserSnapshot
+from app.err import BizError
+from app.ports.interaction import get_following_ids
+from app.ports.snapshot import get_user_snapshot_batch
 
 from . import notable
 from .errors import CalendarErr

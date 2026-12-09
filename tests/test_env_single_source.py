@@ -99,8 +99,8 @@ def test_rbac_constraints_come_from_settings(monkeypatch) -> None:
     门禁禁止 ``os.getenv``，故策略从 ``settings.rbac_{ssd,dsd}_constraints`` 取；本用例证明
     ``LKM_RBAC_SSD_CONSTRAINTS`` → 字段 → 解析这条链是通的，且畸形输入仍抛 ValueError。
     """
-    from core import rbac_roles
-    from core.config import Settings
+    from app import rbac_roles
+    from app.config import Settings
 
     monkeypatch.setenv(
         "LKM_RBAC_SSD_CONSTRAINTS",
@@ -123,7 +123,7 @@ def test_rbac_constraints_come_from_settings(monkeypatch) -> None:
 
 def test_settings_expose_the_collected_fields() -> None:
     """本轮收口的字段确实在 Settings 上（env 名由 ``env_prefix=LKM_`` 自动派生）。"""
-    from core.config import is_test_env, settings
+    from app.config import is_test_env, settings
 
     assert settings.prefect_work_pool == "lkm"
     assert settings.prefect_source == "/app"
@@ -146,7 +146,7 @@ def test_bot_sso_env_names_map_to_settings(monkeypatch) -> None:
     收口到 Settings 后，env → 值在 ``Settings()`` 构造期完成（``env_prefix=LKM_``），故这里
     重新构造一份 Settings 验证名字接得上——env 名与 compose/k8s/LKM-bot 消费侧一字不差。
     """
-    from core.config import Settings
+    from app.config import Settings
 
     overrides = {
         "LKM_BOT_SSO_AUDIENCE": "lkm:bot-x",
@@ -186,7 +186,7 @@ def test_bot_sso_constants_come_from_settings() -> None:
         BOT_SSO_TTL_SECONDS,
         BOT_SSO_TYPE,
     )
-    from core.config import settings
+    from app.config import settings
 
     assert settings.bot_sso_audience == BOT_SSO_AUD
     assert settings.bot_sso_type == BOT_SSO_TYPE
@@ -207,8 +207,8 @@ def test_bot_sso_ttl_is_clamped() -> None:
 
 def test_operator_and_loadtest_env_names_map_to_settings(monkeypatch) -> None:
     """脚本仍接受原有环境变量名；敏感字段由 SecretStr 承载。"""
-    from core.config import Settings
-    from core.secrets import reveal
+    from app.config import Settings
+    from app.secrets import reveal
 
     monkeypatch.setenv("LKM_ADMIN_PASSWORD", "operator-secret")
     monkeypatch.setenv("LKM_ADMIN_2FA_DUMP", "1")

@@ -23,8 +23,8 @@ from app.flows.ops_daily import ops_daily_flow
 from app.flows.search_reindex import search_reindex_flow
 from app.flows.user_dim import user_dim_reconcile_flow
 from boot.assemble import assemble
-from core.config import settings
-from core.task_registry import cron_jobs, ensure_tasks_registered
+from app.config import settings
+from app.task_registry import cron_jobs, ensure_tasks_registered
 
 logger = logging.getLogger("lkm.flows.deploy")
 
