@@ -40,6 +40,7 @@ from app.modules.projects.schemas import (
     ReviewJoinRequestRequest,
     ReviewProjectApplicationRequest,
 )
+from core.common import PageData, paginate_offset, paginate_pages
 from core.db.base import now_iso
 from core.db.repository import DbSession
 from core.err import BizError
@@ -374,6 +375,27 @@ async def list_my_applications(
 ) -> list[ProjectApplicationOut]:
     rows = await ProjectApplicationRepository(db).list_for_applicant(applicant_id)
     return [_app_to_schema(row) for row in rows]
+
+
+async def list_applications(
+    db: DbSession,
+    *,
+    page: int = 1,
+    limit: int = 20,
+    status: str | None = "pending",
+) -> PageData[ProjectApplicationOut]:
+    """后台审核列表：默认只看待审，按提交时间先到先审。"""
+    rows, total = await ProjectApplicationRepository(db).list_page(
+        status=status,
+        offset=paginate_offset(page, limit),
+        limit=limit,
+    )
+    return PageData(
+        items=[_app_to_schema(row) for row in rows],
+        total=total,
+        page=page,
+        pages=paginate_pages(total, limit),
+    )
 
 
 async def get_project(db: DbSession, project_id: uuid.UUID) -> Project:

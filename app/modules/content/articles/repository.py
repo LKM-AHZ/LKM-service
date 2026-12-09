@@ -78,6 +78,20 @@ class ArticleRepository(AsyncRepository[Article]):
             limit=limit,
         )
 
+    async def list_by_status(
+        self, status: str, *, offset: int, limit: int
+    ) -> tuple[list[Article], int]:
+        """后台审核列表：按状态过滤，先到先审（id 为 uuid7，近似提交顺序）。"""
+        condition = Article.status == status
+        total = await self.count(condition)
+        rows = await self.get_many(
+            condition,
+            order_by=Article.id.asc(),
+            offset=offset,
+            limit=limit,
+        )
+        return rows, total
+
     async def list_for_search(
         self, q: str, *, offset: int, limit: int
     ) -> tuple[list[Article], int]:

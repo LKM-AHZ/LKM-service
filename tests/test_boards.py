@@ -31,6 +31,7 @@ from app.modules.content.boards.service import (
     create_board_ex,
     get_board_ex,
     is_banned,
+    list_board_applications,
     list_boards,
     list_my_board_applications,
     review_application,
@@ -124,6 +125,37 @@ class TestBoardService:
 
         assert {row.id for row in rows} == {first.id, second.id}
         assert {row.status for row in rows} == {"pending"}
+
+    async def test_list_applications_filters_by_status(
+        self, db: AsyncSession, auth_db: AsyncSession
+    ):
+        first = (await _au(auth_db, "a1")).id
+        second = (await _au(auth_db, "a2")).id
+        kept = await submit_application(
+            db,
+            first,
+            BoardApplicationCreate(title="A", description="d", reason="r", slug="b1"),
+        )
+        reviewed = await submit_application(
+            db,
+            second,
+            BoardApplicationCreate(title="B", description="d", reason="r", slug="b2"),
+        )
+        reviewer = (await _au(auth_db, "rv_admin", account_level="admin")).id
+        await review_application(
+            db,
+            reviewed.id,
+            reviewer,
+            ReviewBoardApplicationRequest(approve=False, note="no"),
+        )
+
+        pending = await list_board_applications(db, status="pending")
+        assert pending.total == 1
+        assert pending.items[0].id == kept.id
+
+        approved = await list_board_applications(db, status="rejected")
+        assert approved.total == 1
+        assert approved.items[0].id == reviewed.id
 
     async def test_duplicate_pending_slug_rejected(
         self, db: AsyncSession, auth_db: AsyncSession

@@ -147,9 +147,13 @@ class TestColumnApplications:
         await _application(db, user_id=user.id)
 
         applications = await list_applications(db)
-
         assert applications.total == 1
         assert applications.items[0].title == "数学思维训练"
+
+        pending = await list_applications(db, status="pending")
+        assert pending.total == 1
+        approved = await list_applications(db, status="approved")
+        assert approved.total == 0
 
     async def should_list_only_my_applications(
         self, db: AsyncSession, auth_db: AsyncSession

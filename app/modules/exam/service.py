@@ -248,6 +248,22 @@ async def list_exams(
     ], total
 
 
+async def list_admin_exams(
+    db: DbSession, page: int = 1, limit: int = 20, type_: str | None = None
+) -> tuple[list[ExamOut], int]:
+    """后台试卷列表：含草稿/已归档，供管理页发布与归档。"""
+    exams, total = await ExamRepository(db).list_admin_page(
+        type_=type_, offset=(page - 1) * limit, limit=limit
+    )
+    counts = {
+        exam.id: await ExamRepository(db).count_questions(exam.id)
+        for exam in exams
+    }
+    return [
+        _exam_to_schema(exam, question_count=counts[exam.id]) for exam in exams
+    ], total
+
+
 async def get_exam_ex(db: DbSession, exam_id: uuid.UUID) -> ExamOut:
     exam = await ExamRepository(db).get_with_questions_or_raise(
         exam_id, ExamErr.EXAM_NOT_FOUND

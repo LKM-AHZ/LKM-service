@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.projects.schemas import (
@@ -28,6 +28,7 @@ from app.modules.projects.service import (
     get_project_ex,
     invite_member,
     leave_project,
+    list_applications,
     list_join_requests,
     list_members,
     list_my_applications,
@@ -47,7 +48,13 @@ from app.modules.projects.service import (
 from app.modules.rbac.deps import RequirePermission
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.service import user_has_permission
-from core.common import ApiResp, ModuleStatus
+from core.common import (
+    ApiResp,
+    ModuleStatus,
+    PageData,
+    PaginateDep,
+    PaginateParams,
+)
 from core.contracts import CurrentUser
 from core.db.session import get_read_session, get_session
 from core.err import BizError, CommonErr, respond
@@ -88,6 +95,18 @@ async def project_list(
 
 
 # ———————— 全局孵化申请（RBAC 权限点保持不变） ————————
+@router.get("/applications", response_model=ApiResp[PageData[ProjectApplicationOut]])
+@respond
+async def admin_list_applications(
+    _cur: CurrentUser = RequirePermission(Permission.projects_application_review),
+    pag: PaginateParams = Depends(PaginateDep()),
+    status: str | None = Query(default="pending"),
+    db: AsyncSession = Depends(get_read_session),
+) -> PageData[ProjectApplicationOut]:
+    """后台审核列表：默认待审，按提交时间先到先审。"""
+    return await list_applications(db, page=pag.page, limit=pag.limit, status=status)
+
+
 @router.get("/applications/me", response_model=ApiResp[list[ProjectApplicationOut]])
 @respond
 async def my_project_applications(

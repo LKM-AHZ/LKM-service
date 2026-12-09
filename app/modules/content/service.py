@@ -703,6 +703,27 @@ async def list_my_board_applications(
     return [_bb_application_to_schema(row) for row in rows]
 
 
+async def list_board_applications(
+    db: DbSession,
+    *,
+    page: int = 1,
+    limit: int = 20,
+    status: str | None = "pending",
+) -> PageData[BoardApplicationOut]:
+    """后台审核列表：默认只看待审，按提交时间先到先审。"""
+    rows, total = await BoardApplicationRepository(db).list_page(
+        status=status,
+        offset=paginate_offset(page, limit),
+        limit=limit,
+    )
+    return PageData(
+        items=[_bb_application_to_schema(row) for row in rows],
+        total=total,
+        page=page,
+        pages=paginate_pages(total, limit),
+    )
+
+
 async def review_board_application(
     db: DbSession,
     application_id: uuid.UUID,

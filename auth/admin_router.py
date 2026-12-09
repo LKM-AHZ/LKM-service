@@ -69,6 +69,7 @@ from core.db.base import now_iso
 from core.db.repo import consume_once, get_or_raise
 from core.err import BizError, CommonErr, resp_json
 from core.rbac_roles import (
+    KNOWN_ROLES,
     SSD_CONSTRAINTS,
     activated_roles,
     authorized_roles,
@@ -175,6 +176,16 @@ async def activate_admin_roles(
     resp = resp_json(CommonErr.OK, data={"active_roles": roles})
     _set_access_cookie(resp, access, max_age=_remaining_access_age(stored.expires_at))
     return resp
+
+
+@router.get("/roles")
+async def list_assignable_roles(
+    request: Request,
+    db: AsyncSession = Depends(get_auth_session),
+) -> dict[str, list[str]]:
+    """可分配角色清单：固定词表 ``KNOWN_ROLES`` 的排序投影。"""
+    await _require_role_manager(request, db)
+    return {"roles": sorted(KNOWN_ROLES)}
 
 
 @router.get("/users/{user_id}/roles")

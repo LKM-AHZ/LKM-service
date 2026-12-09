@@ -115,14 +115,19 @@ async def create_application(
 
 
 async def list_applications(
-    db: DbSession, page: int = 1, limit: int | None = None
+    db: DbSession,
+    page: int = 1,
+    limit: int | None = None,
+    status: str | None = None,
 ) -> PageData[ColumnApplicationInfo]:
-    """申请列表，统一返回 ``PageData``。不传 ``limit`` 时返回全部（page 恒为 1，pages 视总数）。"""
+    """申请列表，统一返回 ``PageData``。``status`` 可为待审/通过/驳回过滤。"""
     repo = ColumnApplicationRepository(db)
-    total = await repo.count()
+    conditions = (ColumnApplication.status == status,) if status is not None else ()
+    total = await repo.count(*conditions)
     apps = await repo.list_page(
         offset=paginate_offset(page, limit) if limit is not None else None,
         limit=limit,
+        status=status,
     )
     return PageData(
         items=[ColumnApplicationInfo.model_validate(a) for a in apps],

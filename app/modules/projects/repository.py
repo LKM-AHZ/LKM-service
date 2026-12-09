@@ -45,6 +45,29 @@ class ProjectApplicationRepository(AsyncRepository[ProjectApplication]):
             order_by=(ProjectApplication.created_at.desc(),),
         )
 
+    async def list_page(
+        self,
+        *,
+        status: str | None,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[ProjectApplication], int]:
+        """后台审核列表：按状态过滤，先到先审（created_at 升序）。"""
+        conditions = (
+            (ProjectApplication.status == status,) if status is not None else ()
+        )
+        total = await self.count(*conditions)
+        rows = await self.get_many(
+            *conditions,
+            order_by=(
+                ProjectApplication.created_at.asc(),
+                ProjectApplication.id.asc(),
+            ),
+            offset=offset,
+            limit=limit,
+        )
+        return rows, total
+
     async def pending_duplicate_exists(
         self, *, applicant_id: uuid.UUID, title: str
     ) -> bool:

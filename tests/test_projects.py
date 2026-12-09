@@ -22,6 +22,7 @@ from app.modules.projects.schemas import (
 )
 from app.modules.projects.service import (
     get_project,
+    list_applications,
     list_projects,
     review_application,
     submit_application,
@@ -133,6 +134,37 @@ class TestProjectApplicationService:
         )
         assert app.status == "pending"
         assert len(app.member_claims) == 1
+
+    async def test_list_applications_filters_by_status(
+        self, db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
+    ):
+        first = (await _mk_au(auth_db, "ap1")).id
+        second = (await _mk_au(auth_db, "ap2")).id
+        kept = await submit_application(
+            db,
+            first,
+            ProjectApplicationCreate(title="A", summary="s", description="d"),
+        )
+        rejected = await submit_application(
+            db,
+            second,
+            ProjectApplicationCreate(title="B", summary="s", description="d"),
+        )
+        reviewer = (await _mk_au(auth_db, "rv_admin", level="admin")).id
+        await review_application(
+            db,
+            rejected.id,
+            reviewer,
+            ReviewProjectApplicationRequest(approve=False, note="no"),
+        )
+
+        pending = await list_applications(db, status="pending")
+        assert pending.total == 1
+        assert pending.items[0].id == kept.id
+
+        rejected_page = await list_applications(db, status="rejected")
+        assert rejected_page.total == 1
+        assert rejected_page.items[0].id == rejected.id
 
     async def test_duplicate_pending_rejected(
         self, db: AsyncSession, auth_db: AsyncSession

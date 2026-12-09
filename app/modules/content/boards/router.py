@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.content.boards.errors import (
@@ -22,6 +22,7 @@ from app.modules.content.boards.service import (
     create_board_ex,
     get_board_ex,
     get_board_features,
+    list_board_applications,
     list_my_board_applications,
     review_application,
     submit_application,
@@ -33,7 +34,13 @@ from app.modules.content.models import Board
 from app.modules.rbac.deps import RequirePermission
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.service import check_owner, user_has_permission
-from core.common import ApiResp, ModuleStatus
+from core.common import (
+    ApiResp,
+    ModuleStatus,
+    PageData,
+    PaginateDep,
+    PaginateParams,
+)
 from core.contracts import CurrentUser
 from core.db.repository import VersionConflictError
 from core.db.session import get_read_session, get_session
@@ -106,6 +113,20 @@ async def admin_create_board(
     db: AsyncSession = Depends(get_session),
 ) -> BoardOut:
     return await create_board_ex(db, info, owner_id=None)
+
+
+@router.get("/applications", response_model=ApiResp[PageData[BoardApplicationOut]])
+@respond
+async def admin_list_applications(
+    _cur: CurrentUser = RequirePermission(Permission.boards_review_application),
+    pag: PaginateParams = Depends(PaginateDep()),
+    status: str | None = Query(default="pending"),
+    db: AsyncSession = Depends(get_read_session),
+) -> PageData[BoardApplicationOut]:
+    """后台审核列表：默认待审，按提交时间先到先审。"""
+    return await list_board_applications(
+        db, page=pag.page, limit=pag.limit, status=status
+    )
 
 
 @router.get("/applications/me", response_model=ApiResp[list[BoardApplicationOut]])

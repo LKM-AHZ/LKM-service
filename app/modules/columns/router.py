@@ -1,7 +1,7 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.columns.models import Column, ColumnApplication
@@ -108,10 +108,11 @@ async def get_applications(
     cur: CurrentUser = RequireLevel("admin"),
     db: AsyncSession = Depends(get_read_session),
     pag: PaginateParams = Depends(PaginateDep()),
+    status: str | None = Query(default=None),
 ) -> PageData[ColumnApplicationInfo]:
     if not await user_has_permission(db, cur, Permission.columns_application_review):
         raise BizError(CommonErr.FORBIDDEN)
-    return await list_applications(db, page=pag.page, limit=pag.limit)
+    return await list_applications(db, page=pag.page, limit=pag.limit, status=status)
 
 
 @router.get("/applications/me", response_model=ApiResp[list[ColumnApplicationInfo]])

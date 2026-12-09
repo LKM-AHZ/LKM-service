@@ -43,10 +43,20 @@ class ColumnApplicationRepository(AsyncRepository[ColumnApplication]):
     model = ColumnApplication
 
     async def list_page(
-        self, *, offset: int | None = None, limit: int | None = None
+        self,
+        *,
+        offset: int | None = None,
+        limit: int | None = None,
+        status: str | None = None,
     ) -> list[ColumnApplication]:
+        conditions = (
+            (ColumnApplication.status == status,) if status is not None else ()
+        )
         return await self.get_many(
-            order_by=ColumnApplication.id.desc(), offset=offset, limit=limit
+            *conditions,
+            order_by=ColumnApplication.id.desc(),
+            offset=offset,
+            limit=limit,
         )
 
     async def list_for_user(self, user_id: uuid.UUID) -> list[ColumnApplication]:

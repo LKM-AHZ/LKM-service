@@ -11,6 +11,7 @@ from app.modules.content.articles.schemas import (
     ArticleCreate,
     ArticleDetail,
     ArticleLikeStatus,
+    ArticleListItem,
     ArticleUpdate,
     CategoryCreate,
     CategoryOut,
@@ -23,6 +24,7 @@ from app.modules.content.articles.service import (
     delete_article_comment,
     delete_category_ex,
     hard_delete_article,
+    list_articles_by_status,
     review_article,
     soft_delete_article,
     toggle_article_like,
@@ -32,14 +34,27 @@ from app.modules.content.articles.service import (
 from app.modules.rbac.deps import RequirePermission
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.service import check_owner
-from core.common import ApiResp
+from core.common import ApiResp, PageData, PaginateDep, PaginateParams
 from core.contracts import CurrentUser
 from core.db.repository import VersionConflictError
-from core.db.session import get_session
+from core.db.session import get_read_session, get_session
 from core.err import ErrCode, respond
 from core.ports.authz import get_current_user
 
 router = APIRouter(prefix="/articles", tags=["articles"])
+
+
+@router.get("/pending", response_model=ApiResp[PageData[ArticleListItem]])
+@respond
+async def list_pending_articles(
+    _cur: CurrentUser = RequirePermission(Permission.articles_review),
+    pag: PaginateParams = Depends(PaginateDep()),
+    db: AsyncSession = Depends(get_read_session),
+) -> PageData[ArticleListItem]:
+    """后台待审文章：先到先审。"""
+    return await list_articles_by_status(
+        db, status="pending", page=pag.page, limit=pag.limit
+    )
 
 
 @router.post("/{slug}/like", response_model=ApiResp[ArticleLikeStatus])

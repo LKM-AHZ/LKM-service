@@ -36,7 +36,7 @@ from core.cache import (
     collection_version,
     make_key,
 )
-from core.common import PageData, paginate_pages
+from core.common import PageData, paginate_offset, paginate_pages
 from core.contracts import ProfileInfo, profile_info_from_snap
 from core.db.base import now_iso
 from core.db.repo import get_or_raise
@@ -140,6 +140,27 @@ async def list_articles(
         make_key("articles:list", ver, page, limit), TTL_LIST_S, _load
     )
     return PageData[ArticleListItem].model_validate(payload)
+
+
+async def list_articles_by_status(
+    db: DbSession,
+    *,
+    status: str,
+    page: int = 1,
+    limit: int = 20,
+) -> PageData[ArticleListItem]:
+    """后台审核列表：按状态过滤（默认由路由传 pending），先到先审。"""
+    rows, total = await ArticleRepository(db).list_by_status(
+        status,
+        offset=paginate_offset(page, limit),
+        limit=limit,
+    )
+    return PageData(
+        items=[ArticleListItem.model_validate(row) for row in rows],
+        total=total,
+        page=page,
+        pages=paginate_pages(total, limit),
+    )
 
 
 async def get_article(db: DbSession, slug: str) -> ArticleDetail:

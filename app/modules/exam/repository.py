@@ -73,6 +73,23 @@ class ExamRepository(AsyncRepository[Exam]):
         )
         return items, total
 
+    async def list_admin_page(
+        self, *, type_: str | None, offset: int, limit: int
+    ) -> tuple[list[Exam], int]:
+        """后台试卷分页：含未发布/未上架/已归档，按 id 倒序。"""
+        conditions: list[Any] = []
+        if type_:
+            conditions.append(Exam.type == type_)
+        total = await self.count(*conditions)
+        items = await self.get_many(
+            *conditions,
+            order_by=Exam.id.desc(),
+            offset=offset,
+            limit=limit,
+            options=_question_options(),
+        )
+        return items, total
+
     async def list_questions_for_exam(
         self, exam_id: uuid.UUID, *, include_unapproved: bool = False
     ) -> list[ExamQuestion]:

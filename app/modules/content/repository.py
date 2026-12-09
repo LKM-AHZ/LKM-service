@@ -239,6 +239,26 @@ class BoardApplicationRepository(AsyncRepository[BoardApplication]):
             order_by=BoardApplication.id.desc(),
         )
 
+    async def list_page(
+        self,
+        *,
+        status: str | None,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[BoardApplication], int]:
+        """后台审核列表：按状态过滤，先到先审（created_at 升序）。"""
+        conditions = (
+            (BoardApplication.status == status,) if status is not None else ()
+        )
+        total = await self.count(*conditions)
+        rows = await self.get_many(
+            *conditions,
+            order_by=(BoardApplication.created_at.asc(), BoardApplication.id.asc()),
+            offset=offset,
+            limit=limit,
+        )
+        return rows, total
+
     async def has_pending(self, applicant_id: uuid.UUID, slug: str) -> bool:
         return await self.exists(
             BoardApplication.applicant_id == applicant_id,

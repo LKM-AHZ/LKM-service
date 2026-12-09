@@ -30,6 +30,7 @@ from app.modules.exam.models import Exam, ExamCertificate, ExamQuestion
 from app.modules.exam.schemas import ExamCreate, QuestionCreate, SubmitAnswersRequest
 from app.modules.exam.service import (
     create_exam_ex,
+    list_admin_exams,
     list_exams,
     start_attempt,
     submit_attempt,
@@ -125,6 +126,16 @@ def _correct_answers(questions) -> dict[uuid.UUID, str]:
 
 
 class TestExamService:
+    async def test_list_admin_exams_includes_drafts(self, db: AsyncSession):
+        exam = await create_exam_ex(db, _exam_create())
+
+        items, total = await list_admin_exams(db)
+        assert total == 1
+        assert items[0].id == exam.id
+
+        _public, public_total = await list_exams(db)
+        assert public_total == 0
+
     async def test_create_exam_with_questions(self, db: AsyncSession):
         exam = await create_exam_ex(db, _exam_create())
         assert exam.question_count == 2

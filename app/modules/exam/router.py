@@ -44,6 +44,7 @@ from app.modules.exam.service import (
     get_trial,
     leaderboard,
     list_admin_attempts,
+    list_admin_exams,
     list_certificates,
     list_exams,
     list_my_registrations,
@@ -464,6 +465,23 @@ async def admin_review_question(
 
 
 # ─────────────────────────── 管理端：试卷 ───────────────────────────
+@router.get("/admin/exams", response_model=ApiResp[PageData[ExamOut]])
+@respond
+async def admin_list_exams(
+    type_: str | None = Query(default=None, alias="type", max_length=20),
+    pag: PaginateParams = Depends(PaginateDep()),
+    _cur: CurrentUser = RequireLevel("admin"),
+    db: AsyncSession = Depends(get_read_session),
+) -> PageData[ExamOut]:
+    """后台试卷列表：含草稿/已归档，供发布与归档操作。"""
+    items, total = await list_admin_exams(
+        db, page=pag.page, limit=pag.limit, type_=type_
+    )
+    return PageData(
+        items=items, total=total, page=pag.page, pages=ceil(total / pag.limit)
+    )
+
+
 @router.post("/admin/exams", response_model=ApiResp[ExamOut])
 @respond
 async def admin_create_exam(

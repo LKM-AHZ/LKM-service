@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,14 +20,15 @@ from app.modules.blog.service import (
     create_series,
     delete_comment,
     delete_series,
+    list_comments,
     publish_series_file,
     toggle_star,
     update_series,
     write_series_file,
 )
-from core.common import ApiResp
+from core.common import ApiResp, ListData
 from core.contracts import CurrentUser
-from core.db.session import get_session
+from core.db.session import get_read_session, get_session
 from core.err import respond
 from core.ports import content as content_port
 from core.ports.authz import get_current_user
@@ -116,6 +118,18 @@ async def star_blog_series(
 
 
 # ---- Comments ----
+
+
+@router.get(
+    "/series/{series_id}/comments",
+    response_model=ApiResp[ListData[BlogCommentInfo]],
+)
+@respond
+async def list_blog_comments(
+    series_id: uuid.UUID,
+    db: AsyncSession = Depends(get_read_session),
+) -> dict[str, Any]:
+    return {"items": await list_comments(db, series_id)}
 
 
 @router.post(

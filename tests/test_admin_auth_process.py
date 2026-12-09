@@ -270,6 +270,24 @@ class TestAuthProcessAdmin2FA:
         assert body["data"]["mfa_verified"] is True
         assert body["data"]["account_level"] == "admin"
 
+    async def should_list_assignable_roles_after_stepup(
+        self, auth_db: AsyncSession, auth_app_client: AsyncClient
+    ):
+        """super_admin 过 2FA 后可读可分配角色清单。"""
+        await _create_admin(auth_db, "adm_roles")
+        assert (await _login(auth_app_client, "adm_roles")).status_code == 200
+        secret = await _enable_totp(auth_db, "adm_roles")
+        stepup = await auth_app_client.post(
+            "/api/v1/admin/auth/2fa", json={"code": _totp_code_now(secret)}
+        )
+        assert stepup.status_code == 200
+
+        resp = await auth_app_client.get("/api/v1/admin/auth/roles")
+        assert resp.status_code == 200
+        roles = resp.json()["roles"]
+        assert roles == sorted(roles)
+        assert "admin:super_admin" in roles
+
     async def should_reject_bad_code(
         self, auth_db: AsyncSession, auth_app_client: AsyncClient
     ):

@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.content.articles.models import Article, ArticleCategory
+from app.modules.content.articles.service import list_articles_by_status
 from auth.security import create_access_token
 from tests.conftest import AuthUser, auth_user_uid
 
@@ -47,6 +48,7 @@ async def _make_article(
     slug: str = "a-1",
     category: str = "news",
     title: str = "示例文章",
+    status: str = "draft",
 ) -> Article:
     article = Article(
         slug=slug,
@@ -58,6 +60,7 @@ async def _make_article(
         publisher="运营组",
         department="官方",
         keywords="公告,上线",
+        status=status,
         published=datetime.datetime.now(datetime.UTC),
     )
     db.add(article)
@@ -101,6 +104,16 @@ async def test_list_articles_pagination(db, client):
     page_data = data["articles"]
     assert page_data["total"] == 3
     assert len(page_data["items"]) == 2
+
+
+async def test_list_pending_articles_filters_status(db):
+    await _make_article(db, "p-1", status="pending")
+    await _make_article(db, "p-2", status="published")
+
+    page = await list_articles_by_status(db, status="pending")
+
+    assert page.total == 1
+    assert [item.slug for item in page.items] == ["p-1"]
 
 
 async def test_get_article_detail(db, client):
