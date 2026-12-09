@@ -69,7 +69,7 @@ cp .env.example .env
 └── loadtest/                  # 压测与序列化基准
 ```
 
-`core/`、`auth/` 与 `alembic/` 在独立仓 **LKM-auth**（本次检出位于根仓 `LKM-Website/LKM-auth/`，相对本仓 `../LKM-auth`）：
+`core/`、`auth/` 与 `alembic/` 在独立仓 **LKM-auth**（根仓子模块，检出位于 `LKM-Website/LKM-auth/`，相对本仓 `../LKM-auth`）：
 `core/` 是共享基础设施与契约（不依赖 app/auth/boot），`auth/` 是认证与用户档案包
 （只依赖 core，独立 ASGI 入口 `main.py`），`alembic/` 配 `alembic.auth.ini`。
 本仓通过 `PYTHONPATH` 加载它们：镜像内为 `/app/lkm-auth`，CI 检出到 `LKM-service/LKM-auth/`。
