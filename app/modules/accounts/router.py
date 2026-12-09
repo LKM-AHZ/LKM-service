@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import datetime
 import uuid
-from collections.abc import AsyncIterator
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
@@ -32,6 +31,8 @@ from app.modules.accounts.schemas import (
     StatusIn,
     VisibilityIn,
 )
+from app.ports_http.session import auth_read_session as _auth_read_session
+from app.ports_http.session import auth_write_session as _auth_write_session
 from core import user_cache
 from core.contracts import CurrentUser
 from core.db.base import now_iso
@@ -41,7 +42,6 @@ from core.ports import auth_profile as auth_profile_port
 from core.ports import auth_sessions as auth_sessions_port
 from core.ports import authz as authz_port
 from core.ports import oauth_store as oauth_store_port
-from core.ports.audit import new_auth_session
 from core.ports.authz import get_current_user, get_optional_user
 from core.ports.snapshot import get_user_snapshot_by_username
 
@@ -49,26 +49,6 @@ router = APIRouter()
 
 #: 看板小组件应用目录（``/develop`` 根，独立于 ``/stargate``）。
 develop_router = APIRouter(prefix="/develop", tags=["develop"])
-
-
-async def _auth_read_session() -> AsyncIterator[AsyncSession]:
-    sess = await new_auth_session()
-    try:
-        yield sess
-    finally:
-        await sess.close()
-
-
-async def _auth_write_session() -> AsyncIterator[AsyncSession]:
-    sess = await new_auth_session()
-    try:
-        yield sess
-        await sess.commit()
-    except BaseException:
-        await sess.rollback()
-        raise
-    finally:
-        await sess.close()
 
 
 async def _push_friend_event(

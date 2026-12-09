@@ -30,8 +30,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
 
-# core/auth 已拆到独立仓 LKM-auth：CI 把两仓并排检出（./LKM-auth），本地是
-# sibling 目录（../LKM-auth）。导入它们之前先把源码树挂到 sys.path。
+# **生产代码跨仓库只走网络**（app/boot 零 import auth，由 import-linter 契约强制）；
+# 但**测试**仍需要 auth 的真实 ORM 模型来建表、造 fixture、验证端到端契约，故这里
+# 继续把 LKM-auth 源码树挂到 sys.path。这是测试专用的白名单，不构成生产耦合。
+# CI 把该仓并排检出（./LKM-auth），本地是 sibling 目录（../LKM-auth）。
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _AUTH_SRC = next(
     (
@@ -46,7 +48,9 @@ _AUTH_SRC = next(
     None,
 )
 if _AUTH_SRC is not None:
-    sys.path.insert(0, str(_AUTH_SRC))
+    # 追加而非插到最前：本仓自带的 core/ 必须优先于 auth 仓的 core/ 副本，
+    # 否则测试会验到另一份 core，与生产（只用本仓 core）不一致。
+    sys.path.append(str(_AUTH_SRC))
     # 让测试启动的子进程（entrypoint / probe）也能 import core/auth。
     _existing_path = os.environ.get("PYTHONPATH")
     os.environ["PYTHONPATH"] = os.pathsep.join(

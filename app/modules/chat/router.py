@@ -4,15 +4,15 @@
 **不包** ``ApiResp`` 信封（与 ``/stargate`` 兼容面一致）：桌面 ``ApiClient`` 对非信封
 JSON 原样返回，少一层解包。
 
-身份读需要 auth 库会话（``tinode_links``/``users``/``profiles``），与 admin 数据面同一
-做法：经 ``core.ports.audit.new_auth_session`` 开只读会话，绝不直接 import auth。
+身份读需要 auth 域数据（``tinode_links``/``users``/``profiles``）：**跨仓库只走网络**，
+一律经 ``core.ports.chat_identity`` 的 HTTP 缝实现调 auth 的 ``/auth/internal/chat/*``，
+不再直连 auth 库、也不 import auth。
 """
 
 from __future__ import annotations
 
 import datetime
 import uuid
-from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.encoders import jsonable_encoder
@@ -35,11 +35,12 @@ from app.modules.chat.schemas import (
     UidResolveRequest,
 )
 from app.modules.e2ee import register_group_device
+from app.ports_http.session import auth_read_session as get_chat_auth_read_session
+from app.ports_http.session import auth_write_session as get_chat_auth_session
 from core.contracts import CurrentUser
 from core.db.session import get_read_session, get_session
 from core.err import BizError, CommonErr
 from core.ports import chat_identity as chat_identity_port
-from core.ports.audit import new_auth_session
 from core.ports.authz import RequireLevel, get_current_user
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -50,26 +51,8 @@ def _json(payload: object) -> JSONResponse:
     return JSONResponse(content=jsonable_encoder(payload))
 
 
-async def get_chat_auth_read_session() -> AsyncIterator[AsyncSession]:
-    """聊天身份读的 auth 库只读会话（测试由 conftest 覆盖到 ``auth_db``）。"""
-    sess = await new_auth_session()
-    try:
-        yield sess
-    finally:
-        await sess.close()
-
-
-async def get_chat_auth_session() -> AsyncIterator[AsyncSession]:
-    """后台写聊天封禁用的 auth 库会话：正常返回后提交，异常回滚。"""
-    sess = await new_auth_session()
-    try:
-        yield sess
-        await sess.commit()
-    except BaseException:
-        await sess.rollback()
-        raise
-    finally:
-        await sess.close()
+# 跨仓后不再有 auth 库会话：上面两个依赖产出哨兵，端口实现经 HTTP 缝调 auth。
+# 名字保持不变，故既有 ``Depends(get_chat_auth_*)`` 调用点与测试 override 无需改动。
 
 
 # ── 身份 ────────────────────────────────────────────────────────────────

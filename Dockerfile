@@ -19,12 +19,11 @@ RUN apt-get update \
 
 COPY --from=builder /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" \
-    PYTHONPATH="/app:/app/lkm-auth"
+    PYTHONPATH="/app"
 
-# core/auth 源码在独立仓 LKM-auth：由名为 lkm_auth 的额外构建上下文注入
-# （compose 的 additional_contexts / CI 的 build-contexts）。
-COPY --from=lkm_auth / /app/lkm-auth
-
+# **跨仓库只走网络，不走 import**：本镜像不含 auth 源码。core 由本仓自带
+# （COPY . . 带入），auth 域的 9 个端口由 app/ports_http 经 HTTP 缝调
+# auth 服务的 /auth/internal/*。故不再有 lkm_auth 构建上下文。
 COPY . .
 
 RUN mkdir -p /data

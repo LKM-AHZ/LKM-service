@@ -154,11 +154,16 @@ python-version = "3.13"
 exclude = ["tests"]
 
 # 架构边界门禁。
-# 允许：app → core、auth → core、boot → {app, auth, core}；
-# 禁止：core → {app, auth, boot}；app 与 auth 之间任何方向的直接 import。
-# 两侧的跨包协作一律走 core 的注册表与端口，由组合根 boot/assemble 完成装配。
+# **跨仓库只走网络，不走 import**：auth 已不在本仓（独立仓 LKM-auth），本仓任何
+# 模块都不得 import auth——跨仓能力一律经 app/ports_http 的 HTTP 缝调用。
+# 允许：app → core、boot → {app, core}；
+# 禁止：core → {app, auth, boot}；app/boot → auth（跨仓，禁止 import）。
 [tool.importlinter]
-root_packages = ["core", "app", "auth", "boot"]
+root_packages = ["core", "app", "boot"]
+# auth 在独立仓 LKM-auth，不在本仓的 PYTHONPATH 上。声明为外部包后，下面的
+# forbidden 契约才能检查「本仓任何模块都不得 import auth」——这是「跨仓库只走网络」
+# 的机器强制：一旦有人写 `import auth`，CI 立刻失败。
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "边界: core 不依赖 app/auth/boot"
@@ -175,10 +180,10 @@ forbidden_modules = ["auth", "boot"]
 allow_indirect_imports = "false"
 
 [[tool.importlinter.contracts]]
-name = "边界: auth 不依赖 app/boot"
+name = "边界: boot 不依赖 auth（跨仓只走网络）"
 type = "forbidden"
-source_modules = ["auth"]
-forbidden_modules = ["app", "boot"]
+source_modules = ["boot"]
+forbidden_modules = ["auth"]
 allow_indirect_imports = "false"
 
 # rbac 是业务侧共享鉴权原语；对象存储抽象位于 core.storage。

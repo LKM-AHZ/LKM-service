@@ -11,7 +11,6 @@ biz Base）；ROLE 权限栅 RolePermission 仍在 **biz 库**。故每个数据
 
 import contextlib
 import logging
-from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -19,6 +18,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.rbac.permissions import Permission
+from app.ports_http.session import auth_read_session as get_admin_auth_read_session
 from core.common import (
     ApiResp,
     ListData,
@@ -32,7 +32,6 @@ from core.db.session import get_read_session
 from core.err import respond
 from core.ports import content as content_port
 from core.ports import files as files_port
-from core.ports.audit import new_auth_session as _new_auth_session_raw
 from core.ports.snapshot import (
     count_active_users,
     list_user_snapshots,
@@ -47,25 +46,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin", tags=["admin-data"])
 
-
-async def get_admin_auth_read_session() -> AsyncIterator[AsyncSession]:
-    """admin 数据面读 auth authoritative 用的 **auth 库只读会话**（yield → FastAPI 于请求末负责关）。
-
-    拆库后 user 真值只在 auth 库。数据面 reader 需同时问 biz(role/聚合) 与 auth(users 列表/
-    数/趋势)，故给 reader 端点再加一个 auth 会话；本函数把 ``auth.seams.new_auth_session``
-    包成 **yield-generator dependency** —— 生产时 new 一个真实 auth 会话并在此收尾 close；测试/多
-    进程拆分前同源码单进程两会话分连两库也合法。消费方只可做**只读**（读 auth.snapshot 数字/
-    列表缝），绝不做写。授权(RBAC RolePermission)仍在 biz，不在本会话判。
-
-    取会话必须用 ``new_auth_session``（普通协程工厂）而非 ``get_auth_session``：后者是
-    async generator 函数，``await`` 其返回值会抛 TypeError（本依赖每次请求都 500，
-    测试因 dependency_overrides 覆盖了本依赖而掩盖）。
-    """
-    sess = await _new_auth_session_raw()
-    try:
-        yield sess
-    finally:
-        await sess.close()
+# 跨仓后 admin 数据面不再直连 auth 库：``get_admin_auth_read_session`` 产出哨兵，
+# users 列表/数/趋势一律经 ``core.ports.snapshot`` 的 HTTP 缝实现取。
+# 名字与 generator 形态保持不变，故既有 Depends 调用点与测试 override 无需改动。
 
 
 @router.get("/users", response_model=ApiResp[PageData[AdminUserListItem]])
