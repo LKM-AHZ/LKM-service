@@ -8,12 +8,12 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from auth.task_registry import handlers_for
 
-from app.flows.ops_daily import _collect, orchestrate_ops_daily
 from app import clickhouse
 from app.flows import ops_daily_body
+from app.flows.ops_daily import _collect, orchestrate_ops_daily
 from app.messaging import SUB_JOBS
-from app.task_registry import ensure_tasks_registered, handlers_for
 
 
 async def test_collect_calls_moved_report_body(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -72,5 +72,6 @@ async def test_ch_route_swallows_query_failure(
 
 def test_ops_daily_task_registered_and_cron_wired() -> None:
     """handler 注册在 jobs 订阅上（cron 触发消息才能被 worker 分发到它）。"""
-    ensure_tasks_registered()
+    import auth.tasks  # noqa: F401  （导入即注册 auth 域 handler）
+
     assert "run_ops_daily" in handlers_for(SUB_JOBS.name)

@@ -14,10 +14,8 @@ import uuid
 from typing import Any, cast
 
 import pytest
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from auth.deps import CurrentUser
+from auth.err import BizError
 from auth.errors import AuthErr
 from auth.models import TOTP, RecoveryCode, User
 from auth.security import (
@@ -28,7 +26,8 @@ from auth.security import (
     generate_totp_secret,
     hashpwd,
 )
-from app.err import BizError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 @pytest.fixture
@@ -49,8 +48,8 @@ async def fused_front_client(
     """
     from httpx import ASGITransport, AsyncClient
 
-    from app.main import app
     from app.db.session import get_read_session, get_session
+    from app.main import app
 
     async def _override():
         yield fused_db_session

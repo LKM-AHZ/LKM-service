@@ -10,10 +10,9 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-
 from auth import tasks as auth_tasks
-from app.config import settings
-from app.flows import analytics_body
+from auth.config import settings
+from auth.flows import analytics_body
 
 
 @pytest.fixture

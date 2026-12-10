@@ -24,7 +24,7 @@ def _manifest(
     requires: tuple[str, ...] = (),
     # find_spec 要求 module 真实可导入；用本包自身当占位。是否落在宿主命名空间
     # 由 app 侧（app.modules.spec）判定，host 不做该策略。
-    module: str | None = "core.plugins",
+    module: str | None = "app.plugins",
 ) -> Manifest:
     return Manifest(
         name=name,

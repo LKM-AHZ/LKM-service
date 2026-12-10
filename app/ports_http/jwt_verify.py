@@ -44,7 +44,7 @@ AUD_ADMIN = "lkm:admin"
 #: access token 的 type 标记（与 auth 侧 ``auth.security._ACCESS_TYPE`` 同值）。
 ACCESS_TYPE = "access"
 #: admin access token 的 type 标记（与 auth 侧 ``auth.admin_session`` 同值）。
-ADMIN_ACCESS_TYPE = "admin_access"
+ADMIN_ACCESS_TYPE = "admin"
 
 #: 运行期从 JWKS 拉到的公钥 PEM（本地配了公钥时不会被写入）。
 _fetched_public_pem: str | None = None

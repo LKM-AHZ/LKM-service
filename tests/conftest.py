@@ -25,7 +25,7 @@ import contextlib
 import os
 import sys
 import uuid
-from collections.abc import AsyncGenerator, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
@@ -61,7 +61,11 @@ if _AUTH_SRC is not None:
 # 确保测试始终以 test 标志运行（宽松环境：放行占位密钥等）
 os.environ["PYTEST_RUNNING"] = "1"
 
+# 必须在建 auth 模板库之前导入：auth_metadata 是空的，只有 import auth.models
+# 才会把 users/profiles 等表注册进去（单文件跑时没有任何模块先导入它）。
+import auth.models  # noqa: F401
 import pytest
+from auth.db.base import auth_metadata
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from httpx import ASGITransport, AsyncClient
@@ -78,21 +82,39 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import NullPool, StaticPool
 
-from auth.db.base import auth_metadata
-from boot.assemble import assemble
 from app import local_cache as _local_cache
 from app import singleflight as _singleflight
 from app.config import settings
 from app.db.base import Base
 from app.db.session import get_read_session, get_session
 from app.db.shared_objects import ensure_shared_objects
+from boot.assemble import assemble
 
 # 收集期即装配（不能放 fixture）：下面 `from app.main import app` 在**收集阶段**就构建
 # API 路由，鉴权依赖经 core.ports 取实现——晚于此已绑定的端口会抛 PortNotBound。
 # 生产侧由 boot.backend / boot.workers.* 承担同一件事。
 assemble()
 
+from auth.admin_session import create_admin_access_token as _auth_admin_token
+
+# 拆仓后 service 侧的 authz 端口默认拒绝签发后台 cookie（私钥只在 auth 进程）。
+# 测试进程把签发委托给 auth 域的真实函数，其余裁决方法仍走 HTTP 缝实现。
+from app import ports as _ports
 from app.main import app
+from app.ports_http.ports_impl import _AuthzImpl as _HttpAuthzImpl
+
+
+class _TestAuthzImpl(_HttpAuthzImpl):
+    """测试用 authz 端口：补上 auth 侧独有的后台 cookie 签发能力。"""
+
+    def create_admin_access_token(
+        self, user: Any, mfa_verified: bool = False, mfa_at: int | None = None
+    ) -> str:
+        return _auth_admin_token(user, mfa_verified=mfa_verified, mfa_at=mfa_at)
+
+
+_ports.reset("authz")
+_ports.install("authz", _TestAuthzImpl())
 
 # 复用类型的别名，供各测试文件 import 使用
 DB = Annotated[AsyncSession, pytest.fixture]
@@ -126,12 +148,17 @@ _RSA_PUBLIC_PEM = (
 @pytest.fixture(scope="session", autouse=True)
 def _rs256_test_keys() -> Iterator[None]:
     """给全套件注入一对 RSA 密钥（RS256-only 下签发/验签的硬前置）。"""
+    import auth.config as _auth_config
     import auth.jwt_keys as _jwt_keys
 
-    settings.jwt_private_key = SecretStr(_RSA_PRIVATE_PEM)
-    settings.jwt_public_key = SecretStr(_RSA_PUBLIC_PEM)
-    settings.jwt_private_key_file = ""
-    settings.jwt_public_key_file = ""
+    # app 与 auth 各有一份 Settings 单例：服务进程日常用 app 的，而拆仓后的
+    # auth.* 代码（jwt_keys 等）读自己的。两边都要注入，否则调用 auth 签发/验签
+    # 的用例会报「JWT 签发需要 RSA 私钥」。
+    for target in (settings, _auth_config.settings):
+        target.jwt_private_key = SecretStr(_RSA_PRIVATE_PEM)
+        target.jwt_public_key = SecretStr(_RSA_PUBLIC_PEM)
+        target.jwt_private_key_file = ""
+        target.jwt_public_key_file = ""
     # 复位运行期缓存，避免跨会话残留（按 PEM 文本缓存，文本变了本会自然失效）
     _jwt_keys._fetched_public_pem = None
     yield
@@ -729,11 +756,39 @@ def _install_user_seam(carrier: AsyncSession, monkeypatch: pytest.MonkeyPatch) -
       /auth/internal/verify-password 端点），供 blog git HTTP-Basic 路径消费。
     """
     from auth import user_http as uh
+
     from app.config import settings as _cfg
 
     monkeypatch.setattr(_cfg, "auth_http_url", "http://auth-realm-test")
     monkeypatch.setattr(_cfg, "auth_http_token", "internal-test-secret")
     monkeypatch.setattr(_cfg, "auth_http_timeout_s", 1.0)
+
+    # 拆仓后 service 端口只经 app.ports_http 走 HTTP；旧替身打的是 auth.user_http
+    # （auth 进程自己的客户端），对 service 侧无效，请求仍会解析 auth-realm-test
+    # 而失败。这里把 service 的 HTTP 客户端换成进程内 ASGI 传输，请求落到真实
+    # auth ASGI app，并把它的 DB 会话 override 到本测 carrier —— 与 AUTH 进程等价。
+    from auth import config as _auth_cfg
+    from auth.db.session import get_auth_session
+    from auth.main import app as _auth_app
+
+    from app.ports_http import auth_http as _service_http
+
+    monkeypatch.setattr(
+        _auth_cfg.settings, "auth_http_token", SecretStr("internal-test-secret")
+    )
+
+    async def _override_auth_session() -> AsyncIterator[AsyncSession]:
+        yield carrier
+
+    monkeypatch.setitem(
+        _auth_app.dependency_overrides, get_auth_session, _override_auth_session
+    )
+    _auth_transport = ASGITransport(app=_auth_app)
+
+    def _build_test_client() -> AsyncClient:
+        return AsyncClient(transport=_auth_transport, base_url="http://auth-realm-test")
+
+    monkeypatch.setattr(_service_http, "_build_client", _build_test_client)
 
     async def _authz(
         *,
@@ -761,10 +816,9 @@ def _install_user_seam(carrier: AsyncSession, monkeypatch: pytest.MonkeyPatch) -
         )
 
     async def _fetch(user_id: uuid.UUID) -> Any:
-        from sqlalchemy import select
-
         from auth.models import Profile, User
         from auth.snapshot import UserSnapshot, _snap_to_dict
+        from sqlalchemy import select
 
         u = (
             await carrier.execute(select(User).where(User.id == user_id))
@@ -833,10 +887,9 @@ def _install_user_seam(carrier: AsyncSession, monkeypatch: pytest.MonkeyPatch) -
         与端点同口径：用户不存在/无密码/口令不匹配 → ok=False 且身份置 null；命中才回
         user_id/username。委托 auth 域 verifypwd 真原语，避免替身自简化凭证语义。
         """
-        from sqlalchemy import select
-
         from auth.models import User
         from auth.security import verifypwd as _verify
+        from sqlalchemy import select
 
         u = (
             (await carrier.execute(select(User).where(User.username == username)))
@@ -863,9 +916,8 @@ def _install_user_seam(carrier: AsyncSession, monkeypatch: pytest.MonkeyPatch) -
 
     async def _admin_ids() -> list[uuid.UUID]:
         """管理员名单替身（等价 AUTH ``/auth/internal/admin-ids``）：直查本测 auth realm。"""
-        from sqlalchemy import select
-
         from auth.models import User
+        from sqlalchemy import select
 
         rows = (
             (
@@ -912,9 +964,8 @@ def _install_user_seam(carrier: AsyncSession, monkeypatch: pytest.MonkeyPatch) -
 
     async def _fetch_by_username(username: str) -> Any:
         """by-username 替身（等价 AUTH 内部端点）：先按用户名定位 id，再复用单条替身。"""
-        from sqlalchemy import select
-
         from auth.models import User
+        from sqlalchemy import select
 
         u = (
             await carrier.execute(select(User).where(User.username == username))
@@ -972,6 +1023,7 @@ async def auth_seam_fused(
 async def _reset_global_engines() -> AsyncGenerator[None]:
     yield
     from auth.db.session import dispose_auth_engine
+
     from app.db.session import dispose_engine
 
     await dispose_engine()

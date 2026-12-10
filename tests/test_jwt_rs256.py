@@ -17,22 +17,21 @@ import uuid
 
 import jwt
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
-from pydantic import SecretStr
-
 from auth import jwt_keys
 from auth.admin_session import (
     create_admin_access_token,
     decode_admin_access,
 )
+from auth.config import settings
 from auth.security import (
     create_access_token,
     create_temp_token,
     decode_access_token,
     decode_temp_token,
 )
-from app.config import settings
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from pydantic import SecretStr
 
 _PRIVATE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 _PRIVATE_PEM = _PRIVATE_KEY.private_bytes(

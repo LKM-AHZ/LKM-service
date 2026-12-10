@@ -16,14 +16,13 @@ import json
 import uuid
 from typing import Any
 
-import httpx
-import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
-
 import auth.seams as seams
 import auth.user_http as user_http
-from app.config import settings
-from app.err import BizError, CommonErr
+import httpx
+import pytest
+from auth.config import settings
+from auth.err import BizError, CommonErr
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 @pytest.fixture(autouse=True)

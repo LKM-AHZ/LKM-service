@@ -8,9 +8,8 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
-
-from app import redis as redis_core
-from app.redis_limiter import RedisRateLimiter
+from auth import redis as redis_core
+from auth.redis_limiter import RedisRateLimiter
 
 
 @pytest.fixture(autouse=True)

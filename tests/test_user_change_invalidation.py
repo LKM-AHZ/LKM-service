@@ -24,7 +24,18 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
+import auth.redis as redis_mod
+import auth.user_cache as uc
 import pytest
+from auth import events as auth_events
+from auth.config import settings
+from auth.models import Profile, User
+from auth.schemas import ProfileUpdate
+from auth.security import hashpwd
+from auth.service import update_profile
+from auth.service_auth import upgrade_to_normal
+from auth.service_recovery import _reset_password as reset_password_svc
+from auth.tasks import invalidate_user_snap
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -33,17 +44,6 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import StaticPool
 
-import app.redis as redis_mod
-import app.user_cache as uc
-from auth import events as auth_events
-from auth.models import Profile, User
-from auth.schemas import ProfileUpdate
-from auth.security import hashpwd
-from auth.service import update_profile
-from auth.service_auth import upgrade_to_normal
-from auth.service_recovery import _reset_password as reset_password_svc
-from auth.tasks import invalidate_user_snap
-from app.config import settings
 from app.db.base import Base
 from app.db.outbox import OutboxMessage
 from tests.conftest import DB
@@ -54,9 +54,9 @@ from tests.conftest import DB
 # （等同拆库收尾终态）。跨多会话落此 schema 用 asyncpg connect_args.server_settings.search_path。
 @pytest.fixture
 async def _fused_realm():
+    from auth.db.base import auth_metadata
     from sqlalchemy import text
 
-    from auth.db.base import auth_metadata
     from app.db.model_registry import ensure_all_models
 
     ensure_all_models()
@@ -129,13 +129,19 @@ def _own_session_for_events(_fused_realm, monkeypatch: pytest.MonkeyPatch) -> No
 @pytest.fixture(autouse=True)
 async def reset_redis_globals() -> AsyncIterator[None]:
     """复位 redis 模块单例 + 复位消息总线配置，杜绝跨测试残留（repo 范式的 autouse reset）。"""
-    await redis_mod.close_redis()
-    redis_mod._client = None
-    redis_mod._client_pool = None
+    from auth import redis as auth_redis
+
+    async def _reset() -> None:
+        await redis_mod.close_redis()
+        redis_mod._client = None
+        redis_mod._client_pool = None
+        await auth_redis.close_redis()
+        auth_redis._client = None
+        auth_redis._client_pool = None
+
+    await _reset()
     yield
-    await redis_mod.close_redis()
-    redis_mod._client = None
-    redis_mod._client_pool = None
+    await _reset()
 
 
 def _enable_fake_redis(monkeypatch: Any) -> None:
@@ -143,12 +149,21 @@ def _enable_fake_redis(monkeypatch: Any) -> None:
     import fakeredis.aioredis
 
     fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    # auth.user_cache/auth.redis 与测试断言的 app.user_cache/app.redis 共用同一 fake。
+    from auth import config as auth_cfg
+    from auth import redis as auth_redis
+
+    from app.config import settings as app_settings
+
     monkeypatch.setattr(settings, "redis_url", "redis://localhost:6379/0")
+    monkeypatch.setattr(app_settings, "redis_url", "redis://localhost:6379/0")
+    monkeypatch.setattr(auth_cfg.settings, "redis_url", "redis://localhost:6379/0")
 
     def _from_url(cls: Any, url: str, **kwargs: Any) -> Any:
         return fake
 
     monkeypatch.setattr(redis_mod.Redis, "from_url", classmethod(_from_url))
+    monkeypatch.setattr(auth_redis.Redis, "from_url", classmethod(_from_url))
 
 
 def _enable_bus(monkeypatch: Any) -> None:

@@ -10,13 +10,13 @@ import base64
 import datetime
 import uuid
 
+from auth.models import ChatBan, TinodeLink
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.models import Report
 from app.modules.chat.models import ChatInvite
-from auth.models import ChatBan, TinodeLink
 from tests.conftest import AuthUser, auth_user_uid
 
 UTC = datetime.UTC
@@ -185,8 +185,8 @@ async def test_admin_ban_and_bridge_rejection(
     assert resp.status_code == 200
     assert (await auth_db.get(ChatBan, bob.id)) is not None
 
-    # 认证桥：被封禁账号拿不到 Tinode 身份。
-    from app.config import settings
+    # 认证桥：被封禁账号拿不到 Tinode 身份（桥 token 由 auth 进程自己的配置校验）。
+    from auth.config import settings
 
     bridge = "bridge-token"
     monkeypatch.setattr(settings, "tinode_auth_token", bridge)

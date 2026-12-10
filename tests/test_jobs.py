@@ -48,10 +48,10 @@ async def test_send_code_falls_back_when_publish_false(monkeypatch: Any) -> None
     async def fake_pub(rk: str, payload: dict) -> bool:
         return False  # 未配置/失败 → fail-open 返回 False
 
-    from auth import channels as ch
+    from app.ports import users as users_port
 
     monkeypatch.setattr(messaging, "publish", fake_pub)
-    monkeypatch.setattr(ch, "CHANNELS", {"email": _Fake()})
+    monkeypatch.setattr(users_port, "get_channel", lambda _key: _Fake())
     await jobs.send_code("email", "a@b.com", "123456")
     assert sent == [("a@b.com", "123456")]
 
@@ -67,10 +67,10 @@ async def test_send_code_falls_back_when_publish_raises(monkeypatch: Any) -> Non
     async def broken_pub(rk: str, payload: dict) -> bool:
         raise RuntimeError("connect fail")
 
-    from auth import channels as ch
+    from app.ports import users as users_port
 
     monkeypatch.setattr(messaging, "publish", broken_pub)
-    monkeypatch.setattr(ch, "CHANNELS", {"email": _Fake()})
+    monkeypatch.setattr(users_port, "get_channel", lambda _key: _Fake())
     await jobs.send_code("email", "a@b.com", "123456")  # 应降级、不抛
     assert called
 
@@ -85,10 +85,10 @@ async def test_send_magic_link_falls_back(monkeypatch: Any) -> None:
     async def fake_pub(rk: str, payload: dict) -> bool:
         return False
 
-    from auth import deps
+    from app.ports import users as users_port
 
     monkeypatch.setattr(messaging, "publish", fake_pub)
-    monkeypatch.setattr(deps, "get_email_provider", lambda: _Fake())
+    monkeypatch.setattr(users_port, "get_email_provider", lambda: _Fake())
     await jobs.send_magic_link("e@x.com", "https://link")
     assert sent == [("e@x.com", "https://link")]
 

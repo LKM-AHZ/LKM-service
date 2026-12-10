@@ -14,18 +14,19 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
-
-import auth.user_http as user_http
-from app.modules.admin import deps as admin_deps
-from app.modules.admin.deps import create_admin_access_token
 from auth import deps as auth_deps
+from auth.err import BizError as AuthBizError
 from auth.errors import AuthErr
 from auth.models import Profile, User
 from auth.security import create_access_token, hashpwd
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.config import settings
 from app.err import BizError
+from app.modules.admin import deps as admin_deps
+from app.modules.admin.deps import create_admin_access_token
 from app.ports.authz import resolve_current_user
+from app.ports_http import auth_http as auth_http_client
 from tests.conftest import DB
 
 
@@ -36,13 +37,11 @@ async def db(auth_db: AsyncSession) -> AsyncSession:
 
 
 @pytest.fixture(autouse=True)
-async def _reset_globals():
-    """每用例前后清 _client_factory 与 token，杜绝跨用例污染。"""
-    user_http._client_factory = None  # type: ignore[attr-defined]
+def _reset_globals():
+    """每用例前后复位 seam 配置（client 注入由 monkeypatch 自动还原）。"""
     settings.auth_http_url = ""
     settings.auth_http_token = ""
     yield
-    user_http._client_factory = None  # type: ignore[attr-defined]
     settings.auth_http_url = ""
     settings.auth_http_token = ""
 
@@ -63,7 +62,7 @@ def _default_user_token(user_id: uuid.UUID) -> str:
 
 
 def _inject_client(
-    handler: Any,
+    handler: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """把 seam 出站 client 换成 MockTransport handler（离线、确定性）。"""
 
@@ -71,7 +70,7 @@ def _inject_client(
         transport = httpx.MockTransport(handler)
         return httpx.AsyncClient(transport=transport, base_url="http://test")
 
-    user_http._client_factory = _factory  # type: ignore[attr-defined]
+    monkeypatch.setattr(auth_http_client, "_build_client", _factory)
 
 
 async def _mk_active(
@@ -114,7 +113,7 @@ async def test_seam_on_settles_auth_not_local_db(db: DB, monkeypatch) -> None:
             },
         )
 
-    _inject_client(handler)
+    _inject_client(handler, monkeypatch)
     cu = await resolve_current_user(_default_user_token(uid))
     assert hit["seen"]  # 确实经 HTTP seam 而非本地 DB
     assert cu.account_level == "admin"
@@ -132,7 +131,7 @@ async def test_seam_reject_is_honored(db: DB, monkeypatch) -> None:
             json={"ok": False, "cause": "locked", "account_level": None, "role": None},
         )
 
-    _inject_client(handler)
+    _inject_client(handler, monkeypatch)
     with pytest.raises(BizError) as ei:
         await resolve_current_user(_default_user_token(uid))
     assert ei.value.errcode == AuthErr.ACCOUNT_LOCKED
@@ -146,7 +145,7 @@ async def test_seam_fail_closed_on_5xx(db: DB, monkeypatch) -> None:
     async def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(500, text="boom")
 
-    _inject_client(handler)
+    _inject_client(handler, monkeypatch)
     with pytest.raises(BizError):
         await resolve_current_user(_default_user_token(uid))
 
@@ -154,7 +153,7 @@ async def test_seam_fail_closed_on_5xx(db: DB, monkeypatch) -> None:
 async def test_auth_realm_local_lock(db: DB, monkeypatch) -> None:
     """auth 进程本地裁决：本地锁定照拒（auth.deps 不再有 seam 分支）。"""
     uid = await _mk_active(db, "so", locked=True)
-    with pytest.raises(BizError) as ei:
+    with pytest.raises(AuthBizError) as ei:
         await auth_deps._resolve_current_user(_default_user_token(uid), db)
     assert ei.value.errcode == AuthErr.ACCOUNT_LOCKED
 
@@ -195,7 +194,7 @@ async def test_admin_seam_ok(db: DB, monkeypatch) -> None:
             },
         )
 
-    _inject_client(handler)
+    _inject_client(handler, monkeypatch)
     cu = await admin_deps.get_current_admin(
         request=_req_with_cookie(token), db=db, token=token
     )
@@ -221,7 +220,7 @@ async def test_admin_seam_fail_closed(db: DB, monkeypatch) -> None:
             },
         )
 
-    _inject_client(handler)
+    _inject_client(handler, monkeypatch)
     with pytest.raises(BizError) as ei:
         await admin_deps.get_current_admin(_req_with_cookie(token), db=db, token=token)
     assert ei.value.errcode == CommonErr.FORBIDDEN

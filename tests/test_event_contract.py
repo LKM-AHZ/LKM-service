@@ -38,9 +38,21 @@ def _violations(fn: str, side: str) -> float:
 
 
 def test_contracts_cover_registered_handlers() -> None:
-    """每个已注册 handler 的 fn 都必须有契约，且每个契约都要有人消费（防单侧漏登记）。"""
+    """每个已注册 handler 的 fn 都必须有契约，且每个契约都要有人消费（防单侧漏登记）。
+
+    拆仓后 handler 分属两侧注册表：业务域在 service，auth 域在 LKM-auth；契约表仍由
+    service 侧统一声明（routing key / 形参面），故这里取两侧注册表的并集对照。
+    """
+    import auth.tasks  # noqa: F401  （导入即触发 auth 侧注册）
+    from auth import task_registry as auth_registry
+
     task_registry.import_task_modules()
-    registered = {fn for table in task_registry._TASK_HANDLERS.values() for fn in table}
+    registered = {
+        fn
+        for registry in (task_registry, auth_registry)
+        for table in registry._TASK_HANDLERS.values()
+        for fn in table
+    }
     declared = set(event_contract.EVENT_CONTRACTS)
 
     assert registered - declared == set(), (

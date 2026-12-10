@@ -297,17 +297,18 @@ def test_monolith_and_auth_apps_install_security_middleware() -> None:
     测试跑在 dev（`sec_env` 不适用于本用例，故显式断言 dev 下的集合）：
     TrustedHost + SecurityHeaders 恒定，CORS 仅非生产。
     """
-    import app.main
     import auth.main
+    import auth.middleware as auth_mw
 
-    required = {
-        middleware.TrustedHostMiddleware,
-        middleware.SecurityHeadersMiddleware,
-    }
-    for application in (app.main.app, auth.main.app):
+    import app.main
+    import app.middleware as app_mw
+
+    for application, mw in ((app.main.app, app_mw), (auth.main.app, auth_mw)):
         installed = {cls for cls, _args, _kw in application.user_middleware}
-        assert required <= installed
-        assert (middleware.CORSMiddleware in installed) is (not settings.is_production)
+        # 拆仓后两侧各持一份中间件类，不能跨包比对类对象。
+        assert mw.TrustedHostMiddleware in installed
+        assert mw.SecurityHeadersMiddleware in installed
+        assert (mw.CORSMiddleware in installed) is (not settings.is_production)
 
 
 async def test_monolith_exposes_probe_endpoints(sec_env) -> None:

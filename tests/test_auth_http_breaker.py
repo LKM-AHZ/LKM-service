@@ -13,12 +13,11 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
+import auth.user_http as user_http
 import httpx
 import pytest
-
-import auth.user_http as user_http
 from auth.circuit_breaker import CircuitBreaker, auth_http_breaker
-from app.config import settings
+from auth.config import settings
 
 
 class _Clock:

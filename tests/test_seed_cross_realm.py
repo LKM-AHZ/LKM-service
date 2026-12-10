@@ -13,14 +13,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from auth import seed_users
+from auth.models import Profile, User
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.columns.models import Column
 from app.modules.files.models import LibraryFile
 from app.modules.files.seed import SEED_FILES, seed_files
-from auth import seed_users
-from auth.models import Profile, User
 from scripts.seed_columns import SEED_COLUMNS, seed_columns
 
 
@@ -42,12 +42,19 @@ class _SharedSession:
 
 
 def _point_seed_at(monkeypatch: Any, auth_db: AsyncSession) -> None:
-    """把 seed 的 auth 会话工厂指向本测 auth 库（database-per-test 克隆）。"""
+    """把 seed 的 auth 会话工厂指向本测 auth 库，并接上 service→auth ASGI 缝。
+
+    拆仓后 seed 经 ``app.ports.users.ensure_demo_user`` 走 HTTP；缝把请求落到进程内
+    auth app，端点内部再经（本函数替身的）auth 会话工厂写本测 auth 库。
+    """
 
     async def _factory() -> _SharedSession:
         return _SharedSession(auth_db)
 
     monkeypatch.setattr(seed_users, "_session_factory", _factory)
+    from tests.conftest import _install_user_seam
+
+    _install_user_seam(auth_db, monkeypatch)
 
 
 async def _assert_no_users_table(db: AsyncSession) -> None:

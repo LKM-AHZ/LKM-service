@@ -13,8 +13,6 @@ import time
 import uuid
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from auth.challenge import (
     FACTOR_CODE,
     FACTOR_PASSWORD,
@@ -27,11 +25,13 @@ from auth.challenge import (
     submit_factor,
 )
 from auth.deps import require_device_id
+from auth.err import BizError, CommonErr
 from auth.errors import AuthErr
 from auth.models import TOTP, Profile, User
 from auth.security import encrypt_secret, generate_totp_secret, hashpwd
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.db.base import now_iso
-from app.err import BizError, CommonErr
 
 _PASSWORD = "secret123456"
 

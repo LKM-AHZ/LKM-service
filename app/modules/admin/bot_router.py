@@ -26,14 +26,15 @@ auth 域，经 ``auth.seams.mint_bot_sso_ticket`` 走内部 HTTP 缝取。缝不
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.rbac.permissions import Permission
 from app.client_ip import client_ip
 from app.common import ApiResp
 from app.contracts import CurrentUser
 from app.db.session import get_session
 from app.err import BizError, CommonErr, respond
+from app.modules.rbac.permissions import Permission
 from app.ports.audit import record_audit
 from app.ports.users import mint_bot_sso_ticket
+from app.ports_http.auth_http import AuthHttpUnavailable
 
 from .deps import require_admin
 from .permissions import require_permission
@@ -82,7 +83,10 @@ async def admin_bot_sso_ticket(
             await db.rollback()
         raise
 
-    issued = await mint_bot_sso_ticket(cur.id, cur.account_level)
+    try:
+        issued = await mint_bot_sso_ticket(cur.id, cur.account_level)
+    except AuthHttpUnavailable:
+        raise BizError(CommonErr.UNAVAILABLE, "Bot SSO ticket unavailable") from None
     ticket = issued.get("ticket")
     if not isinstance(ticket, str) or not ticket:
         raise BizError(CommonErr.UNAVAILABLE, "Bot SSO ticket malformed")

@@ -6,13 +6,12 @@ import secrets
 from typing import cast
 
 import pytest
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from auth.err import BizError
 from auth.errors import AuthErr
 from auth.models import TOTP, MagicLink, User
 from auth.providers.console import ConsoleEmailProvider
-from app.err import BizError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 @pytest.fixture

@@ -76,10 +76,15 @@ def test_subscription_definitions() -> None:
 
 
 def test_registry_handlers_registered() -> None:
+    # 业务 handler 在 service 注册表；auth 域 handler 在 LKM-auth 自己的注册表
+    # （跨仓只走网络，service worker 不 import auth）。
+    import auth.tasks  # noqa: F401  （导入即触发 auth 侧注册）
+    from auth import task_registry as auth_registry
+
     task_registry.import_task_modules()
-    assert task_registry.handlers_for("send")["send_code"]
-    assert task_registry.handlers_for("send")["send_magic_link"]
+    assert auth_registry.handlers_for("send")["send_code"]
+    assert auth_registry.handlers_for("send")["send_magic_link"]
     assert task_registry.handlers_for("notify")["notify_upload"]
     assert task_registry.handlers_for("jobs")["cleanup_expired_uploads"]
     assert task_registry.handlers_for("jobs")["reconcile_blog_repos"]
-    assert task_registry.handlers_for("user-invalidate")["invalidate_user_snap"]
+    assert auth_registry.handlers_for("user-invalidate")["invalidate_user_snap"]

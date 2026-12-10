@@ -5,9 +5,7 @@ from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from auth.err import BizError
 from auth.errors import AuthErr
 from auth.models import EmailVerification, PhoneVerification
 from auth.service_verify import (
@@ -19,7 +17,8 @@ from auth.service_verify import (
     generate_code,
     hash_code,
 )
-from app.err import BizError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 @pytest.fixture
@@ -229,7 +228,7 @@ class TestCheckCodeRateLimit:
 
     async def should_pass_when_redis_unconfigured(self) -> None:
         """LKM_REDIS_URL 为空 → 放行，不抛异常（无分布式限流依赖可失败）。"""
-        from app.config import settings
+        from auth.config import settings
 
         original_url = settings.redis_url
         settings.redis_url = ""
@@ -246,8 +245,9 @@ class TestCheckCodeRateLimit:
 
         Redis 抖动瞬间 fail-open 等于放开暴力破解面，这里宁可拒绝。
         """
+        from auth.config import settings
+
         from app import redis as redis_core
-        from app.config import settings
 
         original = redis_core.get_redis
 

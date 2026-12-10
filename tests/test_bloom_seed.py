@@ -12,13 +12,13 @@ from typing import Any
 
 import fakeredis.aioredis
 import pytest
+from auth import bloom_seed
+from auth.service_auth import create_user_with_profile
+from auth.snapshot import get_user_snapshot
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.bloom as bloom
 import app.redis as redis_mod
-from auth import bloom_seed
-from auth.service_auth import create_user_with_profile
-from auth.snapshot import get_user_snapshot
 from app.config import settings
 
 
@@ -42,23 +42,43 @@ async def _isolated(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[None]:
     monkeypatch.setattr(settings, "bloom_filter_enabled", True)
     monkeypatch.setattr(settings, "bloom_filter_error_rate", 1e-9)
     monkeypatch.setattr(settings, "auth_http_url", "")
+    # auth.bloom 的位图参数必须与 app.bloom 断言侧一致，否则 m/k 不同、位图互不可见。
+    from auth.config import settings as auth_settings
+
+    monkeypatch.setattr(auth_settings, "bloom_filter_enabled", True)
+    monkeypatch.setattr(auth_settings, "bloom_filter_error_rate", 1e-9)
+    import auth.redis as auth_redis
+
     await redis_mod.close_redis()
     redis_mod._client = None
     redis_mod._client_pool = None
+    await auth_redis.close_redis()
+    auth_redis._client = None
+    auth_redis._client_pool = None
     yield
     await redis_mod.close_redis()
     redis_mod._client = None
     redis_mod._client_pool = None
+    await auth_redis.close_redis()
+    auth_redis._client = None
+    auth_redis._client_pool = None
 
 
 def _enable_fake_redis(monkeypatch: pytest.MonkeyPatch) -> Any:
     fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    # auth.bloom_seed 走 auth.bloom/auth.redis，测试断言用 app.bloom/app.redis：
+    # 两侧接到同一 fake（键命名空间同源）才观测得到同一张位图。
+    import auth.redis as auth_redis
+    from auth.config import settings as auth_settings
+
     monkeypatch.setattr(settings, "redis_url", "redis://localhost:6379/0")
+    monkeypatch.setattr(auth_settings, "redis_url", "redis://localhost:6379/0")
 
     def _from_url(cls: Any, url: str, **kwargs: Any) -> Any:
         return fake
 
     monkeypatch.setattr(redis_mod.Redis, "from_url", classmethod(_from_url))
+    monkeypatch.setattr(auth_redis.Redis, "from_url", classmethod(_from_url))
     return fake
 
 
@@ -148,7 +168,9 @@ class TestBackfill:
         async def _partial(keys: Any) -> int:
             return 0
 
-        monkeypatch.setattr(bloom, "add_many", _partial)
+        from auth import bloom as auth_bloom
+
+        monkeypatch.setattr(auth_bloom, "add_many", _partial)
 
         assert await bloom_seed.backfill_user_ids() == 0
         assert await bloom.definitely_absent(str(uuid.uuid4())) is False

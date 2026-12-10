@@ -6,17 +6,17 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from sqlalchemy.dialects import postgresql
-
-from app.modules.rbac.permissions import DEFAULT_GRANTS, Permission
-from app.modules.rbac.service import user_has_permission
 from auth import user_http
 from auth.admin_router import _require_role_manager
 from auth.deps import _resolve_via_seam
+from auth.err import BizError, CommonErr
 from auth.repository import UserRoleRepository
 from auth.service_roles import list_users_for_role, set_user_role
+from sqlalchemy.dialects import postgresql
+
 from app.contracts import CurrentUser
-from app.err import BizError, CommonErr
+from app.modules.rbac.permissions import DEFAULT_GRANTS, Permission
+from app.modules.rbac.service import user_has_permission
 from app.rbac_roles import KNOWN_ROLES, activated_roles
 
 

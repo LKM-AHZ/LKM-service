@@ -12,10 +12,15 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
+from auth.db.base import auth_metadata
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
+from app.config import settings
+from app.db.base import Base
+from app.db.model_registry import ensure_all_models
+from app.db.user_dim import UserDim
 from app.flows.user_dim import (
     _incremental,
     _reconcile_once,
@@ -23,11 +28,6 @@ from app.flows.user_dim import (
     orchestrate_user_dim,
     user_dim_reconcile_flow,
 )
-from auth.db.base import auth_metadata
-from app.config import settings
-from app.db.base import Base
-from app.db.model_registry import ensure_all_models
-from app.db.user_dim import UserDim
 from tests.test_user_dim_sync import _counting
 from tests.test_user_dim_wiring_event import (
     _dim,
@@ -89,10 +89,18 @@ def test_flow_metadata() -> None:
     assert user_dim_reconcile_flow.retries == 1
 
 
+def _use_flow_seam(monkeypatch: pytest.MonkeyPatch, maker: Any, carrier: Any) -> None:
+    """auth 侧 ETL 会话工厂 + service→auth ASGI 缝都指到本测融合 schema。"""
+    from tests.conftest import _install_user_seam
+
+    _use_seam(monkeypatch, maker)
+    _install_user_seam(carrier, monkeypatch)
+
+
 async def test_ids_backfill_constant_commands(dim_db, monkeypatch) -> None:
     """回填 ids：1 源批读 + 1 批 upsert，命令数恒 2，且只写 dim。"""
     engine, maker, s = dim_db
-    _use_seam(monkeypatch, maker)
+    _use_flow_seam(monkeypatch, maker, s)
     u1 = await _mk_user(s, "flowb1", nickname="B1")
     u2 = await _mk_user(s, "flowb2", nickname="B2")
     await s.commit()
@@ -109,7 +117,7 @@ async def test_ids_backfill_constant_commands(dim_db, monkeypatch) -> None:
 async def test_ids_backfill_idempotent(dim_db, monkeypatch) -> None:
     """重复回填不产生重复行（upsert 幂等）。"""
     _, maker, s = dim_db
-    _use_seam(monkeypatch, maker)
+    _use_flow_seam(monkeypatch, maker, s)
     u1 = await _mk_user(s, "flowi1", nickname="I1")
     await s.commit()
 
@@ -123,7 +131,7 @@ async def test_ids_backfill_idempotent(dim_db, monkeypatch) -> None:
 async def test_incremental_single_pass_constant_commands(dim_db, monkeypatch) -> None:
     """单拍增量：2 轻扫 + 2 写入 = 恒 4 条。"""
     engine, maker, s = dim_db
-    _use_seam(monkeypatch, maker)
+    _use_flow_seam(monkeypatch, maker, s)
     await _mk_user(s, "flowi2", nickname="I2")
     await _mk_user(s, "flowi3", nickname="I3")
     await s.commit()
@@ -138,7 +146,7 @@ async def test_incremental_single_pass_constant_commands(dim_db, monkeypatch) ->
 async def test_reconcile_mode_converges(dim_db, monkeypatch) -> None:
     """reconcile 模式：未物化源被补齐，单拍补行 < window 即收敛。"""
     _, maker, s = dim_db
-    _use_seam(monkeypatch, maker)
+    _use_flow_seam(monkeypatch, maker, s)
     u1 = await _mk_user(s, "flowr1", nickname="R1")
     await s.commit()
 

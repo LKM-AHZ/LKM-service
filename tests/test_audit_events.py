@@ -20,27 +20,27 @@ import uuid
 from typing import Any
 
 import pytest
-from prometheus_client import REGISTRY
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-
-from auth.models import Profile, User
-from auth.schemas import UserLoginPassword
-from auth.security import hashpwd
-from auth.service_auth import login_password
-from auth.service_authz import grant_incubation
-from auth.tasks import record_audit_event
-from app.config import settings
-from app.db.outbox import OutboxMessage
-from app.err import BizError
-from app.messaging import (
+from auth.config import settings
+from auth.err import BizError
+from auth.messaging import (
     RKEY_AUDIT_LOGIN_FAIL,
     RKEY_AUDIT_PERMISSION_CHANGE,
     SUBSCRIPTIONS,
     TOPIC_AUDIT_LOGIN_FAIL,
     TOPIC_AUDIT_PERMISSION_CHANGE,
 )
-from app.task_registry import handlers_for, import_task_modules
+from auth.models import Profile, User
+from auth.schemas import UserLoginPassword
+from auth.security import hashpwd
+from auth.service_auth import login_password
+from auth.service_authz import grant_incubation
+from auth.task_registry import handlers_for, import_task_modules
+from auth.tasks import record_audit_event
+from prometheus_client import REGISTRY
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.db.outbox import OutboxMessage
 
 
 @pytest.fixture
