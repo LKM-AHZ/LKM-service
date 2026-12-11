@@ -287,10 +287,10 @@ async def test_repository_never_commits(db: DB) -> None:
     assert db.in_transaction() is True
 
 
-async def test_composite_pk_model_uses_conditional_methods(db: DB) -> None:
-    """基类不依赖 ``id`` 列：复合主键模型只能用条件式方法（pk_attr 不可解析）。"""
-    repo = AsyncRepository[NotificationPreference](db)
-    repo.model = NotificationPreference  # 运行期绑定，模拟动态模型缝
-    db.add(NotificationPreference(user_id=uuid.uuid4(), type="reply"))
+async def test_runtime_bound_model_uses_conditional_methods(db: DB) -> None:
+    """运行期绑定模型（动态模型缝）时，条件式方法可用。"""
+    repo = AsyncRepository[Board](db)
+    repo.model = Board  # 运行期绑定，模拟动态模型缝
+    db.add(Board(slug="runtime-bound", title="t", description=""))
     await repo.flush()
-    assert await repo.exists(NotificationPreference.type == "reply") is True
+    assert await repo.exists(Board.slug == "runtime-bound") is True

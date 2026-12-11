@@ -462,7 +462,7 @@ class TestProjectRoute:
                 permission="projects.application_create",
             )
         )
-        await db.flush()
+        await auth_db.flush()
         n_user = await auth_user_uid(
             auth_db,
             username="norm",

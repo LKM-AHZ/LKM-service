@@ -79,7 +79,7 @@ class TestTestRulesHttp:
                 permission="admin.moderation_manage",
             )
         )
-        await db.flush()
+        await auth_db.flush()
         return au.id
 
     async def test_requires_2fa_trusted_admin(

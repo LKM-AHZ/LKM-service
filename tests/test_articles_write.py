@@ -321,7 +321,7 @@ class TestArticlePermission:
         auth_db.add(
             RolePermission(role_name="admin:super_admin", permission="articles.publish")
         )
-        await db.flush()
+        await auth_db.flush()
         cid = await _category(db, slug="news")
         au = await _au(auth_db, username="root", level="admin", role="super_admin")
         headers = {"Authorization": f"Bearer {au.token}"}

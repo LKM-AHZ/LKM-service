@@ -189,7 +189,7 @@ async def test_super_admin_can_publish_to_other_column(
     from app.modules.columns.models import Column
 
     await _grant(
-        db,
+        auth_db,
         "normal:columnist",
         "columns.publish",
     )
@@ -198,7 +198,7 @@ async def test_super_admin_can_publish_to_other_column(
     db.add(col)
     await db.flush()
     await _grant(
-        db,
+        auth_db,
         "admin:super_admin",
         "columns.publish",
         "column.owner_publish",

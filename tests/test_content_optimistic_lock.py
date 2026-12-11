@@ -168,7 +168,7 @@ class TestOptimisticLockHTTP:
         auth_db.add(
             RolePermission(role_name="admin:super_admin", permission="articles.publish")
         )
-        await db.flush()
+        await auth_db.flush()
         await _article(db, await _category(db), slug="conflict-1")
         await update_article_ex(
             db, "conflict-1", ArticleUpdate(title="已改", version=1), is_super=True
