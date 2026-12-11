@@ -2,7 +2,8 @@
 Redis 迁移锁：串行化多 worker 并发的 Alembic upgrade。
 业务库与 auth 库是两条独立迁移链，各自用不同 key 上锁（互不阻塞），故锁工具从
 ``app/db/init_db.py`` 抽出为共享模块，由两侧调用方自行传入 key。
-Redis 不可用（未配置/宕机）→ fail-open 不设锁直接跑（幂等 no-op）。
+Redis 不可用时本模块不建立租约。Alembic 在线入口另用数据库会话 advisory lock，
+串行化实际执行 DDL 的连接；不要把这个 Redis 租约当作数据库迁移的最终互斥保证。
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from redis.exceptions import WatchError
 
 logger = logging.getLogger(__name__)
 
-MIGRATION_LOCK_TTL = 120  # 秒：迁移超时上限后锁自动过期
+MIGRATION_LOCK_TTL = 120  # 秒：租约时长，运行期间尝试续期
 MIGRATION_LOCK_POLL = 0.3  # 轮询间隔
 MIGRATION_LOCK_WAIT = MIGRATION_LOCK_TTL + MIGRATION_LOCK_POLL
 

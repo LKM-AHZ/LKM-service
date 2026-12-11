@@ -152,6 +152,9 @@ async def _connect_sentinel(
 ) -> Any:
     if not hosts:
         return await _connect(url)
+    sentinel = None
+    master = None
+    connected = False
     try:
         sentinel_kwargs: dict[str, Any] = {
             "socket_timeout": 0.5,
@@ -170,10 +173,21 @@ async def _connect_sentinel(
         pong = await asyncio.wait_for(master.ping(), _PING_TIMEOUT)
         if not pong:
             raise RuntimeError("redis sentinel master ping 返回假值")
+        connected = True
         return sentinel, master
     except Exception as exc:
         logger.warning("redis sentinel 初始化失败，降级为不可用: %s", exc)
         return None
+    finally:
+        # Repeated startup/failover failures must not leave connection pools
+        # behind. Cancellation propagates after closing any partial clients.
+        if not connected:
+            if master is not None:
+                with suppress(Exception):
+                    await master.aclose()
+            for client in getattr(sentinel, "sentinels", ()):
+                with suppress(Exception):
+                    await client.aclose()
 
 
 async def _connect_primary() -> Any:

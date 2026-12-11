@@ -1,14 +1,13 @@
 """
 数据库初始化 —— Alembic 为 schema 唯一权威。
 多 worker安全：每个 uvicorn worker 的 lifespan 都会调 init_db()。
-首次建库时并发 upgrade 会有竞态（重复建表/版本锁冲突），故用 Redis 分布式锁串行化；
-Redis 不可用（未配置/宕机，fail-open）则不设锁直接跑（dev 单 worker 本无并发）。
+Redis 租约协调启动；在线 Alembic 在执行 DDL 的连接上持有数据库 advisory lock。
+取消时先等同步迁移线程结束，再释放启动租约，避免后台仍在执行而外层已退出。
 **auth 独立库**的 schema 初始化（``init_auth_db``）按「进程=库边界」由 auth 进程自持，
 已归 ``auth.db.init``；本模块只负责业务库，不触达 auth 库。
-两条迁移链的锁按库分 key，通用实现在 ``core.db.migration_lock``。
+两条迁移链各自在所属仓库持有锁实现，按库分 key。
 """
 
-import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -19,6 +18,7 @@ from app.db.migration_lock import (
     acquire_migration_lock,
     release_migration_lock,
 )
+from app.db.migration_runner import run_upgrade
 from app.db.shared_objects import ensure_shared_objects
 
 logger = logging.getLogger("lkm.init_db")
@@ -578,7 +578,7 @@ async def _init_db_schema() -> None:
         return
     held = await acquire_migration_lock(_MIGRATION_LOCK_KEY)
     try:
-        await asyncio.to_thread(_run_upgrade)
+        await run_upgrade(_run_upgrade)
         # cagg 在迁移事务内建不了（0004 docstring），迁移跑完后在此补装配
         await _ensure_caggs_after_migration()
         await _seed_base_data()
