@@ -8,14 +8,13 @@
 
 from __future__ import annotations
 
+from auth.models import RolePermission, User
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
-from app.modules.admin.models import RolePermission
 from app.modules.rbac.permissions import Permission
-from auth.models import User
 from tests.conftest import auth_user_uid  # type: ignore[attr-defined]
 
 
@@ -89,7 +88,7 @@ async def test_points_report_503_without_continuous_aggregate(
     root = await _mk_user(
         auth_db, "root-points", account_level="admin", role="super_admin"
     )
-    await _grant_super_admin(db, Permission.admin_analytics_view)
+    await _grant_super_admin(auth_db, Permission.admin_analytics_view)
     _set_admin_cookie(client, root)
 
     resp = await client.get("/api/v1/admin/points-report")
@@ -115,12 +114,12 @@ async def test_points_report_200_with_continuous_aggregate(
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
 
-    from app.modules.points.models import PointsLedger
     from app.db.init_db import (
         _ensure_continuous_aggregates,
         _ensure_hypertables,
         _ensure_timescaledb,
     )
+    from app.modules.points.models import PointsLedger
 
     conn = await db.connection()
     if not await _ensure_timescaledb(conn):
@@ -129,7 +128,7 @@ async def test_points_report_200_with_continuous_aggregate(
     root = await _mk_user(
         auth_db, "root-points-200", account_level="admin", role="super_admin"
     )
-    await _grant_super_admin(db, Permission.admin_analytics_view)
+    await _grant_super_admin(auth_db, Permission.admin_analytics_view)
     _set_admin_cookie(client, root)
 
     # 先 hypertable 再 cagg（顺序不可颠倒），提交后才被另开的连接看见

@@ -12,6 +12,7 @@ import os
 import socket
 from dataclasses import dataclass
 from typing import Any, Literal
+from uuid import uuid4
 
 from app import redis as redis_client
 from app.cache import make_key
@@ -268,8 +269,11 @@ def _apply_gauge(name: str, labels: tuple[str, ...], value: float) -> None:
         )
 
 
-async def collect_once(redis: Any | None = None) -> None:
-    """扫一遍全部实例快照并落到本地指标（API 进程调用）。"""
+async def collect_once(redis: Any | None = None, *, seed_only: bool = False) -> None:
+    """扫一遍全部实例快照并落到本地指标（API 进程调用）。
+
+    ``seed_only=True``：只记录远端计数基线，不把当前总量当增量写入（leader 切换首轮）。
+    """
     # SCAN 的 pattern 落在 metrics:relay 前缀内 → 该前缀整体属于同一后端
     client = (
         redis
@@ -310,7 +314,10 @@ async def collect_once(redis: Any | None = None) -> None:
         return
 
     for (name, labels), total in counter_totals.items():
-        _apply_counter(name, labels, total)
+        if seed_only:
+            _remote_totals[(name, labels)] = total
+        else:
+            _apply_counter(name, labels, total)
     for (name, labels), value in gauge_values.items():
         _apply_gauge(name, labels, value)
 
@@ -319,13 +326,58 @@ async def collect_once(redis: Any | None = None) -> None:
 
 
 _task: asyncio.Task[None] | None = None
+_LEADER_KEY = "lkm:metrics:relay:leader"
+_LEADER_TTL_S = 30
+_leader_token: str | None = None
+_was_leader = False
+# 续约必须原子比较 token：GET 与 EXPIRE 分开时，租约可能在两步之间过期并被别的
+# 副本抢走，本副本会把别人的租约续上并继续以 leader 身份累加指标。
+_RENEW = (
+    "if redis.call('get',KEYS[1])==ARGV[1] "
+    "then return redis.call('expire',KEYS[1],ARGV[2]) else return 0 end"
+)
+
+
+async def _acquire_leader(client: Any, *, token: str | None = None) -> bool:
+    """抢/续 Redis 租约；Redis 不可用时 fail-open 当作 leader（单进程行为不变）。"""
+    global _leader_token
+    if client is None:
+        _leader_token = token or _leader_token or uuid4().hex
+        return True
+    token = token or _leader_token or uuid4().hex
+    renewed = await client.eval(_RENEW, 1, _LEADER_KEY, token, _LEADER_TTL_S)
+    if renewed:
+        _leader_token = token
+        return True
+    current = await client.get(_LEADER_KEY)
+    if current is not None:
+        if _leader_token == token:
+            _leader_token = None
+        return False
+    acquired = await client.set(_LEADER_KEY, token, nx=True, ex=_LEADER_TTL_S)
+    if acquired:
+        _leader_token = token
+        return True
+    return False
+
+
+async def _report_once() -> None:
+    global _was_leader
+    client = await redis_client.get_redis(_LEADER_KEY)
+    if not await _acquire_leader(client):
+        _was_leader = False
+        return
+    # 新 leader 第一轮只建立远端计数基线，不把历史总量当成增量打进来。
+    seed_only = not _was_leader
+    await collect_once(seed_only=seed_only)
+    _was_leader = True
 
 
 async def _run_reporter() -> None:
     period = max(settings.metrics_relay_interval_s, 1.0)
     while True:
         try:
-            await collect_once()
+            await _report_once()
         except Exception:
             logger.exception("指标中继上报轮次异常，跳过本轮")
         await asyncio.sleep(period)

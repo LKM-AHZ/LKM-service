@@ -19,12 +19,14 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from auth.models import RolePermission
 from sqlalchemy import select
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common import PageData
+from app.err import BizError
 from app.modules.admin.models import Report as AdminReport
-from app.modules.admin.models import RolePermission
 from app.modules.comment.errors import CommentErr
 from app.modules.comment.models import ContentComment
 from app.modules.comment.repository import ContentCommentRepository
@@ -55,8 +57,6 @@ from app.modules.content.service import (
 from app.modules.interaction import graphql as interaction_graphql
 from app.modules.interaction import service as interaction_service
 from app.modules.interaction.errors import InteractionErr
-from app.common import PageData
-from app.err import BizError
 from app.ports import points as points_port
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
@@ -416,7 +416,7 @@ async def test_http_report_requires_login(
 async def test_http_forward_requires_permission(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_perm(db, "normal:member", "content.forward")
+    await _seed_perm(auth_db, "normal:member", "content.forward")
     normal = await _au(auth_db, "fwd_h")
     local = await _au(auth_db, "local_fwd", account_level="local")
     item_id = await _make_item(db, normal.id)
@@ -446,7 +446,7 @@ async def test_http_local_cannot_like_item(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
     """点赞路由此前漏挂权限点：local 账户点得动却不落库，现在必须 403。"""
-    await _seed_perm(db, "normal:member", "content.like")
+    await _seed_perm(auth_db, "normal:member", "content.like")
     normal = await _au(auth_db, "ok_like")
     local = await _au(auth_db, "local_like", account_level="local")
     item_id = await _make_item(db, normal.id)
@@ -466,8 +466,8 @@ async def test_http_local_cannot_like_item(
 async def test_http_comment_like_and_list(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_perm(db, "normal:member", "content.like")
-    await _seed_perm(db, "normal:member", "content.comment_create")
+    await _seed_perm(auth_db, "normal:member", "content.like")
+    await _seed_perm(auth_db, "normal:member", "content.comment_create")
     user = await _au(auth_db, "hc")
     item_id = await _make_item(db, user.id)
     cid = await _make_comment(db, item_id, user.id)
@@ -560,7 +560,7 @@ async def test_graphql_comments_pass_viewer_to_service(
 async def test_http_foreign_cannot_delete_comment(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_perm(db, "normal:member", "content.comment_create")
+    await _seed_perm(auth_db, "normal:member", "content.comment_create")
     owner = await _au(auth_db, "cowner")
     other = await _au(auth_db, "cother")
     item_id = await _make_item(db, owner.id)

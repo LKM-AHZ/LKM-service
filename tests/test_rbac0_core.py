@@ -30,40 +30,28 @@ def test_session_activates_all_current_level_assignments() -> None:
     ) == ("normal:author", "normal:member")
 
 
-async def test_permissions_are_union_of_active_roles(monkeypatch) -> None:
-    from app.modules.rbac.repository import RolePermissionRepository
-
-    lookup = AsyncMock(return_value=True)
-    monkeypatch.setattr(RolePermissionRepository, "has_any_permission", lookup)
+async def test_permissions_are_read_from_the_session_verdict() -> None:
     cur = CurrentUser(
         id=uuid.uuid4(),
         account_level="normal",
         role="member",
         active_roles=("normal:member", "normal:author"),
+        permissions=("projects.create",),
     )
     assert await user_has_permission(None, cur, Permission.projects_create)
-    lookup.assert_awaited_once_with(
-        ("normal:author", "normal:columnist", "normal:member"),
-        Permission.projects_create.value,
-    )
+    assert not await user_has_permission(None, cur, Permission.files_review)
 
 
-async def test_explicit_empty_session_roles_deny(monkeypatch) -> None:
-    lookup = AsyncMock(return_value=True)
-    monkeypatch.setattr("app.modules.rbac.service.role_has_permission", lookup)
+async def test_explicit_empty_session_roles_deny() -> None:
     cur = CurrentUser(
         id=uuid.uuid4(), account_level="normal", role="member", active_roles=()
     )
     assert not await user_has_permission(None, cur, Permission.content_create)
-    lookup.assert_not_awaited()
 
 
-async def test_old_current_user_uses_primary_role(monkeypatch) -> None:
-    lookup = AsyncMock(return_value=True)
-    monkeypatch.setattr("app.modules.rbac.service.role_has_permission", lookup)
+async def test_current_user_without_permissions_denies() -> None:
     cur = CurrentUser(id=uuid.uuid4(), account_level="normal", role="member")
-    assert await user_has_permission(None, cur, Permission.content_create)
-    assert lookup.await_args.args[1] == "normal:member"
+    assert not await user_has_permission(None, cur, Permission.content_create)
 
 
 async def test_auth_verdict_carries_active_roles(monkeypatch) -> None:
@@ -73,6 +61,7 @@ async def test_auth_verdict_carries_active_roles(monkeypatch) -> None:
             "account_level": "normal",
             "role": "member",
             "active_roles": ["normal:member", "normal:author"],
+            "permissions": [],
         }
     )
     monkeypatch.setattr("auth.user_http.authorize_via_seam", verdict)
@@ -89,6 +78,7 @@ async def test_auth_verdict_must_honor_selected_roles(monkeypatch) -> None:
                 "account_level": "normal",
                 "role": "member",
                 "active_roles": ["normal:member"],
+                "permissions": [],
             }
         ),
     )
@@ -110,6 +100,7 @@ async def test_auth_seam_rejects_malformed_role_set(monkeypatch) -> None:
                     "account_level": "normal",
                     "role": "member",
                     "active_roles": ["normal:member", 7],
+                    "permissions": [],
                 },
             )
         ),

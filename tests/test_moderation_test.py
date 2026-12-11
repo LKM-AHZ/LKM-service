@@ -2,7 +2,7 @@
 
 拆库(M3.B S5 dual 真 PG)：后台管理员用户身份迁 auth realm（business 无 users）。HTTP 用例经
 ``auth_seam_realm`` 把后台 cookie 裁决缝指到本测 auth_db(user 建此处,account_level=admin/
-profile.role=super_admin)；``admin.moderation_manage`` 权限点(RolePermission)仍落业务 realm。
+profile.role=super_admin)；``admin.moderation_manage`` 权限点(RolePermission)也落 auth realm。
 
 覆盖：
 - mod_service.test_rules：命中/未命中、derank 累加 penalty、hide 触发 should_hide
@@ -62,7 +62,7 @@ class TestTestRulesService:
 class TestTestRulesHttp:
     async def _mk_admin(self, db: DB, auth_db, username: str = "root") -> uuid.UUID:
         """auth realm 建 super_admin；业务 realm 授 moderation 权限点。返回其 uuid id。"""
-        from app.modules.admin.models import RolePermission
+        from auth.models import RolePermission
 
         au = await auth_user_uid(
             auth_db,
@@ -73,7 +73,7 @@ class TestTestRulesHttp:
             role="super_admin",
             with_token=False,
         )
-        db.add(
+        auth_db.add(
             RolePermission(
                 role_name="admin:super_admin",
                 permission="admin.moderation_manage",

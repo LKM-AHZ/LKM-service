@@ -103,68 +103,12 @@ async def test_lock_serializes_waiting_worker(monkeypatch) -> None:
     assert ran == 1
 
 
-async def test_invokes_rbac_seed(monkeypatch) -> None:
-    """schema 就绪后 init_db 恒调用 RBAC seed（种子权限映射，取代人工 CLI）。"""
-    # 恢复 autouse _mock_seed 替换掉的真实实现，验证 seed 真实落库
-    monkeypatch.setattr(
-        init_db_mod, "_seed_base_data", init_db_mod._REAL_seed_base_data
+def test_rbac_seed_is_not_registered() -> None:
+    """RBAC grants are seeded by auth now; the business init_db registers no seed."""
+    assert not any(
+        getattr(step, "__name__", "") == "seed_rbac"
+        for step in init_db_mod._SEED_STEPS
     )
-    from sqlalchemy import func, select, text
-    from sqlalchemy.ext.asyncio import (
-        AsyncSession,
-        async_sessionmaker,
-        create_async_engine,
-    )
-    from sqlalchemy.pool import StaticPool
-
-    import app.db.session as db_session
-    from app.db.base import Base
-    from app.modules.admin.models import RolePermission
-    from app.modules.rbac.permissions import DEFAULT_GRANTS
-
-    # 建一个隔离 PG schema（业务库），StaticPool 单连接 + SET search_path → 该连接所有
-    # 会话（含 seed 落库）都落此 schema，避免误写开发库；测毕 drop。模式与 conftest 一致。
-    schema = f"s_rbac_seed_{os.getpid()}"
-    engine = create_async_engine(settings.database_url, poolclass=StaticPool)
-    async with engine.begin() as conn:
-        await conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
-        await conn.execute(text(f'CREATE SCHEMA "{schema}"'))
-        await conn.execute(text(f'SET search_path TO "{schema}"'))
-        await conn.run_sync(Base.metadata.create_all)
-    SessionLocal = async_sessionmaker(
-        autocommit=False, autoflush=False, bind=engine, expire_on_commit=False
-    )
-    session: AsyncSession = SessionLocal()
-
-    async def _fake_new_session() -> AsyncSession:
-        # 同一引擎（StaticPool 已 SET search_path）→ 新会话仍落在该 schema
-        return SessionLocal()
-
-    # 后台路径（seed/建表）现走 worker 独立池的 new_worker_session；init_db 内部是
-    # **函数内** import，运行时从 core.db.session 取属性，故 patch 该名字即可生效。
-    monkeypatch.setattr(db_session, "new_worker_session", _fake_new_session)
-
-    async def _noop_create_all() -> None:
-        return None
-
-    monkeypatch.setattr(init_db_mod, "_create_all", _noop_create_all)
-    # use_alembic 默认 False → 走 create_all 分支 + seed
-    await init_db_mod.init_db()
-
-    await session.execute(text(f'SET search_path TO "{schema}"'))
-    total = (
-        await session.execute(select(func.count()).select_from(RolePermission))
-    ).scalar_one()
-    expected = sum(len(v) for v in DEFAULT_GRANTS.values())
-    assert total == expected
-    await session.close()
-    await engine.dispose()
-
-    # drop 该一次性 schema
-    _clean = create_async_engine(settings.database_url)
-    async with _clean.begin() as conn:
-        await conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
-    await _clean.dispose()
 
 
 async def test_fail_open_when_redis_disabled(monkeypatch) -> None:
@@ -304,7 +248,10 @@ async def test_auth_metadata_disjoint_from_business_base() -> None:
     from app.db.model_registry import ensure_all_models
 
     ensure_all_models()
-    assert set(auth_metadata.tables).isdisjoint(Base.metadata.tables)
+    shared = set(auth_metadata.tables) & set(Base.metadata.tables)
+    # 业务库不再持有任何 auth 权威表；``role_permissions`` 的旧业务副本已在
+    # 0005_drop_role_permissions 删除。
+    assert shared == set()
     assert "users" in auth_metadata.tables
     assert "users" not in Base.metadata.tables
 

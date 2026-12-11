@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import uuid
 
+from auth.models import RolePermission
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.admin.models import RolePermission
 from app.modules.columns.models import Column
 from app.modules.content.models import Board
 from tests.conftest import AuthUser, Client, auth_user_uid
@@ -118,7 +118,7 @@ async def test_board_admin_can_patch(
     auth_db: AsyncSession,
     auth_seam_realm: None,
 ) -> None:
-    await _grant(db, "admin:super_admin", "board.owner_manage")
+    await _grant(auth_db, "admin:super_admin", "board.owner_manage")
     owner = await _mk_au(auth_db, "bf_owner2")
     admin = await _mk_au(auth_db, "bf_admin", account_level="admin", role="super_admin")
     board = await _board(db, "feat-admin", owner.id)
@@ -211,7 +211,7 @@ async def test_column_admin_can_patch(
     auth_db: AsyncSession,
     auth_seam_realm: None,
 ) -> None:
-    await _grant(db, "admin:super_admin", "column.owner_publish")
+    await _grant(auth_db, "admin:super_admin", "column.owner_publish")
     owner = await _mk_au(auth_db, "cf_owner2")
     admin = await _mk_au(auth_db, "cf_admin", account_level="admin", role="super_admin")
     column = await _column(db, owner.id, "管理员代改")

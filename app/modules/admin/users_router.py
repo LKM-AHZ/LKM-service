@@ -2,8 +2,8 @@
 后台只读数据端点：/admin/users（用户列表）、/admin/stats（仪表盘统计）。
 
 S5-A2 Step2 拆库后：user 真值只在 **auth 库 lkm_auth**（users/profiles 已迁出 monolith
-biz Base）；ROLE 权限栅 RolePermission 仍在 **biz 库**。故每个数据面端点按情况持**两会话**：
-- ``db``（biz ``get_read_session``）：仅作者 role/权限判定 + content/files 聚合。
+biz Base）；ROLE 权限栅 RolePermission 也在 **auth 库**（业务库旧表已删）。故每个数据面端点按情况持**两会话**：
+- ``db``（biz ``get_read_session``）：仅 content/files 聚合。
 - ``auth``（auth ``get_auth_session`` 産出的**只读**序列声明）：用户列表/总数/趋势一律经
   ``auth.snapshot`` 读缝从 **auth authoritative** 取——本文件**不再本地跨库
   select/count/auth User(biz db)**（users 不在 biz realm）。
@@ -17,8 +17,6 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.rbac.permissions import Permission
-from app.ports_http.session import auth_read_session as get_admin_auth_read_session
 from app.common import (
     ApiResp,
     ListData,
@@ -30,6 +28,7 @@ from app.common import (
 from app.contracts import CurrentUser
 from app.db.session import get_read_session
 from app.err import respond
+from app.modules.rbac.permissions import Permission
 from app.ports import content as content_port
 from app.ports import files as files_port
 from app.ports.snapshot import (
@@ -37,6 +36,7 @@ from app.ports.snapshot import (
     list_user_snapshots,
     user_count_by_day,
 )
+from app.ports_http.session import auth_read_session as get_admin_auth_read_session
 
 from .deps import require_admin
 from .permissions import require_permission

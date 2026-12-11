@@ -103,6 +103,7 @@ class CurrentUser(BaseModel):
     account_level: str
     role: str
     active_roles: tuple[str, ...] | None = None
+    permissions: tuple[str, ...] = ()
     email: str | None = None
     phone: str | None = None
     # 业务进程拿不到 email/phone（seam 只回裁决结论），激活页需要「是否已绑定已验证

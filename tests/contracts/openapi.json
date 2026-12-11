@@ -21596,7 +21596,7 @@
     },
     "/api/v1/admin/auth/me": {
       "get": {
-        "description": "当前后台登录态（需有效 admin 会话，经 seam-only require_admin + 复合角色持仓权限点）。\n\n供前端 bootAdminSession 使用；role 判定依赖业务 db 的 RolePermission(super_admin 默认\ngrants)，故走 get_session 注入同一会话后叠加 admin_dashboard 权限点。\n\n``permissions`` 是本会话（激活角色）**启用**权限点的并集，专门给前端做菜单收口：\n没有 ``admin.bot_panel`` 就不再渲染「机器人」分组，也提前把 ``/admin/bot/*`` 挡回\n控制台，避免「菜单能点 → iframe 换票 403 → 跳登录」的半截体验。它**不是**鉴权依据：\n每个端点仍各自 ``require_permission``。",
+        "description": "当前后台登录态（需有效 admin 会话，经 seam-only require_admin + auth verdict 权限点）。\n\n供前端 bootAdminSession 使用；权限点由 auth 在会话裁决时算好，随 verdict 下发。\n\n``permissions`` 是本会话（激活角色）**启用**权限点的并集，专门给前端做菜单收口：\n没有 ``admin.bot_panel`` 就不再渲染「机器人」分组，也提前把 ``/admin/bot/*`` 挡回\n控制台，避免「菜单能点 → iframe 换票 403 → 跳登录」的半截体验。它**不是**鉴权依据：\n每个端点仍各自 ``require_permission``。",
         "operationId": "admin_me_api_v1_admin_auth_me_get",
         "responses": {
           "200": {

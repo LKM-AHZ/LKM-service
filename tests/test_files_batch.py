@@ -3,14 +3,13 @@
 import uuid
 
 import pytest
+from auth.models import AuditLog, Profile, RolePermission, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
-from app.modules.admin.models import RolePermission
-from app.modules.files.models import LibraryFile
-from auth.models import AuditLog, Profile, User
 from app.err import CommonErr
+from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
+from app.modules.files.models import LibraryFile
 from tests.conftest import DB, Client
 
 

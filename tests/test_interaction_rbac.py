@@ -1,17 +1,17 @@
 """interaction 域 HTTP/RBAC 级验证（M6.6）。
 
 沿用 content RBAC 测试口径：业务库无 users，凡走 HTTP 鉴权的用例注入
-``auth_db``+``auth_seam_realm``，权限点落业务库 ``role_permissions``（生产口径）。
+``auth_db``+``auth_seam_realm``，权限点落 auth 库 ``role_permissions``。
 """
 
 import uuid
 
+from auth.models import RolePermission
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.admin.models import RolePermission
-from app.modules.content.models import Board, ContentItem, ContentStatus, ContentType
 from app.err import CommonErr
+from app.modules.content.models import Board, ContentItem, ContentStatus, ContentType
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 # 不存在的 content id（uuid 形态），用于未命中路径。
@@ -69,7 +69,7 @@ async def _mk_item(db: DB, author_id: uuid.UUID | None = None) -> uuid.UUID:
 async def test_anonymous_favorite_rejected(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_perm(db, "normal:member", "interaction.favorite")
+    await _seed_perm(auth_db, "normal:member", "interaction.favorite")
     item_id = await _mk_item(db)
 
     r = await client.post(f"/api/v1/interaction/favorites/{item_id}")
@@ -82,7 +82,7 @@ async def test_anonymous_favorite_rejected(
 async def test_local_cannot_favorite(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_perm(db, "normal:member", "interaction.favorite")
+    await _seed_perm(auth_db, "normal:member", "interaction.favorite")
     item_id = await _mk_item(db)
     local = await _mk_au(auth_db, "local_u", account_level="local")
 
@@ -94,7 +94,7 @@ async def test_local_cannot_favorite(
 async def test_normal_can_favorite_and_unfavorite(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_perm(db, "normal:member", "interaction.favorite")
+    await _seed_perm(auth_db, "normal:member", "interaction.favorite")
     item_id = await _mk_item(db)
     user = await _mk_au(auth_db, "nomo")
 
@@ -122,7 +122,7 @@ async def test_normal_can_favorite_and_unfavorite(
 async def test_missing_content_returns_404(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_perm(db, "normal:member", "interaction.favorite")
+    await _seed_perm(auth_db, "normal:member", "interaction.favorite")
     user = await _mk_au(auth_db, "nomo2")
 
     r = await client.post(
@@ -137,7 +137,7 @@ async def test_my_favorites_requires_login_only(
 ) -> None:
     user = await _mk_au(auth_db, "nomo3")
     item_id = await _mk_item(db)
-    await _seed_perm(db, "normal:member", "interaction.favorite")
+    await _seed_perm(auth_db, "normal:member", "interaction.favorite")
     await client.post(f"/api/v1/interaction/favorites/{item_id}", headers=_h(user))
 
     r = await client.get("/api/v1/interaction/me/favorites", headers=_h(user))
@@ -152,7 +152,7 @@ async def test_my_favorites_requires_login_only(
 async def test_local_cannot_report_view(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_perm(db, "normal:member", "interaction.history")
+    await _seed_perm(auth_db, "normal:member", "interaction.history")
     item_id = await _mk_item(db)
     local = await _mk_au(auth_db, "local_v", account_level="local")
 
@@ -164,7 +164,7 @@ async def test_local_cannot_report_view(
 async def test_normal_report_view_idempotent(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_perm(db, "normal:member", "interaction.history")
+    await _seed_perm(auth_db, "normal:member", "interaction.history")
     item_id = await _mk_item(db)
     user = await _mk_au(auth_db, "nomo_v")
 

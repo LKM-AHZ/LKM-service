@@ -871,7 +871,7 @@ def register() -> None:
         return
 
     from app import ports, task_registry
-    from app.db import init_db, model_registry
+    from app.db import model_registry
 
     for path in APP_MODEL_MODULES:
         model_registry.register_module(path)
@@ -882,11 +882,6 @@ def register() -> None:
     from app.modules import registry as _modules
 
     _modules.load_errors()
-
-    # schema 就绪后种 RBAC 默认权限（原 core.db.init_db 直连业务 seed，改为登记）
-    from app.modules.rbac.seed import seed_rbac
-
-    init_db.register_seed_step(seed_rbac)  # type: ignore[arg-type]
 
     ports.install("content_stats", _ContentStatsImpl())
     ports.install("reports_writer", _ReportsWriterImpl())

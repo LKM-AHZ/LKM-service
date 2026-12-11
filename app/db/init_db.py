@@ -13,7 +13,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, ProgrammingError
 
 from app.db.migration_lock import (
     acquire_migration_lock,
@@ -38,7 +38,7 @@ _ONLINE_DDL_TABLES = frozenset(
 _ONLINE_DDL_MIN_BYTES = 64 * 1024 * 1024
 
 #: schema 就绪后需执行的幂等 seed 步骤（``async (db) -> int``，返回插入行数）。
-#: 由各顶层包 bootstrap 登记（如 ``app.bootstrap`` 登记 seed_rbac）——core 因而不知道
+#: 由各顶层包 bootstrap 登记——core 因而不知道
 #: 任何业务 seed 模块名。
 _SEED_STEPS: list[Callable[[Any], Awaitable[int]]] = []
 
@@ -73,6 +73,58 @@ def _run_upgrade() -> None:
     # 迁移沿用 env.py 的 sqlalchemy.url（来自 settings），不在此覆盖。
     cfg = Config(str(repo_root / "alembic.ini"))
     command.upgrade(cfg, "head")
+
+
+def _alembic_head() -> str | None:
+    """返回业务迁移链的当前 head（找不到 alembic.ini 时返回 None）。"""
+    from pathlib import Path
+
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    candidates = (Path.cwd(), Path(__file__).resolve().parent.parent.parent)
+    repo_root = next((p for p in candidates if (p / "alembic.ini").is_file()), None)
+    if repo_root is None:
+        return None
+    return ScriptDirectory.from_config(
+        Config(str(repo_root / "alembic.ini"))
+    ).get_current_head()
+
+
+async def _schema_revision() -> str | None:
+    """读取库里的 alembic_version；表不存在视为未迁移。"""
+    from sqlalchemy import text
+
+    from app.db.session import get_async_engine
+
+    engine = get_async_engine()
+    if engine is None:
+        return None
+    async with engine.connect() as conn:
+        try:
+            result = await conn.execute(text("SELECT version_num FROM alembic_version"))
+        except ProgrammingError as exc:
+            sqlstate = getattr(getattr(exc, "orig", None), "sqlstate", None)
+            if sqlstate == "42P01":
+                return None
+            raise
+        return result.scalar_one_or_none()
+
+
+async def _verify_schema_ready() -> None:
+    """多副本模式：只确认 schema 已由迁移 Job 推进到 head，不执行任何 DDL/seed。"""
+    from app.config import settings
+
+    if not settings.use_alembic:
+        raise RuntimeError(
+            "LKM_MIGRATE_ON_START=false requires LKM_USE_ALEMBIC=true"
+        )
+    revision = await _schema_revision()
+    head = _alembic_head()
+    if revision is None or head is None or revision != head:
+        raise RuntimeError(
+            f"database schema revision {revision!r} != head {head!r}; run the migrate Job"
+        )
 
 
 def _sync_additive_schema(conn: Any) -> list[str]:
@@ -503,6 +555,10 @@ async def init_db() -> None:
 async def _init_db_schema() -> None:
     """:func:`init_db` 的实际建表/迁移体；成败由 init_db 记录进 ``_db_initialized``。"""
     from app.config import settings
+
+    if not settings.migrate_on_start:
+        await _verify_schema_ready()
+        return
 
     if not settings.use_alembic:
         if settings.is_production:

@@ -19,9 +19,9 @@ from typing import Any
 
 from jwt import PyJWTError
 
-from app.ports_http.jwt_verify import decode_access_token
 from app.contracts import CurrentUser
 from app.err import AuthErr, BizError, CommonErr
+from app.ports_http.jwt_verify import decode_access_token
 from app.rbac_roles import session_roles_claim
 
 # ── auth 侧 ``/auth/internal/authz`` 的 cause 枚举（必须逐字同值） ──
@@ -98,6 +98,12 @@ def build_current_user(
     ):
         raise BizError(AuthErr.TOKEN_INVALID, "Session roles cannot be proven")
 
+    permissions_raw = verdict.get("permissions")
+    if not isinstance(permissions_raw, (list, tuple)) or any(
+        not isinstance(permission, str) for permission in permissions_raw
+    ):
+        raise BizError(AuthErr.TOKEN_INVALID, "Account permissions cannot be proven")
+
     activated_raw = verdict.get("activated_at")
     activated_at = None
     if isinstance(activated_raw, str):
@@ -109,6 +115,7 @@ def build_current_user(
         account_level=str(verdict.get("account_level") or ""),
         role=str(verdict.get("role") or "member"),
         active_roles=tuple(active_roles),
+        permissions=tuple(permissions_raw),
         email=None,
         phone=None,
         has_verified_contact=bool(verdict.get("has_verified_contact")),

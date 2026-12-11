@@ -16,6 +16,7 @@ from app.config import settings
 from app.db.session import get_read_session, new_session
 from app.err import BizError, CommonErr
 from app.modules.blog import backfill, git_svc
+from app.modules.blog.locks import repo_lock
 from app.modules.blog.models import BlogSeries
 from app.ports.users import verify_password
 
@@ -246,10 +247,6 @@ async def git_http_backend(
     remote_user: str | None = None
     if is_push:
         remote_user = await _require_owner_for_push(db, repo_name, request)
-    old_sha = None
-    if is_push:
-        old_sha = await asyncio.to_thread(git_svc.revparse_or_none, repo_name)
-
     env = os.environ.copy()
     env["GIT_PROJECT_ROOT"] = root
     env["GIT_HTTP_EXPORT_ALL"] = "1"
@@ -278,57 +275,68 @@ async def git_http_backend(
             # 仅格式错误（非 base64/缺冒号/非 UTF-8）回退匿名读；DB/内部错误不在此捕获，正常传播
             logger.warning("git Basic Auth 格式无效，回退为匿名（读公开）")
 
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            "git",
-            "http-backend",
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            env=env,
-        )
-    except FileNotFoundError:
-        raise BizError(CommonErr.INTERNAL_ERROR, "git executable not found") from None
+    async def _run_backend(old_sha: str | None) -> Response:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "git",
+                "http-backend",
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                env=env,
+            )
+        except FileNotFoundError:
+            raise BizError(CommonErr.INTERNAL_ERROR, "git executable not found") from None
 
-    out_task = asyncio.create_task(_read_pipe(proc.stdout))
-    err_task = asyncio.create_task(_read_pipe(proc.stderr))
-    try:
-        async with asyncio.timeout(120):
-            await _stream_to_stdin(proc, request)
-            stdout = await out_task
-            stderr = await err_task
-        await proc.wait()
-    except TimeoutError:
-        proc.kill()
-        await proc.wait()
-        raise BizError(CommonErr.TIMEOUT, "Git operation timed out") from None
-    except BaseException:
-        with contextlib.suppress(ProcessLookupError):
-            proc.kill()
-        with contextlib.suppress(Exception):
+        out_task = asyncio.create_task(_read_pipe(proc.stdout))
+        err_task = asyncio.create_task(_read_pipe(proc.stderr))
+        try:
+            async with asyncio.timeout(120):
+                await _stream_to_stdin(proc, request)
+                stdout = await out_task
+                stderr = await err_task
             await proc.wait()
-        raise
-    finally:
-        for _task in (out_task, err_task):
-            if not _task.done():
-                _task.cancel()
-        await asyncio.gather(out_task, err_task, return_exceptions=True)
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise BizError(CommonErr.TIMEOUT, "Git operation timed out") from None
+        except BaseException:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+            with contextlib.suppress(Exception):
+                await proc.wait()
+            raise
+        finally:
+            for _task in (out_task, err_task):
+                if not _task.done():
+                    _task.cancel()
+            await asyncio.gather(out_task, err_task, return_exceptions=True)
 
-    resp = _parse_git_response(stdout)
-    if resp.status_code >= 400 and stderr.strip():
-        logger.warning(
-            "git http-backend 失败 repo=%s status=%s stderr=%s",
-            repo_name,
-            resp.status_code,
-            stderr.decode("utf-8", errors="replace").strip()[:2000],
-        )
-    if is_push and resp.status_code < 400:
-        # 只看状态码不够：receive-pack 即使拒更（非快进/钩子拒）也回 200 + sideband
-        # report-status，会对「其实没更新的仓库」跑回填，写出与仓库不一致的 blog_content。
-        # 先确认 HEAD 真的变了再回填（首推时 old_sha 为 None，同样满足）。
-        new_sha = await asyncio.to_thread(git_svc.revparse_or_none, repo_name)
-        if new_sha and new_sha != old_sha:
-            await maybe_backfill_after_push(repo_name, old_sha)
-        else:
-            logger.info("push 未推进 refs（被拒/空提交），跳过回填 repo=%s", repo_name)
-    return resp
+        resp = _parse_git_response(stdout)
+        if resp.status_code >= 400 and stderr.strip():
+            logger.warning(
+                "git http-backend 失败 repo=%s status=%s stderr=%s",
+                repo_name,
+                resp.status_code,
+                stderr.decode("utf-8", errors="replace").strip()[:2000],
+            )
+        if is_push and resp.status_code < 400:
+            # 只看状态码不够：receive-pack 即使拒更（非快进/钩子拒）也回 200 + sideband
+            # report-status，会对「其实没更新的仓库」跑回填，写出与仓库不一致的 blog_content。
+            # 先确认 HEAD 真的变了再回填（首推时 old_sha 为 None，同样满足）。
+            new_sha = await asyncio.to_thread(git_svc.revparse_or_none, repo_name)
+            if new_sha and new_sha != old_sha:
+                await maybe_backfill_after_push(repo_name, old_sha)
+            else:
+                logger.info(
+                    "push 未推进 refs（被拒/空提交），跳过回填 repo=%s", repo_name
+                )
+        return resp
+
+    if is_push:
+        # 跨副本串行化同一仓库的写：git 自身 ref 锁只保护单进程，init/delete/回填
+        # 与 push 并发时会读到半更新的仓库。
+        async with repo_lock(repo_name):
+            old_sha = await asyncio.to_thread(git_svc.revparse_or_none, repo_name)
+            return await _run_backend(old_sha)
+    return await _run_backend(None)

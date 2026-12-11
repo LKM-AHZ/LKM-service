@@ -17,11 +17,11 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.main import app
 from app.modules.admin import analytics_router
 from app.modules.admin.analytics_router import get_analytics_client
 from app.modules.rbac.permissions import Permission
-from app.config import settings
 from tests.fakes import FakeClickHouseClient
 from tests.test_admin_reports import _grant, _mk_admin, _mk_member, _set_admin_cookie
 
@@ -81,7 +81,7 @@ async def should_return_paginated_rows_for_admin(
     fake_ch: FakeClickHouseClient,
 ) -> None:
     root = await _mk_admin(auth_db, "root")
-    await _grant(db, Permission.admin_analytics_view)
+    await _grant(auth_db, Permission.admin_analytics_view)
     _set_admin_cookie(client, root)
 
     resp = await client.get("/api/v1/admin/analytics/app_logs", params={"limit": 50})
@@ -102,7 +102,7 @@ async def should_reject_unknown_dataset(
     fake_ch: FakeClickHouseClient,
 ) -> None:
     root = await _mk_admin(auth_db, "root")
-    await _grant(db, Permission.admin_analytics_view)
+    await _grant(auth_db, Permission.admin_analytics_view)
     _set_admin_cookie(client, root)
 
     resp = await client.get("/api/v1/admin/analytics/not_a_table")
@@ -121,7 +121,7 @@ async def should_clamp_limit_to_configured_max(
 ) -> None:
     monkeypatch.setattr(settings, "clickhouse_query_limit_max", 200)
     root = await _mk_admin(auth_db, "root")
-    await _grant(db, Permission.admin_analytics_view)
+    await _grant(auth_db, Permission.admin_analytics_view)
     _set_admin_cookie(client, root)
 
     resp = await client.get("/api/v1/admin/analytics/app_logs", params={"limit": 1000})
@@ -141,7 +141,7 @@ async def should_parameterize_time_window(
     fake_ch: FakeClickHouseClient,
 ) -> None:
     root = await _mk_admin(auth_db, "root")
-    await _grant(db, Permission.admin_analytics_view)
+    await _grant(auth_db, Permission.admin_analytics_view)
     _set_admin_cookie(client, root)
 
     resp = await client.get(
@@ -206,7 +206,7 @@ async def should_return_503_when_clickhouse_disabled(
     monkeypatch.setattr(settings, "clickhouse_enabled", False)
     monkeypatch.setattr(settings, "clickhouse_url", "")
     root = await _mk_admin(auth_db, "root")
-    await _grant(db, Permission.admin_analytics_view)
+    await _grant(auth_db, Permission.admin_analytics_view)
     _set_admin_cookie(client, root)
 
     resp = await client.get("/api/v1/admin/analytics/app_logs")

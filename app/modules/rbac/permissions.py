@@ -2,9 +2,9 @@
 
 权限点命名两段式 ``域.动作``；对象级权限点加 owner 前缀。复合角色为
 ``{account_level}:{profile.role}``（见 spec §3.1）。角色→权限默认映射
-``DEFAULT_GRANTS`` 是启动时补齐的基础授权；数据库中的额外授权会保留。
-运行期只认可 ``role_permissions.enabled`` 的授权。禁用行表示显式撤销，
-启动时的补齐不会覆盖它。用户可被分配多个角色，会话激活角色的权限取并集。
+``DEFAULT_GRANTS`` 是 auth 启动期种子的服务侧镜像（运行期只读 auth verdict）。
+权威存储是 auth 库的 ``role_permissions``：禁用行表示显式撤销，种子不覆盖它。
+用户可被分配多个角色，会话激活角色的权限取并集。
 """
 
 from enum import StrEnum

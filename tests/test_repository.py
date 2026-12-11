@@ -13,12 +13,11 @@ import uuid
 
 import pytest
 
-from app.modules.admin.models import RolePermission
+from app.db.repository import AsyncRepository
+from app.err import BizError, CommonErr
 from app.modules.calendar.models import CalendarEvent
 from app.modules.content.models import Board
 from app.modules.notification.models import Notification, NotificationPreference
-from app.db.repository import AsyncRepository
-from app.err import BizError, CommonErr
 from tests.conftest import DB
 
 
@@ -288,10 +287,10 @@ async def test_repository_never_commits(db: DB) -> None:
     assert db.in_transaction() is True
 
 
-async def test_role_permission_composite_pk_model(db: DB) -> None:
+async def test_composite_pk_model_uses_conditional_methods(db: DB) -> None:
     """基类不依赖 ``id`` 列：复合主键模型只能用条件式方法（pk_attr 不可解析）。"""
-    repo = AsyncRepository[RolePermission](db)
-    repo.model = RolePermission  # 运行期绑定，模拟动态模型缝
-    db.add(RolePermission(role_name="r", permission="p"))
+    repo = AsyncRepository[NotificationPreference](db)
+    repo.model = NotificationPreference  # 运行期绑定，模拟动态模型缝
+    db.add(NotificationPreference(user_id=uuid.uuid4(), type="reply"))
     await repo.flush()
-    assert await repo.exists(RolePermission.role_name == "r") is True
+    assert await repo.exists(NotificationPreference.type == "reply") is True

@@ -42,9 +42,9 @@ async def fused_front_client(
 ) -> Any:
     """前台业务路由 + auth 身份同 fused schema 的 HTTP 客户端。
 
-    业务删除路由要读业务库 ``role_permissions``/``content_items``，同时要 auth 身份裁决；
-    ``auth_seam_fused`` 把 app 侧鉴权 HTTP 缝指到同库 auth 表，本 fixture 再把业务会话
-    override 到 fused schema（auth+业务同 schema），供需要业务权限表的前台用例使用。
+    业务删除路由要读 auth 库 ``role_permissions`` 与业务库 ``content_items``，同时要 auth
+    身份裁决；``auth_seam_fused`` 把 app 侧鉴权 HTTP 缝指到同库 auth 表，本 fixture 再把
+    业务会话 override 到 fused schema（auth+业务同 schema），供需要权限表的前台用例使用。
     """
     from httpx import ASGITransport, AsyncClient
 
@@ -547,7 +547,7 @@ class TestDeleteNot2FAGated:
         content.owner_delete 且非属主时，对不存在的内容也统一返回 403 以免泄露资源
         存在性），故此处断言 403 而非旧的 404——核心意图仍是非 2FA 门禁。
 
-        拆库后该路由同时要 auth 身份与业务库 role_permissions/content_items，故用 fused
+        拆库后该路由同时要 auth 身份/role_permissions 与业务库 content_items，故用 fused
         （auth+业务同 schema）统一三处会话，令鉴权、权限判定、内容查询都可见。
         """
         user = await _create_user(fused_db_session, username="delete_nogate")

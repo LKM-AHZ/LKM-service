@@ -205,6 +205,13 @@ class Settings(BaseSettings):
     redis_url: SecretStr = SecretStr(
         ""  # 空串 = 未启用 Redis
     )
+    # Sentinel 发现：hosts 非空时优先于 redis_url 连接主节点。
+    redis_sentinel_hosts: str = ""  # "host:port,host:port"
+    redis_sentinel_master: str = ""
+    redis_sentinel_password: SecretStr = SecretStr("")
+    redis_sentinel_hosts_secondary: str = ""
+    redis_sentinel_master_secondary: str = ""
+    redis_sentinel_password_secondary: SecretStr = SecretStr("")
 
     # 第二后端 URL（如 Dragonfly）
     redis_url_secondary: SecretStr = SecretStr("")
@@ -447,8 +454,9 @@ class Settings(BaseSettings):
     auth_db_pool_pre_ping: bool = True
 
     # False 使用 create_all；True 执行 Alembic 迁移。
-
     use_alembic: bool = False
+    # 多副本部署置 false：进程只校验 schema 版本，迁移由独立 Job 执行。
+    migrate_on_start: bool = True
 
     sentry_dsn: SecretStr = SecretStr("")
     # Sentry 性能采样率（0~1）；仅 DSN 非空时才生效。

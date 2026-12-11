@@ -6,17 +6,16 @@ require_admin_2fa（危险操作 2FA，读 cookie），故审核用例需以 cre
 写入 client cookie 才能越 2FA 门槛。
 
 拆库后业务库(Base 无 users)不再有 User/Profile：任一走 HTTP 鉴权 / review 的用例须注入
-``auth_db``+``auth_seam_realm``。RolePermission + ProjectApplication(applicant_id 裸 int)
-仍落业务 realm(Base, 符合生产)由 db 直插。
+``auth_db``+``auth_seam_realm``。ProjectApplication(applicant_id 裸 int)仍落业务 realm(Base)
+由 db 直插；RolePermission 落 auth realm 由 auth_db 直插。
 """
 
+from auth.models import RolePermission, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
-from app.modules.admin.models import RolePermission
 from app.modules.projects.models import ProjectApplication
-from auth.models import User
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 
@@ -103,7 +102,7 @@ class TestSubmitAppPermission:
         self, db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
     ) -> None:
         # 授 projects_application_create 的普通用户提交 → 200
-        await _seed_perm(db, "normal:member", "projects.application_create")
+        await _seed_perm(auth_db, "normal:member", "projects.application_create")
         u = await _mk_au(auth_db, "m1", account_level="normal", role="member")
         r = await client.post(
             "/api/v1/projects/applications", headers=_h(u), json=_app_payload()
@@ -122,7 +121,7 @@ class TestReviewAppPermission:
         self, db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
     ) -> None:
         # org_member 未授 projects_application_review → 越 2FA 门槛后 403
-        await _seed_perm(db, "admin:org_member", "projects.application_create")
+        await _seed_perm(auth_db, "admin:org_member", "projects.application_create")
         reviewer = await _mk_au(
             auth_db, "org0", account_level="admin", role="org_member"
         )
@@ -139,7 +138,7 @@ class TestReviewAppPermission:
         self, db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
     ) -> None:
         # super_admin 授 projects_application_review → 审核通过 200
-        await _seed_perm(db, "admin:super_admin", "projects.application_review")
+        await _seed_perm(auth_db, "admin:super_admin", "projects.application_review")
         sa = await _mk_au(auth_db, "sadmin", account_level="admin", role="super_admin")
         applicant = await _mk_au(auth_db, "sapp0", account_level="normal")
         app = await _make_pending_application(db, applicant.id)
@@ -155,7 +154,7 @@ class TestReviewAppPermission:
         self, db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
     ) -> None:
         # 无 2FA 信任 cookie → 2FA 门槛拦截（MFA_REQUIRED → 401/403 依据 require_admin_2fa 行为）
-        await _seed_perm(db, "admin:super_admin", "projects.application_review")
+        await _seed_perm(auth_db, "admin:super_admin", "projects.application_review")
         await _mk_au(auth_db, "no2fa", account_level="admin", role="super_admin")
         applicant = await _mk_au(auth_db, "n2app", account_level="normal")
         app = await _make_pending_application(db, applicant.id)

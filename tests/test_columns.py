@@ -4,7 +4,7 @@
 凡"需要一名用户身份"(service 传 user_id / 或走 HTTP 鉴权) 的用例注入 ``auth_db``：
 - ``_au(auth_db,...)`` 建 auth realm 用户返回稳定 ``AuthUser``，以其裸 ``.id`` 给业务列；
 - HTTP 路由用例额外注入 ``auth_seam_realm``(deps 跨 realm 裁 current user role/level)。
-权限点(columns.application_create / columns.*) 仍落业务 realm RolePermission，符合生产。
+权限点(columns.application_create / columns.*) 与用户同在 auth realm（``auth_db``）。
 
 真双 PG(lkm / lkm_auth) schema-per-test 跑绿。
 """
@@ -15,10 +15,15 @@ import uuid
 from typing import Any
 
 import pytest
+from auth.errors import AuthErr
+from auth.models import AuditLog
+from auth.security import create_access_token
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.base import now_iso
+from app.err import BizError, CommonErr
 from app.modules.columns.column_models import ColumnApplicationStatus
 from app.modules.columns.errors import ColumnErr
 from app.modules.columns.models import ColumnApplication
@@ -41,11 +46,6 @@ from app.modules.columns.service import (
     list_posts,
     review_application,
 )
-from auth.errors import AuthErr
-from auth.models import AuditLog
-from auth.security import create_access_token
-from app.db.base import now_iso
-from app.err import BizError, CommonErr
 from tests.conftest import AuthUser, auth_user_uid
 
 
@@ -84,7 +84,7 @@ async def _au(
 
 
 async def _grant(db: AsyncSession, role_name: str, *perms: str) -> None:
-    from app.modules.admin.models import RolePermission
+    from auth.models import RolePermission
 
     for p in perms:
         db.add(RolePermission(role_name=role_name, permission=p))
@@ -398,7 +398,7 @@ class TestColumnRoutes:
     ) -> AuthUser:
         """建 auth realm 用户并授 columns.application_create（供发帖/申请路 macth）。"""
         if grant:
-            await _grant(db, "normal:member", "columns.application_create")
+            await _grant(auth_db, "normal:member", "columns.application_create")
         return await _au(
             auth_db,
             username="testuser",
@@ -554,7 +554,7 @@ class TestColumnRoutes:
         auth_seam_realm: None,
     ) -> None:
         owner = await _au(auth_db, username="col_owner", role="columnist")
-        await _grant(db, "normal:columnist", "columns.publish")
+        await _grant(auth_db, "normal:columnist", "columns.publish")
         column = await _approved_column(db, user_id=owner.id)
         intruder = await _au(auth_db, username="intruder", role="columnist")
         token = create_access_token(

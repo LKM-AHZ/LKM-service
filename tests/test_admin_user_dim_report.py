@@ -12,7 +12,7 @@
 
 S5-A2 Step2：在线 A4 列表的 user 真值在 **auth 库**——admin 经 ``auth_seam_realm`` seam
 裁决(auth_db)，reader 经 conftest 覆盖的 auth 只读会话读 auth authoritative；RolePermission
-落 biz ``db``。user_dim 离线镜像表仍在 biz realm（B0.2 auth 源 ETL）。报表正测只需造
+也落 auth ``auth_db``。user_dim 离线镜像表仍在 biz realm（B0.2 auth 源 ETL）。报表正测只需造
 ``UserDim`` 行即可验证 list_user_dim 的读隔离，无需真实 users 行。
 """
 
@@ -21,19 +21,18 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator
 
+import auth.models  # noqa: F401  确保 User/Profile 元数据可见（AuthBase 建表）
 import pytest
+from auth.models import RolePermission, User
 from httpx import AsyncClient
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.modules.admin.dim_report as dim_report
-import auth.models  # noqa: F401  确保 User/Profile 元数据可见（AuthBase 建表）
-from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
-from app.modules.admin.models import RolePermission
-from app.modules.rbac.permissions import Permission
-from auth.models import User
 from app.db.model_registry import ensure_all_models
 from app.db.user_dim import UserDim
+from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
+from app.modules.rbac.permissions import Permission
 from tests.conftest import auth_user_uid  # type: ignore[attr-defined]
 
 
@@ -187,7 +186,7 @@ class TestAdminManagementStaysOfflineIsolated:
     ) -> None:
         root = await mk_auth_admin(auth_db, "root")
         await mk_auth_user(auth_db, "alice")
-        await _grant(db, Permission.admin_users_manage, Permission.admin_dashboard)
+        await _grant(auth_db, Permission.admin_users_manage, Permission.admin_dashboard)
         set_admin_cookie(client, root)
 
         # drop 掉整个离线宽表：任何经 dim 的读此刻都会抛 → 若 A4 列表碰 dim 则此处崩
@@ -209,7 +208,7 @@ class TestAdminManagementStaysOfflineIsolated:
     ) -> None:
         root = await mk_auth_admin(auth_db, "root")
         await mk_auth_user(auth_db, "alice", email="alice@example.com")
-        await _grant(db, Permission.admin_users_manage, Permission.admin_dashboard)
+        await _grant(auth_db, Permission.admin_users_manage, Permission.admin_dashboard)
         set_admin_cookie(client, root)
 
         resp = await client.get("/api/v1/admin/users", params={"include_pii": "true"})

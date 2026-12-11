@@ -742,7 +742,10 @@ async def auth_user_factory(
 # -----------------------------------------------------------------------------
 
 
-def _install_user_seam(carrier: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
+def _install_user_seam(
+    carrier: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """把 auth HTTP seam 三个入口替身为按 ``carrier`` 会话/库的 auth 真值直读。
 
     供 :func:`auth_seam_realm`（carrier=auth_db，独立 auth 库 schema）与

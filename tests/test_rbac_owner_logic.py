@@ -7,12 +7,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from sqlalchemy import Column, DateTime, MetaData, Table, Uuid
 
+from app.contracts import CurrentUser
+from app.err import BizError, CommonErr
 from app.modules.content.models import ContentItem
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.repository import ResourceRepository
 from app.modules.rbac.service import check_owner
-from app.contracts import CurrentUser
-from app.err import BizError, CommonErr
 
 
 def _actor(user_id: uuid.UUID) -> CurrentUser:
@@ -48,9 +48,7 @@ async def test_owner_query_selects_only_owner_and_excludes_deleted() -> None:
 async def test_owner_skips_role_permission_lookup(monkeypatch) -> None:
     owner_id = uuid.uuid4()
     lookup = AsyncMock(return_value=(owner_id,))
-    permission = AsyncMock()
     monkeypatch.setattr(ResourceRepository, "get_owner_row", lookup)
-    monkeypatch.setattr("app.modules.rbac.service.role_has_permission", permission)
 
     assert not await check_owner(
         None,
@@ -62,14 +60,11 @@ async def test_owner_skips_role_permission_lookup(monkeypatch) -> None:
     )
 
     lookup.assert_awaited_once()
-    permission.assert_not_awaited()
 
 
 async def test_missing_resource_cannot_be_authorized_by_role(monkeypatch) -> None:
     lookup = AsyncMock(return_value=None)
-    permission = AsyncMock(return_value=True)
     monkeypatch.setattr(ResourceRepository, "get_owner_row", lookup)
-    monkeypatch.setattr("app.modules.rbac.service.role_has_permission", permission)
 
     with pytest.raises(BizError) as exc:
         await check_owner(
@@ -82,19 +77,22 @@ async def test_missing_resource_cannot_be_authorized_by_role(monkeypatch) -> Non
         )
 
     assert exc.value.errcode == CommonErr.FORBIDDEN
-    permission.assert_not_awaited()
 
 
 @pytest.mark.parametrize("granted", [True, False])
 async def test_non_owner_requires_role_permission(monkeypatch, granted: bool) -> None:
     lookup = AsyncMock(return_value=(uuid.uuid4(),))
-    permission = AsyncMock(return_value=granted)
     monkeypatch.setattr(ResourceRepository, "get_owner_row", lookup)
-    monkeypatch.setattr("app.modules.rbac.service.role_has_permission", permission)
+    actor = CurrentUser(
+        id=uuid.uuid4(),
+        account_level="admin",
+        role="super_admin",
+        permissions=("content.owner_delete",) if granted else (),
+    )
 
     call = check_owner(
         None,
-        _actor(uuid.uuid4()),
+        actor,
         uuid.uuid4(),
         ContentItem,
         "author_id",
@@ -106,5 +104,3 @@ async def test_non_owner_requires_role_permission(monkeypatch, granted: bool) ->
         with pytest.raises(BizError) as exc:
             await call
         assert exc.value.errcode == CommonErr.FORBIDDEN
-
-    permission.assert_awaited_once()

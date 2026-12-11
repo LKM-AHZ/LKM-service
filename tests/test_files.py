@@ -8,7 +8,7 @@
   ``_uploader_map → get_user_snapshot_batch`` 解析展示名；故凡调用 file service 的用例都须
   注入 ``auth_db``+``auth_seam_realm``——seam(替身直读本测 auth_db)跨 realm 返回 uploader_name，
   绝不落业务 db 查 User（拆库后业务 realm 无 users，直读会 UndefinedTable）。
-- RBAC 权限点（files.upload/files.download）仍落业务 realm（RolePermission，符合生产）。
+- RBAC 权限点（files.upload/files.download）与 users 同在 auth realm（``auth_db``）。
 
 真双 PG(lkm / lkm_auth) schema-per-test 各建 schema即可跑绿。
 """
@@ -21,11 +21,14 @@ import pathlib
 import uuid
 from typing import Any
 
+import auth.models  # noqa: F401  副作用导入（auth 表挂 AuthBase 需收集）
 import pytest
+from auth.models import AuditLog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import auth.models  # noqa: F401  副作用导入（auth 表挂 AuthBase 需收集）
+from app.config import settings
+from app.err import BizError, CommonErr
 from app.modules.files.errors import FileErr
 from app.modules.files.models import FileStatus, LibraryFile
 from app.modules.files.schemas import DownloadUrlInfo, FileCreate, FileInfo
@@ -40,9 +43,6 @@ from app.modules.files.service import (
     review_file,
     upload_init,
 )
-from auth.models import AuditLog
-from app.config import settings
-from app.err import BizError, CommonErr
 from app.storage.s3 import S3Storage
 from tests.conftest import AuthUser, auth_user_uid
 
@@ -109,7 +109,7 @@ async def _au(
 
 
 async def _grant(db: AsyncSession, role_name: str, *perms: str) -> None:
-    from app.modules.admin.models import RolePermission
+    from auth.models import RolePermission
 
     for p in perms:
         db.add(RolePermission(role_name=role_name, permission=p))
@@ -357,7 +357,7 @@ class TestFilesRoutes:
             perms.append("files.upload")
         if download:
             perms.append("files.download")
-        await _grant(db, "normal:member", *perms)
+        await _grant(auth_db, "normal:member", *perms)
         return await _au(
             auth_db,
             username=username,
@@ -876,7 +876,7 @@ class TestFilesPhase2AEndpoints:
 
     async def _authed(self, db: AsyncSession, auth_db: AsyncSession) -> AuthUser:
         # 预览/下载端点需 files.download 权限点（test_columns 迁移同款做法）。
-        await _grant(db, "normal:member", "files.download")
+        await _grant(auth_db, "normal:member", "files.download")
         return await _au(auth_db, username="phase2a", nickname="phase2a", role="member")
 
     async def test_preview_returns_403_for_non_approved(
@@ -1116,7 +1116,7 @@ class TestFilesPhase2BUploadInit:
 
     async def _authed(self, db: AsyncSession, auth_db: AsyncSession) -> AuthUser:
         # upload-init/confirm 需 files.upload 权限点（test_columns 迁移同款做法）。
-        await _grant(db, "normal:member", "files.upload")
+        await _grant(auth_db, "normal:member", "files.upload")
         return await _au(
             auth_db,
             username="p2b",
@@ -1210,8 +1210,8 @@ class TestFilesPhase2BUploadInit:
             stor, _client = _moto_s3_storage()
             monkeypatch.setattr(svc, "_get_storage", lambda: stor)
             uploader = await _au(auth_db)
-            from app.modules.files.schemas import FileCreate
             from app.contracts import CurrentUser
+            from app.modules.files.schemas import FileCreate
 
             cur = CurrentUser(id=uploader.id, account_level="normal", role="member")
             init = await upload_init(
@@ -1260,8 +1260,8 @@ class TestFilesPhase2BUploadInit:
     async def test_confirm_cannot_claim_another_users_session(
         self, db: AsyncSession, auth_db: AsyncSession
     ) -> None:
-        from app.modules.files.models import UploadSession
         from app.contracts import CurrentUser
+        from app.modules.files.models import UploadSession
 
         owner = await _au(auth_db, username="owner")
         other = await _au(auth_db, username="other")
@@ -1348,8 +1348,8 @@ class TestFilesPhase2BUploadInit:
             stor, client = _moto_s3_storage()
             monkeypatch.setattr(svc, "_get_storage", lambda: stor)
             uploader = await _au(auth_db)
-            from app.modules.files.schemas import FileCreate
             from app.contracts import CurrentUser
+            from app.modules.files.schemas import FileCreate
 
             cur = CurrentUser(id=uploader.id, account_level="normal", role="member")
             init = await upload_init(

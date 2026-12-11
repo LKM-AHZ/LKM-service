@@ -10,11 +10,13 @@
 import uuid
 
 import pytest
+from auth.models import RolePermission
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.admin.models import RolePermission
+from app.db.repository import VersionConflictError
+from app.err import CommonErr
 from app.modules.content.articles.models import Article
 from app.modules.content.articles.schemas import (
     ArticleCreate,
@@ -28,8 +30,6 @@ from app.modules.content.articles.service import (
 )
 from app.modules.content.boards.schemas import BoardCreate, BoardUpdate
 from app.modules.content.boards.service import create_board_ex, update_board_ex
-from app.db.repository import VersionConflictError
-from app.err import CommonErr
 from tests.conftest import AuthUser, auth_user_uid
 
 
@@ -165,7 +165,7 @@ class TestOptimisticLockHTTP:
         auth_db: AsyncSession,
         auth_seam_realm: None,
     ) -> None:
-        db.add(
+        auth_db.add(
             RolePermission(role_name="admin:super_admin", permission="articles.publish")
         )
         await db.flush()

@@ -1,20 +1,18 @@
 """后台细粒度权限点叠加：在 `require_admin` 门槛之上，校验复合角色持有指定权限点。
 
 后台鉴权是独立 cookie 会话（`require_admin`，判断 account_level==admin），本身不细粒度，
-任何 org_member/super_admin 都能进后台。这里再叠加 RBAC 权限点判定：检查当前
-会话激活角色的权限并集，查 ``role_permissions`` 表确认是否持有指定权限点；
-不持有抛 ``CommonErr.FORBIDDEN``。
+任何 org_member/super_admin 都能进后台。这里再叠加 RBAC 权限点判定：检查当前会话
+（auth 裁决下发的）权限并集是否含指定权限点；不持有抛 ``CommonErr.FORBIDDEN``。
 
-运行期需透传与端点同一的 db 会话（users/reports 用 get_read_session 注入，content 用
-get_session 注入；两者在测试与生产均指向同一库，判定一致）。
+``db`` 参数仅为兼容既有端点注入签名；权限判定不再查库。
 """
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.rbac.permissions import Permission
-from app.modules.rbac.service import user_has_permission
 from app.contracts import CurrentUser
 from app.err import BizError, CommonErr
+from app.modules.rbac.permissions import Permission
+from app.modules.rbac.service import user_has_permission
 
 
 async def require_permission(

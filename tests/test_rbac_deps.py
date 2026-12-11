@@ -3,32 +3,21 @@
 import uuid
 
 import pytest
+from auth.models import User
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.admin.models import RolePermission
-from app.modules.content.models import Board, ContentItem
-from app.modules.rbac.permissions import DEFAULT_GRANTS, Permission
-from app.modules.rbac.service import check_owner
-from auth.deps import CurrentUser
-from auth.models import User
+from app.contracts import CurrentUser
 from app.err import BizError, CommonErr
+from app.modules.content.models import Board, ContentItem
+from app.modules.rbac.permissions import Permission
+from app.modules.rbac.service import check_owner
 from tests.conftest import DB
 
 
 @pytest.fixture
 async def db(fused_db_session: AsyncSession) -> AsyncSession:
-    """rbac deps 用例需 auth(users)+biz(content/role_permissions) 单 schema（融合装配）。"""
+    """rbac 属主用例需 auth(users)+biz(content) 单 schema（融合装配）。"""
     return fused_db_session
-
-
-@pytest.fixture(autouse=True)
-async def _seed_grants(db: DB) -> None:
-    """将默认角色→权限映射落库，否则 role_has_permission 一律为空：
-    admin 分支无从验证（admin:super_admin 需 content_owner_delete 授权）。"""
-    for role, grants in DEFAULT_GRANTS.items():
-        for g in grants:
-            db.add(RolePermission(role_name=role, permission=g.permission.value))
-    await db.flush()
 
 
 def _actor(user_id: uuid.UUID) -> CurrentUser:
@@ -46,6 +35,7 @@ def _admin(user_id: uuid.UUID) -> CurrentUser:
         id=user_id,
         account_level="admin",
         role="super_admin",
+        permissions=("content.owner_delete",),
         email=None,
         phone=None,
     )
@@ -118,6 +108,7 @@ async def test_admin_requires_grant(db: DB) -> None:
         id=uuid.uuid4(),
         account_level="admin",
         role="org_member",
+        permissions=(),
         email=None,
         phone=None,
     )

@@ -1,14 +1,13 @@
 """后台准入审核端点：权限点、2FA、列表、approve/reject 与会话撤销。"""
 
 import pytest
+from auth.models import AuditLog, Profile, RolePermission, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
-from app.modules.admin.models import RolePermission
-from auth.models import AuditLog, Profile, User
 from app.db.base import now_iso
 from app.err import CommonErr
+from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
 from tests.conftest import DB, Client
 
 

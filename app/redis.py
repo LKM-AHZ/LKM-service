@@ -12,8 +12,10 @@ import asyncio
 import logging
 from contextlib import suppress
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 from redis.asyncio import Redis
+from redis.asyncio.sentinel import Sentinel
 
 from app.config import settings
 from app.secrets import reveal
@@ -22,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 _client: Redis | None = None  # 主后端
 _client_pool: Any = None  # 底层池引用（测试替换为 fakeredis）
+_sentinel: Sentinel | None = None  # Sentinel 实例引用（配置了发现时）
+_secondary_sentinel: Sentinel | None = None
 _secondary_client: Redis | None = None
 _secondary_pool: Any = None
 _LOCK = asyncio.Lock()
@@ -29,13 +33,43 @@ _PING_TIMEOUT = 0.2  # 秒
 
 
 def _is_enabled() -> bool:
-    """未配置 redis_url 即视为关闭。"""
-    return bool(reveal(settings.redis_url))
+    """未配置 URL 且未配置 Sentinel 即视为关闭。"""
+    return bool(reveal(settings.redis_url) or settings.redis_sentinel_hosts.strip())
+
+
+def _parse_hosts(raw: str) -> list[tuple[str, int]]:
+    out: list[tuple[str, int]] = []
+    for item in raw.split(","):
+        host, _, port = item.strip().partition(":")
+        if host:
+            out.append((host, int(port or 26379)))
+    return out
+
+
+def _sentinel_hosts() -> list[tuple[str, int]]:
+    return _parse_hosts(settings.redis_sentinel_hosts)
+
+
+def _url_kwargs(url: str) -> dict[str, Any]:
+    """从 redis_url 提取主节点密码/用户名/db，供 Sentinel master_for 复用。"""
+    parts = urlsplit(url)
+    kwargs: dict[str, Any] = {}
+    if parts.username:
+        kwargs["username"] = unquote(parts.username)
+    if parts.password:
+        kwargs["password"] = unquote(parts.password)
+    db = parts.path.strip("/")
+    if db:
+        kwargs["db"] = int(db)
+    return kwargs
 
 
 def _secondary_enabled() -> bool:
-    """第二后端是否已配置（**未配置 = 不启用并行**，行为与单后端完全一致）。"""
-    return bool(reveal(settings.redis_url_secondary))
+    """第二后端是否已配置（URL 或 Sentinel，**未配置 = 不启用并行**）。"""
+    return bool(
+        reveal(settings.redis_url_secondary)
+        or settings.redis_sentinel_hosts_secondary.strip()
+    )
 
 
 def secondary_prefixes() -> tuple[str, ...]:
@@ -110,6 +144,74 @@ async def _connect(url: str) -> Any:
         return None
 
 
+async def _connect_sentinel(
+    hosts: list[tuple[str, int]],
+    master_name: str,
+    password: str,
+    url: str,
+) -> Any:
+    if not hosts:
+        return await _connect(url)
+    try:
+        sentinel_kwargs: dict[str, Any] = {
+            "socket_timeout": 0.5,
+            "socket_connect_timeout": 0.5,
+        }
+        if password:
+            sentinel_kwargs["password"] = password
+        sentinel = Sentinel(hosts, sentinel_kwargs=sentinel_kwargs)
+        master = sentinel.master_for(
+            master_name,
+            decode_responses=True,
+            socket_timeout=0.5,
+            socket_connect_timeout=0.5,
+            **_url_kwargs(url),
+        )
+        pong = await asyncio.wait_for(master.ping(), _PING_TIMEOUT)
+        if not pong:
+            raise RuntimeError("redis sentinel master ping 返回假值")
+        return sentinel, master
+    except Exception as exc:
+        logger.warning("redis sentinel 初始化失败，降级为不可用: %s", exc)
+        return None
+
+
+async def _connect_primary() -> Any:
+    """连接主后端：配置 Sentinel 时通过 Sentinel 发现当前 master，否则用 URL。"""
+    hosts = _sentinel_hosts()
+    if not hosts:
+        return await _connect(reveal(settings.redis_url))
+    global _sentinel
+    result = await _connect_sentinel(
+        hosts,
+        reveal(settings.redis_sentinel_master),
+        reveal(settings.redis_sentinel_password),
+        reveal(settings.redis_url),
+    )
+    if result is None:
+        return None
+    sentinel, master = result
+    _sentinel = sentinel
+    return master
+
+
+async def _connect_secondary() -> Any:
+    hosts = _parse_hosts(settings.redis_sentinel_hosts_secondary)
+    if not hosts:
+        return await _connect(reveal(settings.redis_url_secondary))
+    result = await _connect_sentinel(
+        hosts,
+        reveal(settings.redis_sentinel_master_secondary),
+        reveal(settings.redis_sentinel_password_secondary),
+        reveal(settings.redis_url_secondary),
+    )
+    if result is None:
+        return None
+    global _secondary_sentinel
+    _secondary_sentinel = result[0]
+    return result[1]
+
+
 async def _get_secondary_client() -> Redis | None:
     """第二后端客户端（未配置返回 None）。"""
     global _secondary_client, _secondary_pool
@@ -119,7 +221,7 @@ async def _get_secondary_client() -> Redis | None:
         return _secondary_client
     async with _LOCK:
         if _secondary_client is None:
-            _secondary_pool = await _connect(reveal(settings.redis_url_secondary))
+            _secondary_pool = await _connect_secondary()
             _secondary_client = _secondary_pool
         return _secondary_client
 
@@ -142,7 +244,7 @@ async def get_redis(key: str | None = None) -> Redis | None:
         return _client
     async with _LOCK:
         if _client is None:
-            _client_pool = await _connect(reveal(settings.redis_url))
+            _client_pool = await _connect_primary()
             _client = _client_pool
         return _client
 
@@ -169,13 +271,20 @@ async def close_redis() -> None:
     与 ``get_redis`` 共用 ``_LOCK``：否则并发 ``get_redis`` 可能拿到一个正在 ``aclose``
     的池（连接已断），或在收尾清空后又新建一个绑在已关闭事件循环上的 client。
     """
-    global _client, _client_pool, _secondary_client, _secondary_pool
+    global _client, _client_pool, _sentinel
+    global _secondary_client, _secondary_pool, _secondary_sentinel
     async with _LOCK:
         for pool_ref in (_client_pool, _secondary_pool):
             if pool_ref is not None:
                 with suppress(Exception):
                     await pool_ref.aclose()
+        for sentinel in (_sentinel, _secondary_sentinel):
+            if sentinel is not None:
+                with suppress(Exception):
+                    await sentinel.aclose()
         _client = None
         _client_pool = None
+        _sentinel = None
         _secondary_client = None
         _secondary_pool = None
+        _secondary_sentinel = None

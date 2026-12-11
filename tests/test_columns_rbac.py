@@ -6,15 +6,14 @@
 - ``_h(au)`` 用 auth_user_uid mint 的 Web token（其 claim 已含该用户 account_level/role）；
 - ``_set_admin_mfa_cookie`` 照旧用 create_admin_access_token 走后台 cookie（从 auth realm
   现查 User ORM 造 tok），2FA 信任 + handler 内 columns.* 权限点判定经 seam 落地业务 realm。
-RolePermission 权限点仍在业务 realm（Base, 符合生产），由 db 直插。
+RolePermission 权限点与用户同在 auth realm，由 auth_db 直插。
 """
 
+from auth.models import RolePermission, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
-from app.modules.admin.models import RolePermission
-from auth.models import User
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 
@@ -48,7 +47,7 @@ async def _grant(db: DB, role_name: str, *perms: str) -> None:
 async def test_member_can_apply(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _grant(db, "normal:member", "columns.application_create")
+    await _grant(auth_db, "normal:member", "columns.application_create")
     u = await _mk_au(auth_db, "cm", account_level="normal", role="member")
     r = await client.post(
         "/api/v1/content/columns/applications",
@@ -66,7 +65,7 @@ async def test_foreign_cannot_publish_to_other_column(
     # 会因拥有该权限点放行 → 200 而非 403，测试失真。
     from app.modules.columns.models import Column
 
-    await _grant(db, "normal:columnist", "columns.publish")
+    await _grant(auth_db, "normal:columnist", "columns.publish")
     owner = await _mk_au(auth_db, "col_owner", role="columnist")
     other = await _mk_au(auth_db, "col_other", role="columnist")
     col = Column(slug="c1", title="C", description="", owner_id=owner.id)
@@ -86,7 +85,7 @@ async def test_owner_can_publish_to_own_column(
     # 属主本人（有 columns.publish，无 owner 权限点）走 id_field 属主判定放行。
     from app.modules.columns.models import Column
 
-    await _grant(db, "normal:columnist", "columns.publish")
+    await _grant(auth_db, "normal:columnist", "columns.publish")
     owner = await _mk_au(auth_db, "cowner", role="columnist")
     col = Column(slug="c2", title="C2", description="", owner_id=owner.id)
     db.add(col)
@@ -120,7 +119,7 @@ async def test_super_admin_can_review_application(
     applicant = await _mk_au(
         auth_db, "app_owner", account_level="normal", role="member"
     )
-    await _grant(db, "admin:super_admin", "columns.application_review")
+    await _grant(auth_db, "admin:super_admin", "columns.application_review")
     sa = await _mk_super_admin(auth_db, "cap_member")
     app = ColumnApplication(
         user_id=applicant.id, title="t", description="d", reason="r"
@@ -169,7 +168,7 @@ async def test_org_member_cannot_review_application(
     db.add(app)
     await db.flush()
     # org_member 持有 columns.application_create（可申请）但【不授】application_review。
-    await _grant(db, "admin:org_member", "columns.application_create")
+    await _grant(auth_db, "admin:org_member", "columns.application_create")
     u = await _mk_au(auth_db, "org_rev", account_level="admin", role="org_member")
     # 越过 2FA 门槛后仍在 handler 内被判 FORBIDDEN → 403
     _set_admin_mfa_cookie(

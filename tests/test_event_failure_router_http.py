@@ -12,16 +12,15 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from auth.models import Profile, RolePermission, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
-from app.modules.admin.models import RolePermission
-from app.modules.rbac.permissions import Permission
-from auth.models import Profile, User
 from app.config import settings
 from app.db.event_failure import EventFailure
 from app.db.outbox import OutboxMessage
+from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
+from app.modules.rbac.permissions import Permission
 from tests.conftest import DB, Client
 
 

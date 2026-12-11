@@ -9,10 +9,10 @@
 
 import uuid
 
+from auth.models import RolePermission
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.admin.models import RolePermission
 from app.modules.content.articles.models import Article, ArticleComment
 from app.modules.content.articles.schemas import CategoryCreate
 from app.modules.content.articles.service import create_category_ex
@@ -86,7 +86,7 @@ async def test_super_admin_can_publish_article(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
     # super_admin 默认授予 articles.publish；显式补授权以便测试库判权限（create_all 不自动 seed）
-    await _grant(db, "admin:super_admin", "articles.publish")
+    await _grant(auth_db, "admin:super_admin", "articles.publish")
     cid = await _category(db)
     u = await _au(auth_db, "sup", "admin", "super_admin")
     r = await client.post(
@@ -147,7 +147,7 @@ async def test_super_admin_can_delete_any_comment(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
     # 用例3：super_admin 授 article.owner_comment_delete 可代删任意评论（非作者的迁移扩展）→ 200
-    await _grant(db, "admin:super_admin", "article.owner_comment_delete")
+    await _grant(auth_db, "admin:super_admin", "article.owner_comment_delete")
     aid = await _article(db)
     author = await _au(auth_db, "cmt_author3", "normal", "member")
     cmt_id = await _comment(db, aid, author.id)
