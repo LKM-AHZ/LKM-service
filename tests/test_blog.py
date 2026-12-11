@@ -2,6 +2,7 @@ import asyncio
 import os
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -123,6 +124,41 @@ async def _run_graphql(
 
 
 class TestBlogSeries:
+    async def should_clear_stale_quarantine_on_recreation(self, db, blog_dir):
+        from app.modules.blog.models import BlogRepoQuarantine
+
+        user_id = await _user(db)
+        db.add(BlogRepoQuarantine(
+            repo_name="recreated",
+            src_dir=os.path.join(blog_dir, "recreated.git"),
+            quarantined_at=datetime.now(UTC) - timedelta(days=14),
+        ))
+        await db.flush()
+        await _series(db, user_id, repo_name="recreated")
+        assert await db.scalar(select(BlogRepoQuarantine.id)) is None
+
+    async def should_lock_init_and_removal_with_the_push_key(
+        self, db, blog_dir, monkeypatch
+    ):
+        from app.modules.blog import service
+        from app.modules.blog.locks import repo_lock, run_repo_write
+
+        observed = []
+
+        async def write_while_locked(fn, name):
+            with pytest.raises(BizError) as exc:
+                async with repo_lock(name, wait_s=0):
+                    pytest.fail("push could enter during a filesystem write")
+            assert exc.value.errcode == CommonErr.TIMEOUT
+            observed.append(fn.__name__)
+            return await run_repo_write(fn, name)
+
+        monkeypatch.setattr(service, "run_repo_write", write_while_locked)
+        owner = await _user(db)
+        series = await _series(db, owner, "serialized")
+        await delete_series(db, series.id, owner)
+        assert observed == ["init_bare_repo", "delete_repo"]
+
     async def should_create_series(self, db: AsyncSession, blog_dir: str) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)

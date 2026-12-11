@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.blog import git_svc
 from app.modules.blog import tasks as reconcile_blog_repos
-from app.modules.blog.models import BlogRepoQuarantine
+from app.modules.blog.locks import repo_lock
+from app.modules.blog.models import BlogRepoQuarantine, BlogSeries
 from tests.conftest import auth_user_uid
 
 
@@ -83,8 +84,6 @@ async def test_delete_quarantined_after_grace(db, repo_dir, inject_session):
 
 
 async def test_skip_when_series_exists(db, auth_db, repo_dir, inject_session):
-    from app.modules.blog.models import BlogSeries
-
     _mk_repo(repo_dir, "live")
     owner_id = await _owner_user(auth_db)
     db.add(BlogSeries(owner_id=owner_id, title="t", repo_name="live"))
@@ -94,3 +93,82 @@ async def test_skip_when_series_exists(db, auth_db, repo_dir, inject_session):
 
     assert (await db.execute(select(BlogRepoQuarantine))).scalars().all() == []
     assert os.path.isdir(f"{repo_dir}/live.git")  # noqa: ASYNC240
+
+
+def _expired(repo_dir, name):
+    return BlogRepoQuarantine(
+        repo_name=name,
+        src_dir=f"{repo_dir}/{name}.git",
+        quarantined_at=datetime.now(UTC) - timedelta(days=14),
+    )
+
+
+async def test_busy_repo_does_not_block_other_orphans(db, repo_dir, inject_session):
+    for name in ("busy", "free"):
+        _mk_repo(repo_dir, name)
+        db.add(_expired(repo_dir, name))
+    await db.flush()
+
+    async with repo_lock("busy"):
+        await reconcile_blog_repos.reconcile_blog_repos()
+
+    remaining = await db.scalars(select(BlogRepoQuarantine.repo_name))
+    assert remaining.all() == ["busy"]
+    assert os.path.isdir(f"{repo_dir}/busy.git")  # noqa: ASYNC240
+    assert not os.path.exists(f"{repo_dir}/free.git")  # noqa: ASYNC240
+
+
+async def test_reconcile_never_deletes_a_different_path(db, repo_dir, inject_session):
+    _mk_repo(repo_dir, "old")
+    _mk_repo(repo_dir, "other")
+    entry = _expired(repo_dir, "old")
+    entry.src_dir = f"{repo_dir}/other.git"
+    db.add(entry)
+    await db.flush()
+
+    await reconcile_blog_repos.reconcile_blog_repos()
+
+    assert os.path.isdir(f"{repo_dir}/other.git")  # noqa: ASYNC240
+    assert os.path.isdir(f"{repo_dir}/old.git")  # noqa: ASYNC240
+    assert await db.scalar(
+        select(BlogRepoQuarantine.id).where(BlogRepoQuarantine.repo_name == "old")
+    ) is not None
+
+
+async def test_reconcile_rechecks_owner_after_scan(db, repo_dir):
+    _mk_repo(repo_dir, "restored")
+    entry = _expired(repo_dir, "restored")
+    db.add(entry)
+    await db.flush()
+    db.add(BlogSeries(owner_id=uuid.uuid4(), title="Restored", repo_name="restored"))
+    await db.flush()
+
+    await reconcile_blog_repos._purge_expired(
+        db, entry, entry.src_dir, datetime.now(UTC) - timedelta(days=7)
+    )
+    await db.flush()
+
+    assert os.path.isdir(f"{repo_dir}/restored.git")  # noqa: ASYNC240
+    assert await db.scalar(select(BlogRepoQuarantine.id)) is None
+
+
+async def test_replacing_quarantine_resets_grace_period(db, repo_dir):
+    _mk_repo(repo_dir, "reused")
+    stale = _expired(repo_dir, "reused")
+    db.add(stale)
+    await db.flush()
+    await db.delete(stale)
+    await db.flush()
+    fresh = BlogRepoQuarantine(
+        repo_name="reused", src_dir=stale.src_dir, quarantined_at=datetime.now(UTC)
+    )
+    db.add(fresh)
+    await db.flush()
+
+    await reconcile_blog_repos._purge_expired(
+        db, stale, stale.src_dir, datetime.now(UTC) - timedelta(days=7)
+    )
+    await db.flush()
+
+    assert os.path.isdir(f"{repo_dir}/reused.git")  # noqa: ASYNC240
+    assert await db.scalar(select(BlogRepoQuarantine.id)) == fresh.id

@@ -28,6 +28,17 @@ class BlogSeriesRepository(AsyncRepository[BlogSeries]):
     async def get_by_repo_name(self, repo_name: str) -> BlogSeries | None:
         return await self.get_one(BlogSeries.repo_name == repo_name)
 
+    async def lock_for_delete(
+        self, series_id: uuid.UUID, repo_name: str
+    ) -> BlogSeries | None:
+        """等待仓库锁后重新读取原系列，避免删除已被别人重建的同名仓库。"""
+        return await self.db.scalar(
+            select(BlogSeries)
+            .where(BlogSeries.id == series_id, BlogSeries.repo_name == repo_name)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
     async def list_page(
         self, *, offset: int | None = None, limit: int | None = None
     ) -> list[BlogSeries]:
@@ -141,3 +152,6 @@ class BlogRepoQuarantineRepository(AsyncRepository[BlogRepoQuarantine]):
 
     async def get_by_repo_name(self, repo_name: str) -> BlogRepoQuarantine | None:
         return await self.get_one(BlogRepoQuarantine.repo_name == repo_name)
+
+    async def clear_for_repo(self, repo_name: str) -> None:
+        await self.hard_delete_where(BlogRepoQuarantine.repo_name == repo_name)

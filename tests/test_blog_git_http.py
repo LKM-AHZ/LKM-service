@@ -6,8 +6,10 @@
 
 import base64
 import uuid
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from typing import ClassVar
+from unittest.mock import AsyncMock
 
 import pytest
 from auth.models import User
@@ -179,8 +181,51 @@ class TestIsReceivePack:
     def should_be_false_for_post_upload_pack(self):
         assert not _is_receive_pack(_push_request("/blog/git/x.git/git-upload-pack"))
 
+    def should_not_treat_a_repository_name_as_a_push(self):
+        assert not _is_receive_pack(
+            _push_request("/blog/git/git-receive-pack.git/git-upload-pack")
+        )
+
     def should_be_false_for_pull_path(self):
         assert not _is_receive_pack(_push_request("/blog/git/x.git/info/packs"))
+
+
+async def test_push_rechecks_owner_inside_repo_lock(db, tmp_path, monkeypatch):
+    from app.config import settings
+    from app.modules.blog import git_http
+
+    monkeypatch.setattr(settings, "blog_repo_dir", str(tmp_path))
+    (tmp_path / "demo.git").mkdir()
+    owner = uuid.uuid4()
+    series = BlogSeries(owner_id=owner, title="demo", repo_name="demo")
+    db.add(series)
+    await db.flush()
+    events = []
+
+    async def authenticate(*args):
+        events.append("authenticated")
+        return owner, "owner"
+
+    @asynccontextmanager
+    async def delayed_lock(name):
+        events.append(name)
+        # 在排队期间原仓库易主。旧凭据不能授权写入当前仓库。
+        series.owner_id = uuid.uuid4()
+        await db.flush()
+        yield
+
+    backend = AsyncMock()
+    monkeypatch.setattr(git_http, "_authenticate_credentials", authenticate)
+    monkeypatch.setattr(git_http, "repo_lock", delayed_lock)
+    monkeypatch.setattr(git_http.asyncio, "create_subprocess_exec", backend)
+    req = _push_request("/blog/git/demo.git/git-receive-pack")
+    req.url.query = ""
+    req.headers = _auth_header("owner", "pw")
+    with pytest.raises(BizError) as exc:
+        await git_http.git_http_backend("demo", "git-receive-pack", req, db)
+    assert _status(exc.value) == 403
+    assert events == ["authenticated", "demo"]
+    backend.assert_not_awaited()
 
 
 class TestResolveSeriesId:

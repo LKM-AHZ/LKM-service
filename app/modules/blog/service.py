@@ -1,10 +1,10 @@
-import asyncio
 import hashlib
 import uuid
 from typing import Any
 
 from app.modules.blog import git_svc
 from app.modules.blog.errors import BlogErr
+from app.modules.blog.locks import repo_lock, run_repo_write
 from app.modules.blog.models import (
     BlogComment,
     BlogContent,
@@ -164,21 +164,23 @@ async def _get_content_row(
 async def create_series(
     db: DbSession, user_id: uuid.UUID, info: BlogSeriesCreate
 ) -> BlogSeriesInfo:
-    existing = await BlogSeriesRepository(db).get_by_repo_name(info.repo_name)
-    if existing:
-        raise BizError(CommonErr.INVALID_INPUT, "Repository name already taken")
+    git_svc.validate_repo_name(info.repo_name)
+    async with repo_lock(info.repo_name):
+        repo = BlogSeriesRepository(db)
+        if await repo.get_by_repo_name(info.repo_name):
+            raise BizError(CommonErr.INVALID_INPUT, "Repository name already taken")
 
-    await asyncio.to_thread(git_svc.init_bare_repo, info.repo_name)
-
-    series = BlogSeries(
-        owner_id=user_id,
-        title=info.title,
-        description=info.description,
-        cover_url=info.cover_url,
-        repo_name=info.repo_name,
-    )
-    await BlogSeriesRepository(db).add(series)
-    return _series_to_info(series)
+        await run_repo_write(git_svc.init_bare_repo, info.repo_name)
+        # 同名旧仓库的隔离期限不适用于新目录。对账在锁内复查原台账行。
+        await BlogRepoQuarantineRepository(db).clear_for_repo(info.repo_name)
+        series = await repo.create(
+            owner_id=user_id,
+            title=info.title,
+            description=info.description,
+            cover_url=info.cover_url,
+            repo_name=info.repo_name,
+        )
+        return _series_to_info(series)
 
 
 async def list_series(
@@ -280,18 +282,20 @@ async def delete_series(
     if not as_admin and series.owner_id != user_id:
         raise BizError(CommonErr.FORBIDDEN)
 
-    owner_id = series.owner_id
     repo_name = series.repo_name
-    # 顺序：先落库（含隔离台账）再删物理仓库。DB 步骤失败时磁盘完好、无损；反过来
-    # 「行还在、目录已删」没有任何补偿路径（对账只管无行的孤儿目录），是最坏方向。
-    # 而「行已删、目录残留」由每周 blog 对账隔离并在超龄后回收（tasks.reconcile_blog_repos）。
-    quarantine_repo = BlogRepoQuarantineRepository(db)
-    qrow = await quarantine_repo.get_by_repo_name(repo_name)
-    if qrow is not None:
-        await quarantine_repo.delete(qrow)
-    await BlogSeriesRepository(db).delete(series)
-    await asyncio.to_thread(git_svc.delete_repo, repo_name)
-    return owner_id
+    async with repo_lock(repo_name):
+        repo = BlogSeriesRepository(db)
+        current = await repo.lock_for_delete(series_id, repo_name)
+        if current is None:
+            raise BizError(BlogErr.SERIES_NOT_FOUND)
+        if not as_admin and current.owner_id != user_id:
+            raise BizError(CommonErr.FORBIDDEN)
+        owner_id = current.owner_id
+        # 先 flush 系列和隔离台账，数据库操作失败时不触碰目录。
+        await BlogRepoQuarantineRepository(db).clear_for_repo(repo_name)
+        await repo.delete(current)
+        await run_repo_write(git_svc.delete_repo, repo_name)
+        return owner_id
 
 
 async def toggle_star(

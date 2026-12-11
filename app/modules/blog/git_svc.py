@@ -13,15 +13,19 @@ from app.err import BizError, CommonErr
 _SAFE_REPO_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
+def validate_repo_name(repo_name: str) -> None:
+    if not _SAFE_REPO_NAME.fullmatch(repo_name) or ".." in repo_name:
+        raise BizError(CommonErr.INVALID_INPUT, "Invalid repository name")
+
+
 def _repo_path(repo_name: str) -> str:
     """repo_name → 裸仓库绝对路径（含路径穿越防护，所有 git 操作共用此入口）。"""
-    if not _SAFE_REPO_NAME.match(repo_name) or ".." in repo_name:
-        raise BizError(CommonErr.INVALID_INPUT, "Invalid repository name")
+    validate_repo_name(repo_name)
     base = os.path.abspath(settings.blog_repo_dir)
     os.makedirs(base, exist_ok=True)
     path = os.path.abspath(os.path.join(base, f"{repo_name}.git"))
     # 双保险：字符集已挡住穿越，仍校验落点在 base 下（防平台特有的归一化形式）
-    if os.path.commonpath([base, path]) != base:
+    if os.path.commonpath([base, path]) != base or os.path.islink(path):
         raise BizError(CommonErr.INVALID_INPUT, "Invalid repository name")
     return path
 

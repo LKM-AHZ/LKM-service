@@ -4,6 +4,7 @@ import binascii
 import contextlib
 import logging
 import os
+import signal
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -79,14 +80,17 @@ def _is_receive_pack(request: Request) -> bool:
     """仅 POST git-receive-pack 视为写（push）；读/其他不触发回填。"""
     if request.method.lower() != "post":
         return False
-    path = request.url.path
-    return "git-receive-pack" in path
+    return request.url.path.endswith("/git-receive-pack")
 
 
 async def _resolve_series(db: AsyncSession, repo_name: str) -> BlogSeries | None:
     """repo_name → blog_series；无记录（孤儿仓库）返回 None。"""
     return (
-        (await db.execute(select(BlogSeries).where(BlogSeries.repo_name == repo_name)))
+        (await db.execute(
+            select(BlogSeries)
+            .where(BlogSeries.repo_name == repo_name)
+            .execution_options(populate_existing=True)
+        ))
         .scalars()
         .first()
     )
@@ -118,20 +122,10 @@ async def _authenticate_credentials(
     return uuid.UUID(str(verified["user_id"])), str(verified["username"])
 
 
-async def _require_owner_for_push(
-    db: AsyncSession, repo_name: str, request: Request
-) -> str:
-    """写路径(push)授权：校验 Basic Auth 身份，且该用户须为 repo 对应 blog_series 的属主。
-
-    任一环节失败抛 ``BizError``(401/403，经全局 handler 统一信封)，git http-backend 不会被
-    调用，refs 不会被更新。**HTTP 状态码与挑战头一字不变**——git 只认状态码与
-    ``WWW-Authenticate``、不解析 body，故收进统一信封对协议无影响（蓝图 §6.1 要求所有
-    端点经同一 handler 收敛，故这里不再用裸 ``HTTPException`` 走 Starlette 默认 handler）。
-    - 无有效身份 → 401（git push 将其视为认证失败并提示）。
-    - 仓库无归属（孤儿）或无属主匹配 → 403，防止越权写入他人/无人认领的仓库。
-
-    返回已认证用户名（供 http-backend 标 REMOTE_USER）。
-    """
+async def _push_identity(
+    db: AsyncSession, request: Request
+) -> tuple[uuid.UUID, str]:
+    """先验密，匿名请求和外部 AUTH 调用不占用仓库锁。"""
     auth = request.headers.get("Authorization", "")
     creds = _decode_basic_auth(auth)
     if creds is None:
@@ -146,8 +140,18 @@ async def _require_owner_for_push(
     identity = await _authenticate_credentials(db, username, password)
     if identity is None:
         raise BizError(CommonErr.UNAUTHORIZED, "Invalid credentials")
-    user_id, authed_username = identity
+    return identity
 
+
+async def _require_owner_for_push(
+    db: AsyncSession,
+    repo_name: str,
+    request: Request,
+    *,
+    identity: tuple[uuid.UUID, str] | None = None,
+) -> str:
+    """按拿到仓库锁之后的属主授权，拒绝孤儿仓库或已换属主的同名仓库。"""
+    user_id, authed_username = identity or await _push_identity(db, request)
     series = await _resolve_series(db, repo_name)
     if series is None or series.owner_id != user_id:
         raise BizError(CommonErr.FORBIDDEN, "Not repository owner")
@@ -205,6 +209,16 @@ async def _read_pipe(stream: asyncio.StreamReader | None) -> bytes:
     return await stream.read()
 
 
+async def _stop_backend(proc: asyncio.subprocess.Process) -> None:
+    """销毁整个进程组，避免 http-backend 退出后 receive-pack 继续修改 refs。"""
+    with contextlib.suppress(ProcessLookupError):
+        if os.name == "posix":
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+    await proc.wait()
+
+
 #: git smart HTTP 的请求体是协议原文（fetch 的 upload-pack / push 的 receive-pack）。
 _GIT_REQUEST_BODY: dict[str, Any] = {
     "required": False,
@@ -236,17 +250,19 @@ async def git_http_backend(
     request: Request,
     db: AsyncSession = Depends(get_read_session),
 ) -> Response:
+    git_svc.validate_repo_name(repo_name)
+    if ".." in rest.split("/") or "\\" in rest:
+        raise BizError(CommonErr.INVALID_INPUT, "Invalid repository path")
     root = str(await asyncio.to_thread(os.path.abspath, settings.blog_repo_dir))
     repo_path = os.path.join(root, f"{repo_name}.git")
 
-    if not await asyncio.to_thread(os.path.isdir, repo_path):
+    if not await asyncio.to_thread(os.path.isdir, repo_path) or await asyncio.to_thread(
+        os.path.islink, repo_path
+    ):
         raise BizError(CommonErr.NOT_FOUND, "Repository not found")
 
     is_push = _is_receive_pack(request)
 
-    remote_user: str | None = None
-    if is_push:
-        remote_user = await _require_owner_for_push(db, repo_name, request)
     env = os.environ.copy()
     env["GIT_PROJECT_ROOT"] = root
     env["GIT_HTTP_EXPORT_ALL"] = "1"
@@ -258,11 +274,7 @@ async def git_http_backend(
     env["QUERY_STRING"] = qs
 
     # Basic Auth 校验（读权限门槛；会话由 FastAPI 依赖注入统一管理）
-    if is_push:
-        # push 鉴权已在 _require_owner_for_push 完成，落已认证用户名供 http-backend 标记远程用户
-        assert remote_user is not None
-        env["REMOTE_USER"] = remote_user
-    else:
+    if not is_push:
         auth = request.headers.get("Authorization", "")
         creds = _decode_basic_auth(auth)
         if creds is not None:
@@ -284,6 +296,7 @@ async def git_http_backend(
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 env=env,
+                start_new_session=os.name == "posix",
             )
         except FileNotFoundError:
             raise BizError(CommonErr.INTERNAL_ERROR, "git executable not found") from None
@@ -295,16 +308,12 @@ async def git_http_backend(
                 await _stream_to_stdin(proc, request)
                 stdout = await out_task
                 stderr = await err_task
-            await proc.wait()
+                await proc.wait()
         except TimeoutError:
-            proc.kill()
-            await proc.wait()
+            await _stop_backend(proc)
             raise BizError(CommonErr.TIMEOUT, "Git operation timed out") from None
         except BaseException:
-            with contextlib.suppress(ProcessLookupError):
-                proc.kill()
-            with contextlib.suppress(Exception):
-                await proc.wait()
+            await _stop_backend(proc)
             raise
         finally:
             for _task in (out_task, err_task):
@@ -334,9 +343,13 @@ async def git_http_backend(
         return resp
 
     if is_push:
-        # 跨副本串行化同一仓库的写：git 自身 ref 锁只保护单进程，init/delete/回填
-        # 与 push 并发时会读到半更新的仓库。
+        if rest != "git-receive-pack":
+            raise BizError(CommonErr.INVALID_INPUT, "Invalid push path")
+        identity = await _push_identity(db, request)
         async with repo_lock(repo_name):
+            env["REMOTE_USER"] = await _require_owner_for_push(
+                db, repo_name, request, identity=identity
+            )
             old_sha = await asyncio.to_thread(git_svc.revparse_or_none, repo_name)
             return await _run_backend(old_sha)
     return await _run_backend(None)

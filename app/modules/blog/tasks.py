@@ -12,17 +12,20 @@ import logging
 import os
 import shutil
 import uuid
-from collections.abc import Awaitable
-from contextlib import suppress
+from collections.abc import AsyncIterator, Awaitable
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.blog.models import BlogRepoQuarantine, BlogSeries
 from app.config import settings
 from app.db.session import new_worker_session as new_session
+from app.err import BizError, CommonErr
 from app.messaging import RKEY_RECONCILE, SUB_JOBS
+from app.modules.blog.locks import repo_lock, run_repo_write
+from app.modules.blog.models import BlogRepoQuarantine, BlogSeries
 from app.redis import get_redis
 from app.task_registry import register_cron_job, register_task
 
@@ -32,8 +35,6 @@ _QUARANTINE_DAYS = 7  # 隔离保留天数，之后才物理删除
 _LOCK_KEY = "blog:reconcile:lock"
 
 _session_factory = new_session  # seam：测试可替换
-
-_lock_token: str | None = None  # 本进程持锁时写入的 token（释放时比对，防误删别人的锁）
 
 
 def _iter_repo_dirs() -> list[str]:
@@ -48,54 +49,89 @@ def _iter_repo_dirs() -> list[str]:
     return [
         d
         for d in os.listdir(base)
-        if d.endswith(".git") and os.path.isdir(os.path.join(base, d))
+        if d.endswith(".git")
+        and not os.path.islink(os.path.join(base, d))
+        and os.path.isdir(os.path.join(base, d))
     ]
 
 
-async def _should_lock() -> bool:
-    """拿 Redis 原子锁；拿不到返回 False(跳过本次对账)，防自相竞争。
-
-    锁值用本次获取的随机 token：固定值时若本次运行超过 1h TTL（另一实例已重新拿到锁），
-    收尾的无条件 delete 会删掉**别人**的锁，互斥就此失效。
-    """
-    global _lock_token
+@asynccontextmanager
+async def _reconcile_lock() -> AsyncIterator[bool]:
+    """对账批次独占。token 随调用保存，避免超时后旧任务释放新批次的锁。"""
     redis = await get_redis(_LOCK_KEY)
     if redis is None:
-        return True  # 无 Redis 简化为放行(测试场景)
-    token = uuid.uuid4().hex
-    got = await redis.set(_LOCK_KEY, token, ex=3600, nx=True)  # 1h 后自动释放
-    if got:
-        _lock_token = token
-    return bool(got)
-
-
-async def _release_lock() -> None:
-    """compare-and-delete：只删自己那把锁（Lua 保证比对与删除原子）。"""
-    global _lock_token
-    token, _lock_token = _lock_token, None
-    redis = await get_redis(_LOCK_KEY)
-    if redis is None or token is None:
+        yield True
         return
-    with suppress(Exception):
-        # 返回值 cast 成 Awaitable 以符合 redis 5.x 的 `Awaitable[str]|str` 存根
-        await cast(
-            Awaitable[int],
-            redis.eval(
-                "if redis.call('get', KEYS[1]) == ARGV[1] "
-                "then return redis.call('del', KEYS[1]) else return 0 end",
-                1,
-                _LOCK_KEY,
-                token,
-            ),
-        )
+    token = uuid.uuid4().hex
+    if not await redis.set(_LOCK_KEY, token, ex=3600, nx=True):
+        yield False
+        return
+    try:
+        yield True
+    finally:
+        with suppress(Exception):
+            await cast(
+                Awaitable[int],
+                redis.eval(
+                    "if redis.call('get', KEYS[1]) == ARGV[1] "
+                    "then return redis.call('del', KEYS[1]) else return 0 end",
+                    1,
+                    _LOCK_KEY,
+                    token,
+                ),
+            )
+
+
+async def _purge_expired(
+    db: AsyncSession, entry: BlogRepoQuarantine, path: str, cutoff: datetime
+) -> None:
+    repo_name = entry.repo_name
+    try:
+        async with repo_lock(repo_name, wait_s=0):
+            # 扫描后系列可能重建，旧台账可能已被清除或重新隔离。
+            current = await db.scalar(
+                select(BlogRepoQuarantine)
+                .where(
+                    BlogRepoQuarantine.id == entry.id,
+                    BlogRepoQuarantine.repo_name == repo_name,
+                    BlogRepoQuarantine.quarantined_at < cutoff,
+                )
+                .with_for_update(skip_locked=True)
+                .execution_options(populate_existing=True)
+            )
+            if current is None:
+                return
+            if await db.scalar(
+                select(BlogSeries.id).where(BlogSeries.repo_name == repo_name)
+            ) is not None:
+                await db.delete(current)
+                return
+            # 只允许删除本次在当前挂载点扫描到的目录，不使用历史绝对路径做删除目标。
+            if current.src_dir != path or await asyncio.to_thread(os.path.islink, path):
+                logger.warning("blog 隔离路径变化，保留台账: %s", repo_name)
+                return
+            await run_repo_write(shutil.rmtree, path, ignore_errors=True)
+            if await asyncio.to_thread(os.path.lexists, path):
+                logger.warning("blog 隔离仓库删除未生效，保留台账: %s", repo_name)
+                return
+            await db.delete(current)
+            logger.info("blog 清理超龄隔离仓库: %s", repo_name)
+    except BizError as exc:
+        if exc.errcode != CommonErr.TIMEOUT:
+            raise
+        logger.info("blog 仓库正在写入，保留下次对账: %s", repo_name)
 
 
 async def reconcile_blog_repos() -> None:
-    if not await _should_lock():
-        logger.info("blog 对账已被其他实例执行, 本次跳过")
-        return
+    async with _reconcile_lock() as acquired:
+        if not acquired:
+            logger.info("blog 对账已被其他实例执行, 本次跳过")
+            return
+        async with await _session_factory() as db:
+            await _reconcile(db)
 
-    db = await _session_factory()
+
+async def _reconcile(db: AsyncSession) -> None:
     try:
         # abspath 仅字符串运算不阻塞，周任务可接受
         base = os.path.abspath(settings.blog_repo_dir)  # noqa: ASYNC240
@@ -106,6 +142,7 @@ async def reconcile_blog_repos() -> None:
             for q in (await db.execute(select(BlogRepoQuarantine))).scalars().all()
         }
         now = datetime.now(UTC)
+        cutoff = now - timedelta(days=_QUARANTINE_DAYS)
 
         seen: set[str] = set()
         for name in await asyncio.to_thread(_iter_repo_dirs):
@@ -128,20 +165,8 @@ async def reconcile_blog_repos() -> None:
                     )
                 )
                 logger.info("blog 隔离孤儿仓库: %s", repo_name)
-            elif now - q.quarantined_at > timedelta(days=_QUARANTINE_DAYS):
-                # 超龄：删前复查，仍无记录才物理删除
-                still_live = await db.scalar(
-                    select(BlogSeries.id).where(BlogSeries.repo_name == repo_name)
-                )
-                if still_live is not None:
-                    continue  # 期间已建记录，取消删除
-                await asyncio.to_thread(shutil.rmtree, q.src_dir, True)
-                if await asyncio.to_thread(os.path.exists, q.src_dir):
-                    # 删除没真正生效（权限/占用）：保留台账行下次再试，别记成已清理
-                    logger.warning("blog 隔离仓库删除未生效，保留台账: %s", repo_name)
-                    continue
-                await db.delete(q)
-                logger.info("blog 清理超龄隔离仓库: %s", repo_name)
+            elif q.quarantined_at < cutoff:
+                await _purge_expired(db, q, os.path.join(base, name), cutoff)
 
         for repo_name, q in quarantined.items():
             if repo_name in seen:
@@ -153,10 +178,6 @@ async def reconcile_blog_repos() -> None:
     except Exception:
         await db.rollback()
         raise
-    finally:
-        # 注意：不 close（见模块 docstring）——测试注入的会话由 conftest 关闭，
-        # 生产会话交连接池/GC。释放 Redis 锁（只删自己那把）。
-        await _release_lock()
 
 
 register_task(SUB_JOBS.name, "reconcile_blog_repos", reconcile_blog_repos)
