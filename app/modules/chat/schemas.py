@@ -108,3 +108,36 @@ class ChatPinIn(BaseModel):
     expires_at: int | datetime.datetime | None = None
     # 桌面用当前消息快照填充，读端直接回放；缺省时只剩 id。
     message: dict[str, Any] | None = None
+
+
+class ChatSendIn(BaseModel):
+    client_msg_id: str = Field(min_length=1, max_length=128)
+    kind: str = Field(default="message", pattern=r"^(message|reaction|edit|pin|thread|forward|mention)$")
+    payload: dict[str, Any]
+
+
+class ChatSyncIn(BaseModel):
+    cursors: dict[str, int] = Field(max_length=100)
+
+    @model_validator(mode="after")
+    def valid_cursors(self) -> ChatSyncIn:
+        if any(not 0 < len(room) <= 64 or seq < 0 for room, seq in self.cursors.items()):
+            raise ValueError("Invalid room sequence cursor")
+        return self
+
+
+class ChatReadIn(BaseModel):
+    seq: int = Field(ge=0)
+
+
+class ChatRoomIn(BaseModel):
+    public: dict[str, Any] = Field(default_factory=dict)
+    peer_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class ChatSubscribeIn(BaseModel):
+    client_id: str = Field(min_length=1, max_length=128)
+
+
+class ChatRoomPatch(BaseModel):
+    public: dict[str, Any]

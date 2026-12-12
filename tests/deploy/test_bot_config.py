@@ -286,12 +286,14 @@ def should_register_bot_in_kustomization() -> None:
     assert "app/lkmbot.yaml" in text
 
 
-def should_keep_bot_disabled_by_default_in_k8s() -> None:
-    """compose 用 profile 表达可选，k8s 无此机制 → 用 replicas: 0。"""
+def should_configure_bot_for_ha_in_k8s() -> None:
+    """HA base runs two shared-state replicas; kind disables it in its overlay."""
     dep = next(d for d in _k8s_lkmbot() if d["kind"] == "Deployment")
-    assert dep["spec"]["replicas"] == 0
-    # RWO + SQLite 单写者：滚动更新会双挂载同一卷并双写
-    assert dep["spec"]["strategy"]["type"] == "Recreate"
+    assert dep["spec"]["replicas"] == 2
+    assert dep["spec"]["strategy"]["type"] == "RollingUpdate"
+    assert dep["spec"]["strategy"]["rollingUpdate"] == {
+        "maxUnavailable": 1, "maxSurge": 0,
+    }
 
 
 def should_back_bot_with_pvc_and_tcp_probe() -> None:

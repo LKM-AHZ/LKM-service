@@ -3,3 +3,5 @@ name = "chat"
 models = [
     "app.modules.chat.models",
 ]
+
+tasks = ["app.modules.chat.tasks"]

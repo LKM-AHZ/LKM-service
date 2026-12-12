@@ -44,7 +44,9 @@ from app.ports.authz import RequireLevel, get_current_user
 from app.ports_http.session import auth_read_session as get_chat_auth_read_session
 from app.ports_http.session import auth_write_session as get_chat_auth_session
 
-router = APIRouter(prefix="/chat", tags=["chat"])
+from app.modules.chat.access import require_chat_access
+
+router = APIRouter(prefix="/chat", tags=["chat"], dependencies=[Depends(require_chat_access)])
 admin_router = APIRouter(prefix="/admin/chat", tags=["admin-chat"])
 
 
@@ -195,6 +197,11 @@ async def set_ban(
         reason=payload.reason,
         created_by=cur.id,
     )
+    from app.config import settings
+    if settings.chat_transport == "centrifugo":
+        from app.modules.chat.realtime import command
+        await command("disconnect", {"user": str(user_id),
+            "disconnect": {"code": 3503, "reason": "Chat account banned"}})
     return _json(
         {
             "user_id": str(ban.user_id),
@@ -307,7 +314,8 @@ async def set_timeout(
 ) -> JSONResponse:
     # LKM 拿不到 Tinode 的房主/管理员位；在接入 Tinode 管理面前只允许平台管理员，
     # 避免任意登录用户禁言他人。
-    if cur.role != "admin":
+    from app.config import settings
+    if cur.role != "admin" and settings.chat_transport != "centrifugo":
         raise BizError(CommonErr.FORBIDDEN, "admin only")
     return _json(
         await service.set_timeout(
@@ -323,7 +331,8 @@ async def clear_timeout(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
-    if cur.role != "admin":
+    from app.config import settings
+    if cur.role != "admin" and settings.chat_transport != "centrifugo":
         raise BizError(CommonErr.FORBIDDEN, "admin only")
     return _json(await service.clear_timeout(db, room_id, account_id))
 
@@ -338,7 +347,7 @@ async def list_pins(
 ) -> JSONResponse:
     return _json(
         await service.list_pins(
-            db, room_id, include_expired=include_expired
+            db, room_id, include_expired=include_expired, account_id=_cur.id
         )
     )
 
@@ -417,7 +426,13 @@ async def list_mls_rooms(
     _cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> JSONResponse:
-    return _json(await service.list_mls_rooms(db))
+    from app.config import settings
+    rows = await service.list_mls_rooms(db)
+    if settings.chat_transport == "centrifugo":
+        from app.modules.chat.room_service import list_rooms
+        visible = {row["topic"] for row in await list_rooms(db, _cur.id)}
+        rows = [row for row in rows if row["room_id"] in visible]
+    return _json(rows)
 
 
 @router.get("/rooms/{room_id}/mls")

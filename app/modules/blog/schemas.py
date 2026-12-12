@@ -5,8 +5,8 @@ from typing import Any, ClassVar
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm.collections import InstrumentedList
 
-from app.modules.blog.models import BlogSeriesStatus
 from app.contracts import ProfileInfo
+from app.modules.blog.models import BlogSeriesStatus
 
 # ---- request schemas ----
 
@@ -15,7 +15,10 @@ class BlogSeriesCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=500)
     cover_url: str | None = None
-    repo_name: str = Field(..., min_length=1, max_length=100)
+    slug: str | None = Field(
+        default=None, min_length=1, max_length=100,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$",
+    )
 
 
 class BlogSeriesUpdate(BaseModel):
@@ -46,7 +49,7 @@ class BlogSeriesInfo(BaseModel):
     title: str
     description: str | None = None
     cover_url: str | None = None
-    repo_name: str
+    slug: str
     status: BlogSeriesStatus = BlogSeriesStatus.ACTIVE
     created_at: datetime.datetime
     updated_at: datetime.datetime
@@ -62,7 +65,7 @@ class BlogSeriesDetail(BaseModel):
     title: str
     description: str | None = None
     cover_url: str | None = None
-    repo_name: str
+    slug: str
     status: BlogSeriesStatus = BlogSeriesStatus.ACTIVE
     created_at: datetime.datetime
     updated_at: datetime.datetime
@@ -96,10 +99,38 @@ BlogCommentInfo.model_rebuild()
 
 
 class SeriesFileWrite(BaseModel):
+    content: str = Field(max_length=2 * 1024 * 1024)
+    base_version: int = Field(ge=0)
+    message: str | None = Field(default=None, max_length=1000)
+
+
+class BlogFileInfo(BaseModel):
+    filepath: str
     content: str
-    message: str | None = None
+    version: int
+    updated_at: datetime.datetime
+
+
+class BlogRevisionInfo(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(from_attributes=True)
+
+    version: int
+    author_id: uuid.UUID | None
+    message: str | None
+    created_at: datetime.datetime
+
+
+class BlogRevisionDetail(BlogRevisionInfo):
+    content: str
+
+
+class SeriesFileRestore(BaseModel):
+    filepath: str = Field(min_length=1, max_length=500)
+    version: int = Field(ge=1)
+    base_version: int = Field(ge=1)
 
 
 class SeriesPublish(BaseModel):
+    base_version: int = Field(ge=1)
     filepath: str
     override: dict[str, Any] | None = None

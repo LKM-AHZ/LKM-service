@@ -122,7 +122,7 @@ async def register_my_token(
     cur: CurrentUser = RequirePermission(Permission.notification_manage),
     db: AsyncSession = Depends(get_session),
 ) -> TokenOut:
-    return await register_token(db, cur.id, body.token, body.platform)
+    return await register_token(db, cur.id, body.token, body.platform, body.device_id)
 
 
 @router.delete("/me/tokens", response_model=ApiResp[MarkReadOut])

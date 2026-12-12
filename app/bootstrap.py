@@ -142,7 +142,15 @@ class _ReportsWriterImpl:
 
 
 class _NotificationWriterImpl:
-    """``core.ports.notification`` 的实现：转发到 notification 域。"""
+    """Notification writes and opaque push-device dispatch."""
+
+    async def list_push_devices(self, db: Any, user_id: uuid.UUID) -> Any:
+        from app.modules.notification.push_service import list_push_devices
+        return await list_push_devices(db, user_id)
+
+    async def send_chat_push(self, db: Any, user_id: uuid.UUID, device_id: uuid.UUID, payload: dict[str, Any]) -> bool:
+        from app.modules.notification.push_service import send_chat_push
+        return await send_chat_push(db, user_id, device_id, payload)
 
     def type_value(self, name: str) -> str:
         from app.modules.notification.service import NotificationType

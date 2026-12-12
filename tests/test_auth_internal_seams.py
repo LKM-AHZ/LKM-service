@@ -321,7 +321,7 @@ async def test_verify_password_ok_and_mismatch(
     )
     good_body = good.json()
     assert good_body["ok"] is True
-    # 校验通过时一并回身份：blog git push 的属主判定需拿 id 与 series.owner_id 比对，
+    # 校验通过时一并回身份：内部社区账号登录需要返回已认证用户的稳定 id，
     # 而只读快照缝刻意不含凭证列、走不了那条路。
     assert good_body["user_id"] == str(uid)
     assert good_body["username"] == "erin"

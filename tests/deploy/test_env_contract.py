@@ -51,6 +51,8 @@ _NON_SETTINGS_ENV: frozenset[str] = frozenset(
         # uvicorn 的 worker 数：由 Dockerfile 的 CMD 直接展开
         # （exec uvicorn ... --workers ${LKM_WEB_WORKERS:-1}），不经过应用配置
         "LKM_WEB_WORKERS",
+        # Dockerfile CMD passes this budget directly to uvicorn.
+        "LKM_WEB_SHUTDOWN_TIMEOUT",
         # Infisical 客户端：core/secrets_bootstrap.py 直读 os.environ（引导期早于 Settings）
         "LKM_INFISICAL_ENABLED",
         "LKM_INFISICAL_REQUIRED",

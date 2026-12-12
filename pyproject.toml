@@ -12,7 +12,7 @@ dependencies = [
     "pydantic-settings>=2.0.0",
     "pyjwt[crypto]>=2.9.0",
     "cryptography>=43.0.0",
-    "httpx>=0.28.0",
+    "httpx[http2]>=0.28.0",
     "cbor2>=5.6.0",
     "strawberry-graphql>=0.263.0",
     "asyncpg>=0.31.0",
@@ -118,7 +118,7 @@ dev = [
 [tool.ruff]
 line-length = 88
 target-version = "py313"
-extend-exclude = ["alembic", "blog_repos"]
+extend-exclude = ["alembic"]
 
 # auth 在 LKM-auth 仓、从 config 目录之外扫描
 [tool.ruff.lint.isort]

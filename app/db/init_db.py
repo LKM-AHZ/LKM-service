@@ -184,6 +184,12 @@ def _sync_additive_schema(conn: Any) -> list[str]:
         for col in table.columns:
             if col.name in have_cols:
                 continue
+            required = table.info.get("required_migration_columns", {})
+            if col.name in required:
+                raise RuntimeError(
+                    f"{table.name}.{col.name} requires explicit migration "
+                    f"{required[col.name]}; run the migrate CLI before startup"
+                )
             if large_existing:
                 raise RuntimeError(
                     f"大表 {table.name} 缺少列 {col.name}；请先用 "

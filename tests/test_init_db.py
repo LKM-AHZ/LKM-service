@@ -11,6 +11,7 @@ from auth.db import init as auth_init_mod
 import app.redis as redis_mod
 from app.config import settings
 from app.db import init_db as init_db_mod
+from app.db import migration_lock
 
 
 @pytest.fixture(autouse=True)
@@ -92,13 +93,13 @@ async def test_lock_serializes_waiting_worker(monkeypatch) -> None:
 
     monkeypatch.setattr(init_db_mod, "_run_upgrade", _fake_ide)
     # 持锁方中途释放，使等待者能抢占
-    original_sleep = init_db_mod.asyncio.sleep
+    original_sleep = migration_lock.asyncio.sleep
 
     async def _release_after_sleep(_d: float) -> None:
         await original_sleep(0)
         await fake.delete(init_db_mod._MIGRATION_LOCK_KEY)
 
-    monkeypatch.setattr(init_db_mod.asyncio, "sleep", _release_after_sleep)
+    monkeypatch.setattr(migration_lock.asyncio, "sleep", _release_after_sleep)
     await init_db_mod.init_db()
     assert ran == 1
 

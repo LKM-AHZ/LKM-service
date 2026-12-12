@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,3 +43,19 @@ async def create(
         actor_id=actor_id,
         target_id=target_id,
     )
+
+
+@dataclass(frozen=True)
+class PushDevice:
+    id: uuid.UUID
+    device_id: str | None
+
+
+async def list_push_devices(db: AsyncSession, user_id: uuid.UUID) -> list[PushDevice]:
+    return await get("notification_writer").list_push_devices(db, user_id)
+
+
+async def send_chat_push(
+    db: AsyncSession, user_id: uuid.UUID, device_id: uuid.UUID, payload: dict[str, Any],
+) -> bool:
+    return await get("notification_writer").send_chat_push(db, user_id, device_id, payload)

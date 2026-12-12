@@ -19,6 +19,8 @@ from app.config import settings
 NAMESPACES: frozenset[str] = frozenset({"auth", "biz", "system"})
 
 # ---- routing_key 常量（业务唯一入口；原 core/jobs.py、core/worker.py 的 RKEY_* 迁此）----
+RKEY_CHAT_REALTIME = "chat.realtime"
+RKEY_CHAT_PUSH = "chat.push"
 RKEY_SEND_CODE = "event.send_code"
 RKEY_SEND_MAGIC = "event.send_magic_link"
 RKEY_NOTIFY = "event.notify_upload"
@@ -65,6 +67,8 @@ TOPIC_EMAIL = _topic("auth", "email")
 TOPIC_USER_EVENTS = _topic("auth", "user.events")
 TOPIC_AUDIT_LOGIN_FAIL = _topic("auth", "audit.login_fail")
 TOPIC_AUDIT_PERMISSION_CHANGE = _topic("auth", "audit.permission_change")
+TOPIC_CHAT = _topic("biz", "chat.realtime")
+TOPIC_CHAT_PUSH = _topic("biz", "chat.push")
 TOPIC_NOTIFY = _topic("biz", "notify.upload")
 TOPIC_POINTS = _topic("biz", "points.apply")
 TOPIC_CONTENT = _topic("biz", "content.events")
@@ -80,6 +84,8 @@ ROUTING_KEY_TOPICS: dict[str, str] = {
     RKEY_USER_SESSION_REVOKE: TOPIC_USER_EVENTS,
     RKEY_AUDIT_LOGIN_FAIL: TOPIC_AUDIT_LOGIN_FAIL,
     RKEY_AUDIT_PERMISSION_CHANGE: TOPIC_AUDIT_PERMISSION_CHANGE,
+    RKEY_CHAT_REALTIME: TOPIC_CHAT,
+    RKEY_CHAT_PUSH: TOPIC_CHAT_PUSH,
     RKEY_NOTIFY: TOPIC_NOTIFY,
     RKEY_POINTS: TOPIC_POINTS,
     RKEY_CONTENT_PUBLISHED: TOPIC_CONTENT,
@@ -109,6 +115,8 @@ class Subscription:
 
 
 # 订阅清单：与部署 worker 进程一一对应（points 三订阅同 topic 实现扇出）。
+SUB_CHAT = Subscription("chat-realtime", TOPIC_CHAT, (RKEY_CHAT_REALTIME,))
+SUB_CHAT_PUSH = Subscription("chat-push", TOPIC_CHAT_PUSH, (RKEY_CHAT_PUSH,))
 SUB_SEND = Subscription("send", TOPIC_EMAIL, (RKEY_SEND_CODE, RKEY_SEND_MAGIC))
 SUB_NOTIFY = Subscription("notify", TOPIC_NOTIFY, (RKEY_NOTIFY,))
 SUB_POINTS_REWARD = Subscription("points-reward", TOPIC_POINTS, (RKEY_POINTS,))
@@ -154,6 +162,8 @@ SUB_AUDIT_PERMISSION = Subscription(
 SUBSCRIPTIONS: dict[str, Subscription] = {
     s.name: s
     for s in (
+        SUB_CHAT,
+        SUB_CHAT_PUSH,
         SUB_SEND,
         SUB_NOTIFY,
         SUB_POINTS_REWARD,

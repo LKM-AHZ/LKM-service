@@ -1,7 +1,7 @@
 """blog 域的仓储子类：把 SQLAlchemy 表达式收在 service 层之外。
 
-基类 :class:`core.db.repository.AsyncRepository` 供通用 CRUD；本文件只放
-**blog 域的领域查询**（star 计数/批量查、评论回复预载、内容行读写、隔离台账、
+基类 :class:`app.db.repository.AsyncRepository` 供通用 CRUD；本文件只放
+**blog 域的领域查询**（star 计数/批量查、评论回复预载、内容与历史版本读写、
 发布用板块 get-or-create），非 blog 用的查询不往这里加。
 """
 
@@ -12,29 +12,27 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
+from app.db.repository import AsyncRepository
 from app.modules.blog.models import (
     BlogComment,
     BlogContent,
-    BlogRepoQuarantine,
+    BlogContentRevision,
     BlogSeries,
     BlogStar,
 )
-from app.db.repository import AsyncRepository
 
 
 class BlogSeriesRepository(AsyncRepository[BlogSeries]):
     model = BlogSeries
 
-    async def get_by_repo_name(self, repo_name: str) -> BlogSeries | None:
-        return await self.get_one(BlogSeries.repo_name == repo_name)
+    async def get_by_slug(self, slug: str) -> BlogSeries | None:
+        return await self.get_one(BlogSeries.slug == slug)
 
-    async def lock_for_delete(
-        self, series_id: uuid.UUID, repo_name: str
-    ) -> BlogSeries | None:
-        """等待仓库锁后重新读取原系列，避免删除已被别人重建的同名仓库。"""
+    async def lock(self, series_id: uuid.UUID) -> BlogSeries | None:
+        """所有系列写操作共用 PG 行锁，锁随外层事务提交或回滚释放。"""
         return await self.db.scalar(
             select(BlogSeries)
-            .where(BlogSeries.id == series_id, BlogSeries.repo_name == repo_name)
+            .where(BlogSeries.id == series_id)
             .with_for_update()
             .execution_options(populate_existing=True)
         )
@@ -134,8 +132,10 @@ class BlogContentRepository(AsyncRepository[BlogContent]):
     model = BlogContent
 
     async def get_row(self, series_id: uuid.UUID, filepath: str) -> BlogContent | None:
-        return await self.get_one(
-            BlogContent.series_id == series_id, BlogContent.path == filepath
+        return await self.db.scalar(
+            select(BlogContent).where(
+                BlogContent.series_id == series_id, BlogContent.path == filepath
+            ).execution_options(populate_existing=True)
         )
 
     async def list_paths(self, series_id: uuid.UUID) -> list[str]:
@@ -147,11 +147,17 @@ class BlogContentRepository(AsyncRepository[BlogContent]):
         return list(rows.all())
 
 
-class BlogRepoQuarantineRepository(AsyncRepository[BlogRepoQuarantine]):
-    model = BlogRepoQuarantine
+class BlogRevisionRepository(AsyncRepository[BlogContentRevision]):
+    model = BlogContentRevision
 
-    async def get_by_repo_name(self, repo_name: str) -> BlogRepoQuarantine | None:
-        return await self.get_one(BlogRepoQuarantine.repo_name == repo_name)
-
-    async def clear_for_repo(self, repo_name: str) -> None:
-        await self.hard_delete_where(BlogRepoQuarantine.repo_name == repo_name)
+    async def list_page(
+        self, content_id: uuid.UUID, *, before: int | None, limit: int
+    ) -> list[BlogContentRevision]:
+        statement = select(BlogContentRevision).where(
+            BlogContentRevision.content_id == content_id
+        )
+        if before is not None:
+            statement = statement.where(BlogContentRevision.version < before)
+        return list((await self.db.scalars(
+            statement.order_by(BlogContentRevision.version.desc()).limit(limit)
+        )).all())

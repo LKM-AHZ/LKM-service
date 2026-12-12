@@ -45,6 +45,8 @@ def test_routing_key_topic_map_covers_all_events() -> None:
         messaging.RKEY_AUDIT_LOGIN_FAIL,
         messaging.RKEY_AUDIT_PERMISSION_CHANGE,
         messaging.RKEY_REVIEW_DIGEST,
+        messaging.RKEY_CHAT_REALTIME,
+        messaging.RKEY_CHAT_PUSH,
     }
     assert set(messaging.ROUTING_KEY_TOPICS) == expected
 
@@ -86,5 +88,4 @@ def test_registry_handlers_registered() -> None:
     assert auth_registry.handlers_for("send")["send_magic_link"]
     assert task_registry.handlers_for("notify")["notify_upload"]
     assert task_registry.handlers_for("jobs")["cleanup_expired_uploads"]
-    assert task_registry.handlers_for("jobs")["reconcile_blog_repos"]
     assert auth_registry.handlers_for("user-invalidate")["invalidate_user_snap"]

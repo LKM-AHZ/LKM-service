@@ -29,7 +29,7 @@ BLOG_TABLE_PLAN = {
         "title",
         "description",
         "cover_url",
-        "repo_name",
+        "slug",
         "status",
         "created_at",
         "updated_at",
@@ -60,19 +60,19 @@ BLOG_TABLE_PLAN = {
         "created_at",
         "updated_at",
     ],
-    "blog_repo_quarantine": [
-        "id",
-        "repo_name",
-        "src_dir",
-        "quarantined_at",
+    "blog_content_revisions": [
+        "content_id", "version", "content", "sha3", "author_id", "message",
         "created_at",
-        "updated_at",
     ],
 }
 
 
 class BlogSeries(UUIDPrimaryKeyMixin, Base):
     __tablename__: str = "blog_series"
+    __table_args__ = (
+        UniqueConstraint("slug", name="uq_blog_series_slug"),
+        {"info": {"required_migration_columns": {"slug": "0007_blog_postgres"}}},
+    )
 
     owner_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, nullable=False
@@ -80,7 +80,7 @@ class BlogSeries(UUIDPrimaryKeyMixin, Base):
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     cover_url: Mapped[str | None] = mapped_column(Text, nullable=True)
-    repo_name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    slug: Mapped[str] = mapped_column(String(100), nullable=False)
     status: Mapped[BlogSeriesStatus] = mapped_column(
         String(20), nullable=False, default=BlogSeriesStatus.ACTIVE
     )
@@ -150,12 +150,7 @@ class BlogComment(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
 
 
 class BlogContent(UUIDPrimaryKeyMixin, Base):
-    """系列仓库内单个文件的正文（DB 为主存储）。
-
-    每 series 下每个 path 一行（UniqueConstraint(series_id, path)），保存当前内容。
-    git 裸仓库降级为版本快照层，文本内容的事实源在此表。``sha3`` 记录内容指纹，
-    供将来 git 快照经 ``git http-backend`` push 时做变更检测/懒回填。
-    """
+    """PostgreSQL 中的当前正文；每个系列路径只有一条当前记录。"""
 
     __tablename__: str = "blog_content"
     __table_args__: tuple[Any, ...] = (
@@ -179,26 +174,19 @@ class BlogContent(UUIDPrimaryKeyMixin, Base):
     series: Mapped[BlogSeries] = relationship()
 
 
-class BlogRepoQuarantine(UUIDPrimaryKeyMixin, Base):
-    """被周对账隔离的孤儿 git 仓库台账（隔离=仅入库不移动目录）。
+class BlogContentRevision(Base):
+    """追加式正文历史；恢复旧版本也会写入新的版本号。"""
 
-    repo_name 对应 ``<repo_name>.git``；src_dir 记录隔离前绝对路径便于恢复。
-    对账按 quarantined_at 年龄超阈值才物理删除目录。delete_series 正常删仓库时同步清行。
-    """
+    __tablename__: str = "blog_content_revisions"
 
-    __tablename__: str = "blog_repo_quarantine"
-    __table_args__: tuple[Any, ...] = (
-        UniqueConstraint("repo_name", name="uq_blog_repo_quarantine_repo_name"),
+    content_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("blog_content.id", ondelete="CASCADE"), primary_key=True
     )
-
-    repo_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    src_dir: Mapped[str] = mapped_column(String(500), nullable=False)
-    quarantined_at: Mapped[datetime.datetime] = mapped_column(
-        UTCDateTime, nullable=False, default=now_iso
-    )
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    sha3: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    author_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    message: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
-    )
-    updated_at: Mapped[datetime.datetime] = mapped_column(
-        UTCDateTime, nullable=False, default=now_iso, onupdate=now_iso
     )

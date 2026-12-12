@@ -11,11 +11,11 @@ from contextlib import suppress
 
 import pytest
 from auth import redis as redis_core
+from auth.err import BizError
 from auth.errors import AuthErr
 from auth.redis_limiter import RedisRateLimiter
 from redis.asyncio import Redis
 
-from app.err import BizError
 
 pytestmark = pytest.mark.integration
 

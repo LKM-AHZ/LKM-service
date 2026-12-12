@@ -182,6 +182,12 @@ async def create_invite(
     inviter_id: uuid.UUID,
     payload: InviteCreateRequest,
 ) -> dict[str, Any]:
+    from app.config import settings
+    if settings.chat_transport == "centrifugo":
+        from app.modules.chat.message_service import identity, require_member
+        await require_member(db, payload.room_id, await identity(inviter_id), lock=True)
+        if payload.role != 0:
+            raise BizError(CommonErr.INVALID_INPUT, "Invites cannot grant administrative roles")
     if payload.user_id == inviter_id:
         raise BizError(CommonErr.INVALID_INPUT, "不能邀请自己")
     invitee = await chat_identity_port.profiles_by_user_ids(
@@ -263,6 +269,10 @@ async def respond_invite(
     )
     if invite is None:
         raise BizError(CommonErr.NOT_FOUND, "没有待处理的邀请")
+    from app.config import settings
+    if accept and settings.chat_transport == "centrifugo":
+        from app.modules.chat.room_service import join_room
+        await join_room(db, room_id, invitee_id)
     invite.status = "accepted" if accept else "declined"
     invite.responded_at = now_iso()
     await db.flush()
@@ -747,34 +757,25 @@ async def index_messages(
     db: AsyncSession, account_id: uuid.UUID, rows: list[IndexMessageIn]
 ) -> int:
     """把客户端同步到的明文消息写入搜索索引（幂等 upsert）。"""
+    from sqlalchemy.dialects.postgresql import insert
+    from app.config import settings
     for payload in rows:
-        row = await db.scalar(
-            select(ChatMessageIndex).where(
-                ChatMessageIndex.account_id == account_id,
-                ChatMessageIndex.room_id == payload.room_id,
-                ChatMessageIndex.message_id == payload.message_id,
-            )
-        )
-        if row is None:
-            db.add(
-                ChatMessageIndex(
-                    account_id=account_id,
-                    room_id=payload.room_id,
-                    message_id=payload.message_id,
-                    sender_uid=payload.sender_uid,
-                    content=payload.content,
-                    sent_at=payload.sent_at,
-                    message_json=payload.message,
-                    room_json=payload.room,
-                )
-            )
-        else:
-            row.sender_uid = payload.sender_uid
-            row.content = payload.content
-            row.sent_at = payload.sent_at
-            row.message_json = payload.message
-            if payload.room is not None:
-                row.room_json = payload.room
+        if settings.chat_transport == "centrifugo":
+            from app.modules.chat.message_service import identity, require_member
+            from app.modules.chat.models import ChatMessage
+            uid = await identity(account_id)
+            await require_member(db, payload.room_id, uid, lock=True)
+            message = await db.get(ChatMessage, payload.message_id)
+            if not message or message.room_id != payload.room_id or message.deleted_at or uid in (message.hidden_for or []):
+                continue
+        values = dict(account_id=account_id, room_id=payload.room_id,
+            message_id=payload.message_id, sender_uid=payload.sender_uid,
+            content=payload.content, sent_at=payload.sent_at,
+            message_json=payload.message, room_json=payload.room, updated_at=now_iso())
+        statement = insert(ChatMessageIndex).values(**values)
+        updates = {k: v for k, v in values.items() if k != "room_json" or payload.room is not None}
+        await db.execute(statement.on_conflict_do_update(
+            constraint="uq_chat_message_index_slot", set_=updates))
     await db.flush()
     return len(rows)
 
@@ -810,8 +811,21 @@ async def list_pins(
     *,
     include_expired: bool,
     take: int = 100,
+    account_id: uuid.UUID | None = None,
 ) -> list[dict[str, Any]]:
     where = [ChatMessagePin.room_id == room_id]
+    from app.config import settings
+    if settings.chat_transport == "centrifugo":
+        if account_id is None:
+            raise BizError(CommonErr.FORBIDDEN)
+        from app.modules.chat.message_service import identity
+        from app.modules.chat.models import ChatMessage
+        from sqlalchemy import cast
+        from sqlalchemy.dialects.postgresql import JSONB
+        uid = await identity(account_id)
+        where.append(ChatMessagePin.message_id.in_(select(ChatMessage.id).where(
+            ChatMessage.room_id == room_id, ChatMessage.deleted_at.is_(None),
+            ~cast(ChatMessage.hidden_for, JSONB).contains([uid]))))
     if not include_expired:
         where.append(
             or_(
@@ -907,6 +921,20 @@ async def search_messages(
         ChatMessageIndex.account_id == account_id,
         ChatMessageIndex.content.ilike(f"%{query}%"),
     ]
+    from app.config import settings
+    if settings.chat_transport == "centrifugo":
+        from app.modules.chat.models import ChatMember, ChatMessage, ChatRoom
+        from app.modules.chat.message_service import identity
+        from sqlalchemy import cast
+        from sqlalchemy.dialects.postgresql import JSONB
+        uid = await identity(account_id)
+        where.append(ChatMessageIndex.message_id.in_(select(ChatMessage.id).where(
+            ChatMessage.deleted_at.is_(None),
+            ~cast(ChatMessage.hidden_for, JSONB).contains([uid]))))
+        where.append(ChatMessageIndex.room_id.in_(select(ChatMember.room_id)
+            .join(ChatRoom, ChatRoom.id == ChatMember.room_id).where(
+                ChatMember.user_id == account_id, ChatMember.left_at.is_(None),
+                ChatRoom.deleted_at.is_(None))))
     if room_ids:
         where.append(ChatMessageIndex.room_id.in_(room_ids))
     if sender:

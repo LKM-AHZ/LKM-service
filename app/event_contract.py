@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from app.bus.topics import (
+    RKEY_CHAT_REALTIME,
+    RKEY_CHAT_PUSH,
     RKEY_ANALYTICS,
     RKEY_AUDIT_LOGIN_FAIL,
     RKEY_AUDIT_PERMISSION_CHANGE,
@@ -106,6 +108,9 @@ def _cron(fn: str, routing_key: str) -> EventContract:
 EVENT_CONTRACTS: dict[str, EventContract] = {
     c.fn: c
     for c in (
+        EventContract("publish_chat_realtime", (RKEY_CHAT_REALTIME,),
+            (Arg("room_id", "str"), Arg("event", "str"), Arg("payload_json", "str"))),
+        EventContract("push_chat_message", (RKEY_CHAT_PUSH,), (Arg("message_id", "str"),)),
         # ---- auth 进程发布 ----
         EventContract(
             "send_code",
@@ -173,7 +178,6 @@ EVENT_CONTRACTS: dict[str, EventContract] = {
         _cron("purge_stale_view_logs", RKEY_CLEANUP),
         _cron("expire_exam_attempts", RKEY_CLEANUP),
         _cron("fanout_feed_items", RKEY_RECONCILE),
-        _cron("reconcile_blog_repos", RKEY_RECONCILE),
         _cron("reconcile_content_counts", RKEY_RECONCILE),
         _cron("reconcile_content_counts_full", RKEY_RECONCILE),
         _cron("expire_qa_bounties", RKEY_CLEANUP),

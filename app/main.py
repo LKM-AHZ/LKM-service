@@ -161,7 +161,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 #: 无请求体的写接口（点赞、订阅、删除等）按真实语义只接受空 body。
 #: FastAPI 不拒绝多余 body，但 Prism 等按契约校验的工具会拒收未声明的非空 body；
 #: 这里显式声明空对象，不再假装接受任意字段。真正读取 body 的端点（GraphQL、
-#: 桶通知 webhook、git smart HTTP、以及各模块的带字段模型）都有自己的 requestBody。
+#: 桶通知 webhook 以及各模块的带字段模型）都有自己的 requestBody。
 _EMPTY_JSON_BODY: dict[str, Any] = {
     "required": False,
     "content": {
@@ -299,7 +299,7 @@ def create_app() -> FastAPI:
 
 async def _on_err(_request: Request, exc: Exception) -> JSONResponse:
     _, errcode, detail = map_err(exc)
-    # BizError 可携带响应头（如 git smart-HTTP 401 的 WWW-Authenticate 挑战头）；其它异常
+    # BizError 可携带响应头（如认证挑战头）；其它异常
     # 类型没有该属性 → None，resp_json 自会按状态码补 Retry-After。
     return resp_json(errcode, detail=detail, headers=getattr(exc, "headers", None))
 

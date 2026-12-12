@@ -2,36 +2,39 @@ import hashlib
 import uuid
 from typing import Any
 
-from app.modules.blog import git_svc
-from app.modules.blog.errors import BlogErr
-from app.modules.blog.locks import repo_lock, run_repo_write
-from app.modules.blog.models import (
-    BlogComment,
-    BlogContent,
-    BlogSeries,
-)
-from app.modules.blog.repository import (
-    BlogCommentRepository,
-    BlogContentRepository,
-    BlogRepoQuarantineRepository,
-    BlogSeriesRepository,
-    BlogStarRepository,
-)
-from app.modules.blog.schemas import (
-    BlogCommentCreate,
-    BlogCommentInfo,
-    BlogSeriesCreate,
-    BlogSeriesDetail,
-    BlogSeriesInfo,
-    BlogSeriesUpdate,
-    BlogStarStatus,
-)
 from app.common import PageData, paginate_offset, paginate_pages
 from app.contracts import ProfileInfo, profile_info_from_snap
 from app.db.base import now_iso
 from app.db.repo import get_or_raise
 from app.db.repository import DbSession
 from app.err import BizError, CommonErr
+from app.modules.blog.errors import BlogErr
+from app.modules.blog.frontmatter import parse_frontmatter
+from app.modules.blog.models import (
+    BlogComment,
+    BlogContent,
+    BlogContentRevision,
+    BlogSeries,
+)
+from app.modules.blog.repository import (
+    BlogCommentRepository,
+    BlogContentRepository,
+    BlogRevisionRepository,
+    BlogSeriesRepository,
+    BlogStarRepository,
+)
+from app.modules.blog.schemas import (
+    BlogCommentCreate,
+    BlogCommentInfo,
+    BlogFileInfo,
+    BlogRevisionDetail,
+    BlogRevisionInfo,
+    BlogSeriesCreate,
+    BlogSeriesDetail,
+    BlogSeriesInfo,
+    BlogSeriesUpdate,
+    BlogStarStatus,
+)
 from app.ports import content as content_port
 from app.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
 
@@ -101,17 +104,12 @@ def _sha3(content: str) -> str:
     return hashlib.sha3_256(content.encode("utf-8")).hexdigest()
 
 
-# 文件树中间节点：name→(嵌套子树 dict | "__BLOB__" 终端标记)，与 git_svc.TreeNode 同构
+# 文件树中间节点：name → 子树或文件标记。
 _FileTreeNode = dict[str, "_FileTreeNode | str"]
 
 
 def _paths_to_file_tree(paths: list[str]) -> list[dict[str, Any]]:
-    """由文件的路径列表构建嵌套文件树，结构与原 git ``ls-tree`` 输出一致。
-
-    返回节点形如 ``{"name", "type", "children"?}``：目录 type=tree 带 children，
-    文件 type=blob；目录/文件同级按 name 排序。复用与 ``git_svc.TreeNode`` 同构的
-    中间结构以通过严格类型检查。
-    """
+    """由数据库路径构造文件树，保留现有 tree/blob 接口形状。"""
     root: _FileTreeNode = {}
 
     def _ensure(node: _FileTreeNode, parts: list[str]) -> None:
@@ -164,23 +162,15 @@ async def _get_content_row(
 async def create_series(
     db: DbSession, user_id: uuid.UUID, info: BlogSeriesCreate
 ) -> BlogSeriesInfo:
-    git_svc.validate_repo_name(info.repo_name)
-    async with repo_lock(info.repo_name):
-        repo = BlogSeriesRepository(db)
-        if await repo.get_by_repo_name(info.repo_name):
-            raise BizError(CommonErr.INVALID_INPUT, "Repository name already taken")
-
-        await run_repo_write(git_svc.init_bare_repo, info.repo_name)
-        # 同名旧仓库的隔离期限不适用于新目录。对账在锁内复查原台账行。
-        await BlogRepoQuarantineRepository(db).clear_for_repo(info.repo_name)
-        series = await repo.create(
-            owner_id=user_id,
-            title=info.title,
-            description=info.description,
-            cover_url=info.cover_url,
-            repo_name=info.repo_name,
-        )
-        return _series_to_info(series)
+    repo = BlogSeriesRepository(db)
+    slug = info.slug or uuid.uuid4().hex
+    if await repo.get_by_slug(slug):
+        raise BizError(BlogErr.SLUG_TAKEN)
+    series = await repo.create(
+        owner_id=user_id, title=info.title, description=info.description,
+        cover_url=info.cover_url, slug=slug,
+    )
+    return _series_to_info(series)
 
 
 async def list_series(
@@ -247,14 +237,7 @@ async def get_series(
 async def update_series(
     db: DbSession, series_id: uuid.UUID, user_id: uuid.UUID, info: BlogSeriesUpdate
 ) -> BlogSeriesInfo:
-    series = await get_or_raise(
-        db,
-        BlogSeries,
-        BlogErr.SERIES_NOT_FOUND,
-        BlogSeries.id == series_id,
-    )
-    if series.owner_id != user_id:
-        raise BizError(CommonErr.FORBIDDEN)
+    series = await _lock_series(db, series_id, user_id)
 
     if info.title is not None:
         series.title = info.title
@@ -273,29 +256,10 @@ async def update_series(
 async def delete_series(
     db: DbSession, series_id: uuid.UUID, user_id: uuid.UUID, as_admin: bool = False
 ) -> uuid.UUID:
-    series = await get_or_raise(
-        db,
-        BlogSeries,
-        BlogErr.SERIES_NOT_FOUND,
-        BlogSeries.id == series_id,
-    )
-    if not as_admin and series.owner_id != user_id:
-        raise BizError(CommonErr.FORBIDDEN)
-
-    repo_name = series.repo_name
-    async with repo_lock(repo_name):
-        repo = BlogSeriesRepository(db)
-        current = await repo.lock_for_delete(series_id, repo_name)
-        if current is None:
-            raise BizError(BlogErr.SERIES_NOT_FOUND)
-        if not as_admin and current.owner_id != user_id:
-            raise BizError(CommonErr.FORBIDDEN)
-        owner_id = current.owner_id
-        # 先 flush 系列和隔离台账，数据库操作失败时不触碰目录。
-        await BlogRepoQuarantineRepository(db).clear_for_repo(repo_name)
-        await repo.delete(current)
-        await run_repo_write(git_svc.delete_repo, repo_name)
-        return owner_id
+    series = await _lock_series(db, series_id, user_id, as_admin=as_admin)
+    owner_id = series.owner_id
+    await BlogSeriesRepository(db).delete(series)
+    return owner_id
 
 
 async def toggle_star(
@@ -404,59 +368,139 @@ async def delete_comment(
 # ---- files ----
 
 
+def _filepath(value: str) -> str:
+    if (not value or len(value) > 500 or value.startswith("/")
+            or "\\" in value or any(ord(c) < 32 for c in value)
+            or any(part in {"", ".", ".."} for part in value.split("/"))):
+        raise BizError(CommonErr.INVALID_INPUT, "Invalid blog file path")
+    return value
+
+
+async def _lock_series(
+    db: DbSession, series_id: uuid.UUID, user_id: uuid.UUID,
+    *, as_admin: bool = False,
+) -> BlogSeries:
+    series = await BlogSeriesRepository(db).lock(series_id)
+    if series is None:
+        raise BizError(BlogErr.SERIES_NOT_FOUND)
+    if not as_admin and series.owner_id != user_id:
+        raise BizError(CommonErr.FORBIDDEN)
+    return series
+
+
+def _file_info(row: BlogContent) -> BlogFileInfo:
+    return BlogFileInfo(filepath=row.path, content=row.content,
+                        version=row.version, updated_at=row.updated_at)
+
+
 async def get_file_content(
     db: DbSession, series_id: uuid.UUID, filepath: str
 ) -> dict[str, Any]:
     await get_or_raise(
-        db,
-        BlogSeries,
-        BlogErr.SERIES_NOT_FOUND,
-        BlogSeries.id == series_id,
+        db, BlogSeries, BlogErr.SERIES_NOT_FOUND, BlogSeries.id == series_id
     )
-    filepath = filepath.lstrip("/") or filepath
-    row = await _get_content_row(db, series_id, filepath)
-    return {"filepath": row.path, "content": row.content}
+    row = await _get_content_row(db, series_id, _filepath(filepath))
+    return _file_info(row).model_dump()
+
+
+async def get_owned_file(
+    db: DbSession, series_id: uuid.UUID, user_id: uuid.UUID, filepath: str
+) -> BlogFileInfo:
+    # 编辑读走主库，与保存使用同一个版本号。
+    await _lock_series(db, series_id, user_id)
+    return _file_info(await _get_content_row(db, series_id, _filepath(filepath)))
+
+
+async def _save_content(
+    db: DbSession, series: BlogSeries, user_id: uuid.UUID, filepath: str,
+    content: str, message: str | None, base_version: int,
+    *, force_revision: bool = False,
+) -> BlogFileInfo:
+    filepath = _filepath(filepath)
+    if len(content.encode("utf-8")) > 2 * 1024 * 1024:
+        raise BizError(CommonErr.INVALID_INPUT, "Blog file exceeds 2 MiB")
+    if message is not None and len(message) > 1000:
+        raise BizError(CommonErr.INVALID_INPUT)
+    repo = BlogContentRepository(db)
+    row = await repo.get_row(series.id, filepath)
+    current = row.version if row else 0
+    if base_version < 0 or base_version != current:
+        raise BizError(BlogErr.VERSION_CONFLICT)
+    digest = _sha3(content)
+    if row is None:
+        row = BlogContent(series_id=series.id, path=filepath, content=content,
+                          sha3=digest, version=1)
+        db.add(row)
+        await db.flush()
+    else:
+        # Existing PG data has only its current revision; never invent lost history.
+        if await db.get(BlogContentRevision, (row.id, row.version)) is None:
+            db.add(BlogContentRevision(
+                content_id=row.id, version=row.version, content=row.content,
+                sha3=row.sha3, author_id=None, message="PostgreSQL baseline",
+                created_at=row.updated_at,
+            ))
+            await db.flush()
+        if row.content == content and not force_revision:
+            return _file_info(row)
+        row.content, row.sha3 = content, digest
+        row.version += 1
+        row.updated_at = now_iso()
+    db.add(BlogContentRevision(
+        content_id=row.id, version=row.version, content=row.content,
+        sha3=row.sha3, author_id=user_id, message=message,
+        created_at=row.updated_at,
+    ))
+    series.updated_at = row.updated_at
+    await db.flush()
+    return _file_info(row)
 
 
 async def write_series_file(
-    db: DbSession,
-    series_id: uuid.UUID,
-    user_id: uuid.UUID,
-    filepath: str,
-    content: str,
-    message: str | None = None,
-) -> None:
-    series = await get_or_raise(
-        db,
-        BlogSeries,
-        BlogErr.SERIES_NOT_FOUND,
-        BlogSeries.id == series_id,
+    db: DbSession, series_id: uuid.UUID, user_id: uuid.UUID,
+    filepath: str, content: str, message: str | None = None,
+    *, base_version: int,
+) -> BlogFileInfo:
+    series = await _lock_series(db, series_id, user_id)
+    return await _save_content(
+        db, series, user_id, filepath, content, message, base_version
     )
-    if series.owner_id != user_id:
-        raise BizError(CommonErr.FORBIDDEN)
 
-    filepath = filepath.lstrip("/") or filepath
-    repo = BlogContentRepository(db)
-    row = await repo.get_row(series_id, filepath)
-    new_sha = _sha3(content)
-    if row is None:
-        row = BlogContent(
-            series_id=series_id,
-            path=filepath,
-            content=content,
-            sha3=new_sha,
-            version=1,
-        )
-        await repo.add(row)
-    else:
-        if row.sha3 != new_sha:
-            row.content = content
-            row.sha3 = new_sha
-            row.version = row.version + 1
-            row.updated_at = now_iso()
 
-    series.updated_at = now_iso()
-    await repo.flush()
+async def list_file_revisions(
+    db: DbSession, series_id: uuid.UUID, user_id: uuid.UUID, filepath: str,
+    *, before: int | None = None, limit: int = 20,
+) -> list[BlogRevisionInfo]:
+    await _lock_series(db, series_id, user_id)
+    row = await _get_content_row(db, series_id, _filepath(filepath))
+    rows = await BlogRevisionRepository(db).list_page(
+        row.id, before=before, limit=max(1, min(limit, 100))
+    )
+    return [BlogRevisionInfo.model_validate(revision) for revision in rows]
+
+
+async def get_file_revision(
+    db: DbSession, series_id: uuid.UUID, user_id: uuid.UUID,
+    filepath: str, version: int,
+) -> BlogRevisionDetail:
+    await _lock_series(db, series_id, user_id)
+    row = await _get_content_row(db, series_id, _filepath(filepath))
+    revision = await db.get(BlogContentRevision, (row.id, version))
+    if revision is None:
+        raise BizError(BlogErr.REVISION_NOT_FOUND)
+    return BlogRevisionDetail.model_validate(revision)
+
+
+async def restore_file_revision(
+    db: DbSession, series_id: uuid.UUID, user_id: uuid.UUID,
+    filepath: str, version: int, base_version: int,
+) -> BlogFileInfo:
+    series = await _lock_series(db, series_id, user_id)
+    revision = await get_file_revision(db, series_id, user_id, filepath, version)
+    return await _save_content(
+        db, series, user_id, filepath, revision.content,
+        f"Restore revision {version}", base_version, force_revision=True,
+    )
 
 
 # ---- publish ----
@@ -476,21 +520,19 @@ async def publish_series_file(
     user_id: uuid.UUID,
     filepath: str,
     override: dict[str, Any] | None = None,
+    *, base_version: int,
 ) -> uuid.UUID:
     """把 series 指定 MDX 读出来、解析 frontmatter、落库为 content_items（blog_post，幂等更新）。
 
     返回统一内容项 id；category 前端自由标签映射为 boards（get-or-create）。
     """
-    series = await get_or_raise(
-        db, BlogSeries, BlogErr.SERIES_NOT_FOUND, BlogSeries.id == series_id
-    )
-    if series.owner_id != user_id:
-        raise BizError(CommonErr.FORBIDDEN)
-
-    filepath = filepath.lstrip("/") or filepath
+    await _lock_series(db, series_id, user_id)
+    filepath = _filepath(filepath)
     row = await _get_content_row(db, series_id, filepath)
+    if row.version != base_version:
+        raise BizError(BlogErr.VERSION_CONFLICT)
     content = row.content
-    fm = git_svc.parse_frontmatter(content)
+    fm = parse_frontmatter(content)
     override = override or {}
 
     raw_slug = override.get("slug") or fm.get("slug") or filepath.split("/")[-1]

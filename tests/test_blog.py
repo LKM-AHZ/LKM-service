@@ -1,9 +1,4 @@
-import asyncio
-import os
 import uuid
-from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -35,7 +30,6 @@ from app.modules.blog.service import (
 from auth.schemas import ProfileUpdate
 from auth.security import create_access_token, hashpwd
 from auth.service import update_profile
-from app.config import settings
 from app.err import BizError, CommonErr
 
 
@@ -66,14 +60,6 @@ async def _auth_seam_for_http(auth_seam_fused) -> None:
 _MISSING_ID = uuid.UUID("00000000-0000-7000-8000-000000000999")
 
 
-@pytest.fixture
-def blog_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[str]:
-    path = str(tmp_path / "blog_repos")
-    monkeypatch.setattr(settings, "blog_repo_dir", path)
-    yield path
-    monkeypatch.setattr(settings, "blog_repo_dir", "blog_repos")
-
-
 # ---- helpers ----
 
 
@@ -96,13 +82,13 @@ async def _user(
 
 
 async def _series(
-    db: AsyncSession, user_id: uuid.UUID, repo_name: str = "my-blog"
+    db: AsyncSession, user_id: uuid.UUID, slug: str = "my-blog"
 ) -> BlogSeriesInfo:
     return await create_series(
         db,
         user_id,
         BlogSeriesCreate(
-            title="My Blog", description="A test blog series", repo_name=repo_name
+            title="My Blog", description="A test blog series", slug=slug
         ),
     )
 
@@ -124,42 +110,7 @@ async def _run_graphql(
 
 
 class TestBlogSeries:
-    async def should_clear_stale_quarantine_on_recreation(self, db, blog_dir):
-        from app.modules.blog.models import BlogRepoQuarantine
-
-        user_id = await _user(db)
-        db.add(BlogRepoQuarantine(
-            repo_name="recreated",
-            src_dir=os.path.join(blog_dir, "recreated.git"),
-            quarantined_at=datetime.now(UTC) - timedelta(days=14),
-        ))
-        await db.flush()
-        await _series(db, user_id, repo_name="recreated")
-        assert await db.scalar(select(BlogRepoQuarantine.id)) is None
-
-    async def should_lock_init_and_removal_with_the_push_key(
-        self, db, blog_dir, monkeypatch
-    ):
-        from app.modules.blog import service
-        from app.modules.blog.locks import repo_lock, run_repo_write
-
-        observed = []
-
-        async def write_while_locked(fn, name):
-            with pytest.raises(BizError) as exc:
-                async with repo_lock(name, wait_s=0):
-                    pytest.fail("push could enter during a filesystem write")
-            assert exc.value.errcode == CommonErr.TIMEOUT
-            observed.append(fn.__name__)
-            return await run_repo_write(fn, name)
-
-        monkeypatch.setattr(service, "run_repo_write", write_while_locked)
-        owner = await _user(db)
-        series = await _series(db, owner, "serialized")
-        await delete_series(db, series.id, owner)
-        assert observed == ["init_bare_repo", "delete_repo"]
-
-    async def should_create_series(self, db: AsyncSession, blog_dir: str) -> None:
+    async def should_create_series(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
@@ -169,32 +120,28 @@ class TestBlogSeries:
         assert series.status == BlogSeriesStatus.ACTIVE
         assert series.star_count == 0
         assert not series.is_starred
-        # verify bare repo on disk
-        assert await asyncio.to_thread(
-            os.path.isdir, os.path.join(blog_dir, "my-blog.git")
-        )
 
-    async def should_reject_duplicate_repo_name(
-        self, db: AsyncSession, blog_dir: str
+    async def should_reject_duplicate_slug(
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
-        await _series(db, user_id=user_id, repo_name="taken")
+        await _series(db, user_id=user_id, slug="taken")
 
         with pytest.raises(BizError) as exc:
-            await _series(db, user_id=user_id, repo_name="taken")
+            await _series(db, user_id=user_id, slug="taken")
 
-        assert exc.value.errcode == CommonErr.INVALID_INPUT
+        assert exc.value.errcode == BlogErr.SLUG_TAKEN
 
-    async def should_list_series(self, db: AsyncSession, blog_dir: str) -> None:
+    async def should_list_series(self, db: AsyncSession) -> None:
         user_id = await _user(db)
-        await _series(db, user_id=user_id, repo_name="blog-a")
-        await _series(db, user_id=user_id, repo_name="blog-b")
+        await _series(db, user_id=user_id, slug="blog-a")
+        await _series(db, user_id=user_id, slug="blog-b")
 
         items = await list_series(db)
         assert items.total == 2
 
     async def should_list_series_with_star_info(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
@@ -204,7 +151,7 @@ class TestBlogSeries:
         assert res.items[0].star_count == 1
         assert res.items[0].is_starred
 
-    async def should_list_series_guest(self, db: AsyncSession, blog_dir: str) -> None:
+    async def should_list_series_guest(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
@@ -213,22 +160,22 @@ class TestBlogSeries:
         assert res.items[0].star_count == 1
         assert not res.items[0].is_starred
 
-    async def should_get_series(self, db: AsyncSession, blog_dir: str) -> None:
+    async def should_get_series(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
         detail = await get_series(db, series.id)
         assert detail.id == series.id
-        assert detail.file_tree is None  # empty repo
+        assert detail.file_tree is None  # empty series
 
     async def should_get_series_with_file_tree(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
-        await write_series_file(db, series.id, user_id, "README.md", "# Hello")
-        await write_series_file(db, series.id, user_id, "posts/2026-01-01.md", "# Post")
+        await write_series_file(db, series.id, user_id, "README.md", "# Hello", base_version=0)
+        await write_series_file(db, series.id, user_id, "posts/2026-01-01.md", "# Post", base_version=0)
 
         detail = await get_series(db, series.id)
         assert detail.file_tree is not None
@@ -240,7 +187,7 @@ class TestBlogSeries:
 
         assert exc.value.errcode == BlogErr.SERIES_NOT_FOUND
 
-    async def should_update_series(self, db: AsyncSession, blog_dir: str) -> None:
+    async def should_update_series(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
@@ -254,7 +201,7 @@ class TestBlogSeries:
         assert updated.description == "New desc"
 
     async def should_reject_update_by_non_owner(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         other = await _user(db, username="bob", email="bob@bob.com")
@@ -265,7 +212,7 @@ class TestBlogSeries:
 
         assert exc.value.errcode == CommonErr.FORBIDDEN
 
-    async def should_delete_series(self, db: AsyncSession, blog_dir: str) -> None:
+    async def should_delete_series(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
@@ -274,13 +221,9 @@ class TestBlogSeries:
         with pytest.raises(BizError) as exc:
             await get_series(db, series.id)
         assert exc.value.errcode == BlogErr.SERIES_NOT_FOUND
-        # repo physically removed
-        assert not await asyncio.to_thread(
-            os.path.exists, os.path.join(blog_dir, "my-blog.git")
-        )
 
     async def should_reject_delete_by_non_owner(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         other = await _user(db, username="bob", email="bob@bob.com")
@@ -291,36 +234,11 @@ class TestBlogSeries:
 
         assert exc.value.errcode == CommonErr.FORBIDDEN
 
-    async def should_clean_quarantine_on_delete(
-        self, db: AsyncSession, blog_dir: str
-    ) -> None:
-        from app.modules.blog.models import BlogRepoQuarantine
-
-        user_id = await _user(db)
-        series = await _series(db, user_id=user_id)
-        # 预置一条隔离记录
-        db.add(
-            BlogRepoQuarantine(
-                repo_name=series.repo_name,
-                src_dir=os.path.join(blog_dir, f"{series.repo_name}.git"),
-                quarantined_at=__import__("datetime").datetime.now(
-                    __import__("datetime").timezone.utc
-                ),
-            )
-        )
-        await db.flush()
-
-        await delete_series(db, series.id, user_id)
-
-        rows = (await db.execute(select(BlogRepoQuarantine))).scalars().all()
-        assert rows == []
-
-
 # ---- stars ----
 
 
 class TestBlogStars:
-    async def should_star_and_unstar(self, db: AsyncSession, blog_dir: str) -> None:
+    async def should_star_and_unstar(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
@@ -338,7 +256,7 @@ class TestBlogStars:
         assert exc.value.errcode == BlogErr.SERIES_NOT_FOUND
 
     async def should_count_stars_correctly(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         other = await _user(db, username="bob", email="bob@bob.com")
@@ -372,7 +290,7 @@ async def _user_nick(
 
 class TestBlogProfileInfoBlankPreservedFromSeam:
     async def test_comment_profile_blank_nickname_stays_none_not_username(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         """不经 seam 时(bug 前)会 username 回退；现 raw nickname 空白 → ProfileInfo.nickname
         is None（blank-when-unset 拜 M3.A raw-nickname 所赐保持）—— 绝不落成 username。"""
@@ -388,7 +306,7 @@ class TestBlogProfileInfoBlankPreservedFromSeam:
         assert comment.user_id == commenter
 
     async def test_comment_profile_nickname_set_is_verbatim(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         owner = await _user_nick(db, "ownerx", nickname="主理人")
         commenter = await _user_nick(db, "writer", nickname="写手昵称")
@@ -407,7 +325,7 @@ class TestBlogProfileInfoBlankPreservedFromSeam:
 
 
 class TestBlogComments:
-    async def should_create_comment(self, db: AsyncSession, blog_dir: str) -> None:
+    async def should_create_comment(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
@@ -419,7 +337,7 @@ class TestBlogComments:
         assert comment.parent_id is None
         assert comment.replies == []
 
-    async def should_create_reply(self, db: AsyncSession, blog_dir: str) -> None:
+    async def should_create_reply(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
         parent = await create_comment(
@@ -435,7 +353,7 @@ class TestBlogComments:
         assert reply.parent_id == parent.id
 
     async def should_list_threaded_comments(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
@@ -467,7 +385,7 @@ class TestBlogComments:
         assert exc.value.errcode == BlogErr.SERIES_NOT_FOUND
 
     async def should_reject_reply_to_nonexistent_parent(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
@@ -482,11 +400,11 @@ class TestBlogComments:
         assert exc.value.errcode == CommonErr.INVALID_INPUT
 
     async def should_reject_reply_parent_in_different_series(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
-        s1 = await _series(db, user_id=user_id, repo_name="blog-1")
-        s2 = await _series(db, user_id=user_id, repo_name="blog-2")
+        s1 = await _series(db, user_id=user_id, slug="blog-1")
+        s2 = await _series(db, user_id=user_id, slug="blog-2")
 
         c1 = await create_comment(
             db, s1.id, user_id, BlogCommentCreate(content="S1 comment")
@@ -501,7 +419,7 @@ class TestBlogComments:
             )
         assert exc.value.errcode == CommonErr.INVALID_INPUT
 
-    async def should_delete_comment(self, db: AsyncSession, blog_dir: str) -> None:
+    async def should_delete_comment(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
         comment = await create_comment(
@@ -512,7 +430,7 @@ class TestBlogComments:
         assert await list_comments(db, series.id) == []
 
     async def should_cascade_delete_replies(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
@@ -527,7 +445,7 @@ class TestBlogComments:
         assert await list_comments(db, series.id) == []
 
     async def should_reject_delete_comment_wrong_user(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         other = await _user(db, username="bob", email="bob@bob.com")
@@ -541,7 +459,7 @@ class TestBlogComments:
         assert exc.value.errcode == CommonErr.FORBIDDEN
 
     async def should_reject_delete_nonexistent_comment(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
@@ -551,7 +469,7 @@ class TestBlogComments:
         assert exc.value.errcode == BlogErr.COMMENT_NOT_FOUND
 
     async def should_show_comment_with_profile(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         await update_profile(db, user_id, ProfileUpdate(nickname="Alice"))
@@ -569,10 +487,10 @@ class TestBlogComments:
 
 
 class TestBlogFiles:
-    async def should_read_file_from_db(self, db: AsyncSession, blog_dir: str) -> None:
+    async def should_read_file_from_db(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
-        await write_series_file(db, series.id, user_id, "README.md", "# Hello World\n")
+        await write_series_file(db, series.id, user_id, "README.md", "# Hello World\n", base_version=0)
 
         result = await get_file_content(db, series.id, "README.md")
         assert result["filepath"] == "README.md"
@@ -583,21 +501,22 @@ class TestBlogFiles:
             await get_file_content(db, _MISSING_ID, "README.md")
         assert exc.value.errcode == BlogErr.SERIES_NOT_FOUND
 
-    async def should_reject_missing_file(self, db: AsyncSession, blog_dir: str) -> None:
+    async def should_reject_missing_file(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
-        await write_series_file(db, series.id, user_id, "README.md", "# Hi")
+        await write_series_file(db, series.id, user_id, "README.md", "# Hi", base_version=0)
 
-        # 未写入（含路径穿越形态）的文件：DB 精确匹配不到 → FILE_NOT_FOUND
+        # 非法路径在查询数据库之前拒绝。
         with pytest.raises(BizError) as exc:
             await get_file_content(db, series.id, "../etc/passwd")
-        assert exc.value.errcode == BlogErr.FILE_NOT_FOUND
+        assert exc.value.errcode == CommonErr.INVALID_INPUT
 
-    async def should_read_nested_file(self, db: AsyncSession, blog_dir: str) -> None:
+    async def should_read_nested_file(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
         await write_series_file(
-            db, series.id, user_id, "posts/2026-07-23-hello.md", "# My Post\n"
+            db, series.id, user_id, "posts/2026-07-23-hello.md", "# My Post\n",
+            base_version=0,
         )
 
         result = await get_file_content(db, series.id, "posts/2026-07-23-hello.md")
@@ -620,7 +539,7 @@ class TestBlogRoutes:
         return {"Authorization": f"Bearer {token}"}
 
     async def should_create_series_via_api(
-        self, client: AsyncClient, db: AsyncSession, blog_dir: str
+        self, client: AsyncClient, db: AsyncSession
     ) -> None:
         _, token = await self._setup_user(db)
         resp = await client.post(
@@ -629,32 +548,29 @@ class TestBlogRoutes:
             json={
                 "title": "API Blog",
                 "description": "Created via API",
-                "repo_name": "api-blog",
+                "slug": "api-blog",
             },
         )
         assert resp.status_code == 200
         data = resp.json()["data"]
         assert isinstance(data["id"], str) and data["id"]
-        assert data["repo_name"] == "api-blog"
-        assert await asyncio.to_thread(
-            os.path.isdir, os.path.join(blog_dir, "api-blog.git")
-        )
+        assert data["slug"] == "api-blog"
 
     async def should_reject_create_without_auth(self, client: AsyncClient) -> None:
         resp = await client.post(
             "/api/v1/blog/series",
-            json={"title": "X", "repo_name": "x"},
+            json={"title": "X", "slug": "x"},
         )
         assert resp.status_code == 403
 
     async def should_list_series_via_api(
-        self, client: AsyncClient, db: AsyncSession, blog_dir: str
+        self, client: AsyncClient, db: AsyncSession
     ) -> None:
         _, token = await self._setup_user(db)
         await client.post(
             "/api/v1/blog/series",
             headers=self._auth_header(token),
-            json={"title": "A", "repo_name": "a"},
+            json={"title": "A", "slug": "a"},
         )
 
         data = await _run_graphql(
@@ -670,13 +586,13 @@ class TestBlogRoutes:
         assert not items[0]["isStarred"]
 
     async def should_list_series_with_star_as_authenticated(
-        self, client: AsyncClient, db: AsyncSession, blog_dir: str
+        self, client: AsyncClient, db: AsyncSession
     ) -> None:
         _, token = await self._setup_user(db)
         created = await client.post(
             "/api/v1/blog/series",
             headers=self._auth_header(token),
-            json={"title": "A", "repo_name": "a"},
+            json={"title": "A", "slug": "a"},
         )
         sid = created.json()["data"]["id"]
         await client.post(
@@ -697,13 +613,13 @@ class TestBlogRoutes:
         assert not item["isStarred"]
 
     async def should_get_series_detail_via_api(
-        self, client: AsyncClient, db: AsyncSession, blog_dir: str
+        self, client: AsyncClient, db: AsyncSession
     ) -> None:
         _, token = await self._setup_user(db)
         created = await client.post(
             "/api/v1/blog/series",
             headers=self._auth_header(token),
-            json={"title": "A", "repo_name": "a"},
+            json={"title": "A", "slug": "a"},
         )
         sid = created.json()["data"]["id"]
 
@@ -719,13 +635,13 @@ class TestBlogRoutes:
         assert detail["fileTree"] is None
 
     async def should_update_series_via_api(
-        self, client: AsyncClient, db: AsyncSession, blog_dir: str
+        self, client: AsyncClient, db: AsyncSession
     ) -> None:
         _, token = await self._setup_user(db)
         created = await client.post(
             "/api/v1/blog/series",
             headers=self._auth_header(token),
-            json={"title": "A", "repo_name": "a"},
+            json={"title": "A", "slug": "a"},
         )
         sid = created.json()["data"]["id"]
 
@@ -737,13 +653,13 @@ class TestBlogRoutes:
         assert resp.json()["data"]["title"] == "Updated"
 
     async def should_reject_update_by_other_via_api(
-        self, client: AsyncClient, db: AsyncSession, blog_dir: str
+        self, client: AsyncClient, db: AsyncSession
     ) -> None:
         _, token = await self._setup_user(db)
         created = await client.post(
             "/api/v1/blog/series",
             headers=self._auth_header(token),
-            json={"title": "A", "repo_name": "a"},
+            json={"title": "A", "slug": "a"},
         )
         sid = created.json()["data"]["id"]
 
@@ -761,13 +677,13 @@ class TestBlogRoutes:
         assert resp.status_code == 403
 
     async def should_delete_series_via_api(
-        self, client: AsyncClient, db: AsyncSession, blog_dir: str
+        self, client: AsyncClient, db: AsyncSession
     ) -> None:
         _, token = await self._setup_user(db)
         created = await client.post(
             "/api/v1/blog/series",
             headers=self._auth_header(token),
-            json={"title": "A", "repo_name": "a"},
+            json={"title": "A", "slug": "a"},
         )
         sid = created.json()["data"]["id"]
 
@@ -786,13 +702,13 @@ class TestBlogRoutes:
         assert data["blogSeriesDetail"] is None
 
     async def should_star_via_api(
-        self, client: AsyncClient, db: AsyncSession, blog_dir: str
+        self, client: AsyncClient, db: AsyncSession
     ) -> None:
         _, token = await self._setup_user(db)
         created = await client.post(
             "/api/v1/blog/series",
             headers=self._auth_header(token),
-            json={"title": "A", "repo_name": "a"},
+            json={"title": "A", "slug": "a"},
         )
         sid = created.json()["data"]["id"]
 
@@ -809,13 +725,13 @@ class TestBlogRoutes:
         assert resp.json()["data"]["star_count"] == 0
 
     async def should_comment_via_api(
-        self, client: AsyncClient, db: AsyncSession, blog_dir: str
+        self, client: AsyncClient, db: AsyncSession
     ) -> None:
         _, token = await self._setup_user(db)
         created = await client.post(
             "/api/v1/blog/series",
             headers=self._auth_header(token),
-            json={"title": "A", "repo_name": "a"},
+            json={"title": "A", "slug": "a"},
         )
         sid = created.json()["data"]["id"]
 
@@ -828,13 +744,13 @@ class TestBlogRoutes:
         assert resp.json()["data"]["content"] == "Great!"
 
     async def should_list_comments_threaded_via_api(
-        self, client: AsyncClient, db: AsyncSession, blog_dir: str
+        self, client: AsyncClient, db: AsyncSession
     ) -> None:
         _, token = await self._setup_user(db)
         created = await client.post(
             "/api/v1/blog/series",
             headers=self._auth_header(token),
-            json={"title": "A", "repo_name": "a"},
+            json={"title": "A", "slug": "a"},
         )
         sid = created.json()["data"]["id"]
         resp = await client.post(
@@ -866,13 +782,13 @@ class TestBlogRoutes:
         assert items[0]["replies"][0]["content"] == "Child"
 
     async def should_delete_comment_via_api(
-        self, client: AsyncClient, db: AsyncSession, blog_dir: str
+        self, client: AsyncClient, db: AsyncSession
     ) -> None:
         _, token = await self._setup_user(db)
         created = await client.post(
             "/api/v1/blog/series",
             headers=self._auth_header(token),
-            json={"title": "A", "repo_name": "a"},
+            json={"title": "A", "slug": "a"},
         )
         sid = created.json()["data"]["id"]
         commented = await client.post(
@@ -914,7 +830,7 @@ class TestBlogRoutes:
 
 
 class TestBlogWriteFiles:
-    """PUT /blog/series/{id}/files/{path} 写 Git 文件端点测试。"""
+    """PUT /blog/series/{id}/files/{path} 写 PostgreSQL 正文。"""
 
     async def _owner_token(self, db: AsyncSession, username: str, email: str) -> str:
         user_id = await _user(db, username=username, email=email)
@@ -923,13 +839,13 @@ class TestBlogWriteFiles:
         )
 
     async def _create_series(
-        self, client: AsyncClient, token: str, repo_name: str
+        self, client: AsyncClient, token: str, slug: str
     ) -> uuid.UUID:
-        unique_repo = f"{repo_name}_{uuid.uuid4().hex[:8]}"
+        unique_slug = f"{slug}_{uuid.uuid4().hex[:8]}"
         resp = await client.post(
             "/api/v1/blog/series",
             headers={"Authorization": f"Bearer {token}"},
-            json={"title": "Write Test", "repo_name": unique_repo},
+            json={"title": "Write Test", "slug": unique_slug},
         )
         assert resp.status_code == 200
         return uuid.UUID(resp.json()["data"]["id"])
@@ -944,11 +860,11 @@ class TestBlogWriteFiles:
         put = await client.put(
             f"/api/v1/blog/series/{sid}/files/posts/a.mdx",
             headers=_auth,
-            json={"content": "# 标题\n正文", "message": "save"},
+            json={"base_version": 0, "content": "# 标题\n正文", "message": "save"},
         )
         assert put.status_code == 200
 
-        # 文件内容读取端点已下线且 GraphQL 不暴露文件内容；改走 service get_file_content 读回
+        # 从 PG 读回正文与版本。
         got = await get_file_content(db, sid, "posts/a.mdx")
         assert got["content"].strip() == "# 标题\n正文"
 
@@ -962,7 +878,7 @@ class TestBlogWriteFiles:
         resp = await client.put(
             f"/api/v1/blog/series/{sid}/files/posts/a.mdx",
             headers={"Authorization": f"Bearer {other_token}"},
-            json={"content": "x"},
+            json={"base_version": 0, "content": "x"},
         )
         assert resp.status_code == 403
 
@@ -973,7 +889,7 @@ class TestBlogWriteFiles:
         sid = await self._create_series(client, owner_token, "w_noauth")
 
         resp = await client.put(
-            f"/api/v1/blog/series/{sid}/files/posts/a.mdx", json={"content": "x"}
+            f"/api/v1/blog/series/{sid}/files/posts/a.mdx", json={"base_version": 0, "content": "x"}
         )
         assert resp.status_code == 403
 
@@ -981,7 +897,7 @@ class TestBlogWriteFiles:
 class TestBlogPublish:
     """POST /blog/series/{id}/publish 发布为文章端点测试。
 
-    发布链路：造 owner → 建 series（repo 名带 uuid 唯一后缀，防跨运行撞残留仓库）
+    发布链路：造 owner → 建 series（独立系列标识）
     → PUT 写带 frontmatter 的 MDX → POST publish → GET /articles/{slug} 读回。
     """
 
@@ -1023,12 +939,12 @@ slug: {slug}
         )
 
     async def _make_series(self, client: AsyncClient, token: str) -> uuid.UUID:
-        """建一个 repo 名带 uuid 唯一后缀的系列，返回 id。"""
-        repo = f"pub_{uuid.uuid4().hex[:8]}"
+        """建一个标识带 uuid 唯一后缀的系列，返回 id。"""
+        slug = f"pub_{uuid.uuid4().hex[:8]}"
         resp = await client.post(
             "/api/v1/blog/series",
             headers={"Authorization": f"Bearer {token}"},
-            json={"title": "Publish Series", "repo_name": repo},
+            json={"title": "Publish Series", "slug": slug},
         )
         assert resp.status_code == 200
         return uuid.UUID(resp.json()["data"]["id"])
@@ -1040,11 +956,12 @@ slug: {slug}
         sid: uuid.UUID,
         filepath: str,
         content: str,
+        base_version: int = 0,
     ) -> None:
         resp = await client.put(
             f"/api/v1/blog/series/{sid}/files/{filepath}",
             headers={"Authorization": f"Bearer {token}"},
-            json={"content": content, "message": "save"},
+            json={"base_version": base_version, "content": content, "message": "save"},
         )
         assert resp.status_code == 200
 
@@ -1079,7 +996,7 @@ slug: {slug}
         resp = await client.post(
             f"/api/v1/blog/series/{sid}/publish",
             headers=auth,
-            json={"filepath": "posts/a.mdx"},
+            json={"base_version": 1, "filepath": "posts/a.mdx"},
         )
         assert resp.status_code == 200
         data = resp.json()["data"]
@@ -1115,18 +1032,18 @@ slug: {slug}
         r1 = await client.post(
             f"/api/v1/blog/series/{sid}/publish",
             headers=auth,
-            json={"filepath": "posts/a.mdx"},
+            json={"base_version": 1, "filepath": "posts/a.mdx"},
         )
         assert r1.status_code == 200
         slug = r1.json()["data"]["slug"]
 
         # 改 series 文件内容再重发：读回新 content，且不重复建记录
         new_content = self._mdx(body="# Second\nv2 更新")
-        await self._write_file(client, token, sid, "posts/a.mdx", new_content)
+        await self._write_file(client, token, sid, "posts/a.mdx", new_content, base_version=1)
         r2 = await client.post(
             f"/api/v1/blog/series/{sid}/publish",
             headers=auth,
-            json={"filepath": "posts/a.mdx"},
+            json={"base_version": 2, "filepath": "posts/a.mdx"},
         )
         assert r2.status_code == 200
         assert r2.json()["data"]["slug"] == slug
@@ -1172,7 +1089,7 @@ slug: {slug}
             headers=auth,
             json={
                 "filepath": "posts/a.mdx",
-                "override": {
+                "base_version": 1, "override": {
                     "slug": "from-override",
                     "category": "life",
                     "tags": ["override-tag"],
@@ -1199,7 +1116,7 @@ slug: {slug}
         resp = await client.post(
             f"/api/v1/blog/series/{sid}/publish",
             headers={"Authorization": f"Bearer {other_token}"},
-            json={"filepath": "posts/a.mdx"},
+            json={"base_version": 1, "filepath": "posts/a.mdx"},
         )
         assert resp.status_code == 403
 
@@ -1210,7 +1127,7 @@ slug: {slug}
         sid = await self._make_series(client, token)
 
         resp = await client.post(
-            f"/api/v1/blog/series/{sid}/publish", json={"filepath": "posts/a.mdx"}
+            f"/api/v1/blog/series/{sid}/publish", json={"base_version": 1, "filepath": "posts/a.mdx"}
         )
         assert resp.status_code == 403
 
@@ -1235,23 +1152,23 @@ class TestBlogContent:
         )
 
     async def should_write_then_read_back(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
-        await write_series_file(db, series.id, user_id, "a.md", "# hello")
+        await write_series_file(db, series.id, user_id, "a.md", "# hello", base_version=0)
         result = await get_file_content(db, series.id, "a.md")
         assert result["content"] == "# hello"
 
     async def should_upsert_inplace_on_rewrite(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
-        await write_series_file(db, series.id, user_id, "a.md", "v1")
-        await write_series_file(db, series.id, user_id, "a.md", "v2")
+        await write_series_file(db, series.id, user_id, "a.md", "v1", base_version=0)
+        await write_series_file(db, series.id, user_id, "a.md", "v2", base_version=1)
 
         from app.modules.blog.models import BlogContent
 
@@ -1272,42 +1189,42 @@ class TestBlogContent:
         assert len(rows) == 1
 
     async def should_not_bump_version_when_content_unchanged(
-        self, db: AsyncSession, blog_dir: str
+        self, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
-        await write_series_file(db, series.id, user_id, "a.md", "same")
-        await write_series_file(db, series.id, user_id, "a.md", "same")
+        await write_series_file(db, series.id, user_id, "a.md", "same", base_version=0)
+        await write_series_file(db, series.id, user_id, "a.md", "same", base_version=1)
 
         row = await self._get_row(db, series.id, "a.md")
         assert row is not None
         assert row.version == 1
 
     async def should_publish_reads_db_content(
-        self, client: AsyncClient, db: AsyncSession, blog_dir: str
+        self, client: AsyncClient, db: AsyncSession
     ) -> None:
         user_id = await _user(db)
         token = create_access_token(
             user_id=user_id, account_level="normal", role="member"
         )
-        repo = f"pubcontent_{uuid.uuid4().hex[:8]}"
+        slug = f"pubcontent_{uuid.uuid4().hex[:8]}"
         resp = await client.post(
             "/api/v1/blog/series",
             headers={"Authorization": f"Bearer {token}"},
-            json={"title": "Content", "repo_name": repo},
+            json={"title": "Content", "slug": slug},
         )
         assert resp.status_code == 200
         sid = uuid.UUID(resp.json()["data"]["id"])
 
         # 直接用服务层写（DB 主存），再经 DB 读取发布
         mdx = "---\ntitle: 从DB\ncategory: engineering\nslug: from-db\n---\n# 正文"
-        await write_series_file(db, sid, user_id, "posts/a.mdx", mdx)
+        await write_series_file(db, sid, user_id, "posts/a.mdx", mdx, base_version=0)
 
         pub = await client.post(
             f"/api/v1/blog/series/{sid}/publish",
             headers={"Authorization": f"Bearer {token}"},
-            json={"filepath": "posts/a.mdx"},
+            json={"base_version": 1, "filepath": "posts/a.mdx"},
         )
         assert pub.status_code == 200
         data = pub.json()["data"]

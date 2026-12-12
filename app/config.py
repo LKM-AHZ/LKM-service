@@ -187,7 +187,6 @@ class Settings(BaseSettings):
     rp_name: str = "LKM Service"
     origin: str = "http://localhost:5173"
 
-    blog_repo_dir: str = "blog_repos"
     files_store_dir: str = "files_store"
     max_upload_bytes: int = 100 * 1024 * 1024  # 单文件上传上限 100MB
     files_clamav_address: str = ""  # host:port；配置后扫描不可用则拒绝上传
@@ -420,6 +419,21 @@ class Settings(BaseSettings):
     tinode_auth_token: SecretStr = SecretStr("")
     # LiveKit 通话：``/chat/realtime/*`` 需要签发房间 token 并调用 RoomService。
     # 未配置 → 通话接口 fail-closed 503，不静默假装成功。
+    # Chat writes remain on Tinode until the explicit deployment cutover.
+    chat_transport: str = "tinode"
+    chat_writes_enabled: bool = False
+    centrifugo_url: str = "http://centrifugo:8000"
+    centrifugo_api_key: SecretStr = SecretStr("")
+    centrifugo_token_secret: SecretStr = SecretStr("")
+    centrifugo_subscription_secret: SecretStr = SecretStr("")
+    centrifugo_webhook_secret: SecretStr = SecretStr("")
+    chat_presence_ttl_s: int = 60
+    fcm_service_account_file: str = ""
+    apns_private_key_file: str = ""
+    apns_key_id: str = ""
+    apns_team_id: str = ""
+    apns_bundle_id: str = ""
+    apns_sandbox: bool = False
     livekit_url: str = ""
     # 下发给客户端的 WebSocket 地址（ws:// 或 wss://）。容器内地址通常无法被客户端
     # 解析，故与 livekit_url 分开；留空则回落到 livekit_url。

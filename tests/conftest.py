@@ -756,7 +756,7 @@ def _install_user_seam(
     - grant_via_seam：升权写替身 → carrier 上 service_authz 原语。
     - mint_bot_sso_ticket：bot 面板 SSO 铸票替身 → 直接调 auth 域签发原语（等价 AUTH 内部端点）。
     - verify_password_via_seam：凭证校验替身 → carrier 上 User + verifypwd（等价 AUTH 内部
-      /auth/internal/verify-password 端点），供 blog git HTTP-Basic 路径消费。
+      /auth/internal/verify-password 端点），供内部社区账号登录路径消费。
     """
     from auth import user_http as uh
 

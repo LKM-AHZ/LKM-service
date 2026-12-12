@@ -1,8 +1,7 @@
-"""聊天域模型：邀请审批记录、房间分组、成员本地状态、房间 MLS 标记。
+"""Authoritative chat storage plus existing invitations, MLS and UI metadata.
 
-聊天消息与房间真身在 Tinode；LKM 只存 Tinode 没有的业务元数据：邀请待办、用户自建的
-房间分组（跨设备同步）、每成员的通知/休息/昵称与禁言截止、房间的 MLS 开关。
-``account_id``/``inviter_id`` 等是 auth 库用户的裸 UUID（业务库不做物理外键）。
+Room/topic and usr account identifiers remain opaque legacy strings. User UUIDs
+are auth-owned logical references; the business DB has no cross-realm FK.
 """
 
 from __future__ import annotations
@@ -229,4 +228,106 @@ class ChatMessageIndex(UUIDPrimaryKeyMixin, Base):
     )
     updated_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso, onupdate=now_iso
+    )
+
+
+class ChatRoom(Base):
+    """Authoritative room; last_seq is allocated under a row lock."""
+
+    __tablename__ = "chat_rooms"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    type: Mapped[str] = mapped_column(String(16), nullable=False, default="group")
+    owner_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    public: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    is_public: Mapped[bool] = mapped_column(nullable=False, default=False)
+    last_seq: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso
+    )
+    deleted_at: Mapped[datetime.datetime | None] = mapped_column(UTCDateTime)
+
+
+class ChatMember(Base):
+    """Opaque chat account plus its authenticated LKM user identity."""
+
+    __tablename__ = "chat_members"
+    __table_args__ = (Index("ix_chat_members_user", "user_id", "room_id"),)
+
+    room_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("chat_rooms.id", ondelete="CASCADE"), primary_key=True
+    )
+    account_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    role: Mapped[str] = mapped_column(String(16), nullable=False, default="member")
+    joined_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso
+    )
+    left_at: Mapped[datetime.datetime | None] = mapped_column(UTCDateTime)
+
+
+class ChatMessage(Base):
+    """Messages and compound event rows share one ordered, durable sequence."""
+
+    __tablename__ = "chat_messages"
+    __table_args__ = (
+        UniqueConstraint("room_id", "seq", name="uq_chat_messages_room_seq"),
+        UniqueConstraint(
+            "room_id", "sender_id", "client_msg_id", name="uq_chat_messages_client"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    room_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("chat_rooms.id", ondelete="CASCADE"), nullable=False
+    )
+    sender_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False, default="message")
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    legacy_head: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    hidden_for: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    client_msg_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso
+    )
+    edited_at: Mapped[datetime.datetime | None] = mapped_column(UTCDateTime)
+    deleted_at: Mapped[datetime.datetime | None] = mapped_column(UTCDateTime)
+    recalled_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class ChatReadCursor(Base):
+    __tablename__ = "chat_read_cursors"
+
+    room_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("chat_rooms.id", ondelete="CASCADE"), primary_key=True
+    )
+    account_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    read_seq: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso
+    )
+
+
+class ChatImportProgress(Base):
+    __tablename__ = "chat_import_progress"
+
+    source: Mapped[str] = mapped_column(String(64), primary_key=True)
+    room_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    max_seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    messages: Mapped[int] = mapped_column(Integer, nullable=False)
+    checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso
+    )
+
+
+class ChatPushDelivery(Base):
+    """Per-device delivery receipt, retained independently of the outbox worker."""
+
+    __tablename__ = "chat_push_deliveries"
+    message_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    device_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    sent_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso
     )

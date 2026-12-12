@@ -44,6 +44,7 @@ _PLACEHOLDERS = {
     # RS256 网关验签（批 5）：多行段占位，由 render.sh 从公钥文件展开
     "__JWT_CONSUMERS_SECTION__",
     "__JWT_ROUTE_SECTION__",
+    "__CHAT_GATE_SECTION__",
 }
 
 
@@ -371,7 +372,10 @@ def test_graphql_multi_endpoint_version_routing() -> None:
     prefix = routes["graphql-prefix"]
 
     assert prefix["uri"] == "/graphql/*"
-    assert not any(route["uri"] == "/graphql" for route in routes.values())
+    assert not any(
+        "/graphql" in ([route["uri"]] if "uri" in route else route.get("uris", []))
+        for route in routes.values()
+    )
     assert "graphql-version-header" not in routes
     cors = prefix["plugins"]["cors"]
     assert "X-API-Version" in cors["expose_headers"]

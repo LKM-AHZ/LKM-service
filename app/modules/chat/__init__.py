@@ -13,6 +13,8 @@ def __getattr__(name: str) -> Any:
         if _exported_routers is None:
             from app.modules.chat.router import admin_router, router
 
-            _exported_routers = [router, admin_router]
+            from app.modules.chat.router_messages import router as messages_router
+
+            _exported_routers = [router, admin_router, messages_router]
         return _exported_routers
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
