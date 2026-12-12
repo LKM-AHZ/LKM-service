@@ -1,7 +1,6 @@
 """compose worker-notification 服务入口：跑站内信生成 worker（M6.8）。"""
 
-import asyncio
-
+from app.worker_runtime import run_worker
 from boot.assemble import assemble
 from app.worker import run_notification_worker
 
@@ -13,4 +12,4 @@ async def _main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(_main())
+    run_worker(_main)

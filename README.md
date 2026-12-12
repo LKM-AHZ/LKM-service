@@ -227,18 +227,13 @@ Git HTTP 端点（`/blog/git`）使用 HTTP Basic Auth（用户名+密码）。
 
 ## CI 生产部署
 
-GitHub Actions 的 `deploy` 仅在 `master`/`main` 手动触发，在 `production`
-environment 中推送带 commit SHA 的镜像，并更新已有集群的 14 个后端
-Deployment，等待 rollout 成功。先在父仓库部署 Kubernetes 清单，再于本仓库设置：
+生产发布由父仓库 `LKM-Website/.github/workflows/release.yml` 统一执行。本仓 CI 保留
+源码门禁和不推送的镜像构建；不再直接将单一 service 镜像写入 auth 等 Deployment。
+父仓从固定 gitlink 分别构建 service/auth，记录两份 digest，在两条迁移 Job 成功后滚动。
+完整变量、集群权限与操作说明见父仓 `deploy/k8s/README.md` 的“双镜像发布清单与 CI”。
 
-- 仓库变量 `REGISTRY_IMAGE`（如 `ghcr.io/lkm-ahz/lkm-service`）；可选
-  `REGISTRY_HOST`、`REGISTRY_USER`、`KUBE_NAMESPACE`。
-- `production` environment secret `KUBE_CONFIG_B64`：专用 kubeconfig 文件的
-  base64 编码，身份需有目标 namespace 的 Deployment `get`、`patch`、`watch` 权限。
-- 使用非 GHCR 镜像仓时，另设 `production` environment secret `REGISTRY_TOKEN`。
-  私有镜像仓还须在集群预置 imagePullSecret。
-
-`prefect-worker` 每次启动会注册/更新 cron 和 flow deployments，滚动更新会同步调度定义。
+`scripts/deploy_k8s.sh ROOT_CHECKOUT OVERLAY RELEASE_BUNDLE [--apply]` 仅桥接父仓入口，
+默认预览；旧 `IMAGE [NAMESPACE]` 调用会失败，不再绕过迁移门禁。
 
 ## 运行
 

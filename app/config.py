@@ -257,6 +257,9 @@ class Settings(BaseSettings):
     pulsar_probe_cache_s: float = 5.0
     # Pulsar 客户端操作超时（秒）
     pulsar_operation_timeout_s: float = 30.0
+    # Accepted deliveries may finish on TERM before broker/pool teardown.
+    # Pod terminationGracePeriodSeconds must also include cleanup time.
+    worker_shutdown_timeout_s: float = Field(default=120.0, gt=0)
 
     # outbox relay（app/core/outbox_relay.py run_outbox_loop）
     outbox_relay_interval_s: float = 2.0  # relay 轮询周期
@@ -466,6 +469,8 @@ class Settings(BaseSettings):
     metrics_enabled: bool = True
     # /metrics 暴露根路径（不经 api_prefix，供 Prometheus 探抓）
     metrics_endpoint: str = "/metrics"
+    # Dedicated internal scrape listener; zero keeps the existing HTTP endpoint only.
+    metrics_port: int = Field(default=0, ge=0, le=65535)
     # 跨进程指标中继周期（秒）：非 API 进程多久把本进程指标快照写进一次 Redis
     metrics_relay_interval_s: float = 15.0
 

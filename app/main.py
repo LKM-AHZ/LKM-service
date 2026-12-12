@@ -36,6 +36,8 @@ from app.db.session import (
 )
 from app.err import BizError, map_err, resp_json
 from app.metrics import setup_metrics
+from app.http_metrics import exporter as metrics_exporter
+from app.http_metrics import install as install_http_metrics
 from app.metrics_relay import start_reporter as start_metrics_relay_reporter
 from app.metrics_relay import stop_reporter as stop_metrics_relay_reporter
 from app.middleware import GraphQLHTTPMiddleware, install_security_middleware
@@ -123,35 +125,37 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     # 插件启动钩子（boot.assemble 注册；未装配时 no-op）。失败即启动失败。
     await lifecycle.run_startup()
 
-    yield
-
-    # 关闭前取消 schema 初始化任务。
-    init_db_task.cancel()
     try:
-        await init_db_task
-    except asyncio.CancelledError:
-        pass
-    except Exception:
-        request_logger.exception("schema init task failed during shutdown")
+        async with metrics_exporter():
+            yield
+    finally:
+        # 关闭前取消 schema 初始化任务。
+        init_db_task.cancel()
+        try:
+            await init_db_task
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            request_logger.exception("schema init task failed during shutdown")
 
-    await _shutdown_step("ws_manager", manager.close)
-    await _shutdown_step("user_cache_events", user_cache_events.stop)
-    # 插件关闭钩子先于下游资源（db/redis/messaging）释放。
-    await _shutdown_step("plugins", lifecycle.run_shutdown)
-    # 收尾验签公钥刷新 task（唯一在途的出站请求在此被取消）
-    await _shutdown_step("verify_key_refresh", stop_verify_key_refresh)
-    await _shutdown_step("pulsar_lag", stop_lag_reporter)
-    await _shutdown_step("metrics_relay", stop_metrics_relay_reporter)
-    await _shutdown_step("messaging", messaging.shutdown)
-    # 收尾 ClickHouse 客户端（若 admin 查询曾建连；未启用则 no-op）
-    await _shutdown_step("clickhouse", clickhouse.close)
-    await _shutdown_step("redis", redis_client.close_redis)
-    # 收尾链路追踪（限时 flush），先于引擎释放；同步函数，同样兜底
-    try:
-        shutdown_tracing()
-    except Exception:
-        request_logger.exception("shutdown step failed name=tracing")
-    await _shutdown_step("engine", dispose_engine)
+        await _shutdown_step("ws_manager", manager.close)
+        await _shutdown_step("user_cache_events", user_cache_events.stop)
+        # 插件关闭钩子先于下游资源（db/redis/messaging）释放。
+        await _shutdown_step("plugins", lifecycle.run_shutdown)
+        # 收尾验签公钥刷新 task（唯一在途的出站请求在此被取消）
+        await _shutdown_step("verify_key_refresh", stop_verify_key_refresh)
+        await _shutdown_step("pulsar_lag", stop_lag_reporter)
+        await _shutdown_step("metrics_relay", stop_metrics_relay_reporter)
+        await _shutdown_step("messaging", messaging.shutdown)
+        # 收尾 ClickHouse 客户端（若 admin 查询曾建连；未启用则 no-op）
+        await _shutdown_step("clickhouse", clickhouse.close)
+        await _shutdown_step("redis", redis_client.close_redis)
+        # 收尾链路追踪（限时 flush），先于引擎释放；同步函数，同样兜底
+        try:
+            shutdown_tracing()
+        except Exception:
+            request_logger.exception("shutdown step failed name=tracing")
+        await _shutdown_step("engine", dispose_engine)
 
 
 #: 无请求体的写接口（点赞、订阅、删除等）按真实语义只接受空 body。
@@ -288,6 +292,7 @@ def create_app() -> FastAPI:
     # 可观测基座：Prometheus 自动 HTTP 埋点 + /metrics 抓取端点（M0.5.1）。
     # 放装配尾部，使中间件覆盖已注册的全部路由；metrics_enabled=false 或缺依赖时 fail-open。
     setup_metrics(application)
+    install_http_metrics(application)
 
     return application
 

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 import aio_pika
 
+from app.bus.drain import finish_delivery
 from app.config import settings
 from app.secrets import reveal
 
@@ -156,7 +157,9 @@ async def run_subscription(sub: Subscription, handler: MessageHandler) -> None:
             queue = await channel.get_queue(_queue_name(sub.name))
             async with queue.iterator() as messages:
                 async for message in messages:
-                    await _consume_message(message, sub, handler)
+                    # Include ack/reject in the drain, so channel close cannot
+                    # requeue a successful handler before its ack is sent.
+                    await finish_delivery(_consume_message(message, sub, handler))
         except asyncio.CancelledError:
             raise
         except Exception:

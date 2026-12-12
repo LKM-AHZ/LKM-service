@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import event_contract, messaging
 from app import redis as redis_client
+from app.bus.drain import finish_delivery
 from app.config import settings
 from app.db.event_failure import EventFailure
 from app.db.outbox import (
@@ -373,6 +374,7 @@ async def run_outbox_loop() -> None:
         settings.outbox_leader_ttl_s,
     )
     token: str | None = None
+    stopping = asyncio.Event()
     # 当前轮询者启动时归档一次，之后按周期归档。
     next_archive_at = datetime.now(UTC)
 
@@ -400,12 +402,16 @@ async def run_outbox_loop() -> None:
         heartbeat = asyncio.create_task(_heartbeat()) if token is not None else None
         try:
             try:
-                await relay_poll(can_publish=lambda: not lost.is_set())
+                await relay_poll(
+                    can_publish=lambda: not lost.is_set() and not stopping.is_set()
+                )
             except Exception:
                 logger.exception("outbox relay_poll 异常，下轮重试")
             if lost.is_set():
                 logger.warning("轮内租约续期失败，中止本轮后续投递并重抢")
                 return False
+            if stopping.is_set():
+                return True  # current claim settled; do not start archive work
             now = datetime.now(UTC)
             if now >= next_archive_at:
                 try:
@@ -434,7 +440,7 @@ async def run_outbox_loop() -> None:
                     _warn_redis_degraded_once(True)
                 else:
                     # 未配置 Redis 时直接轮询。
-                    await _poll_tick()
+                    await finish_delivery(_poll_tick(), on_stop=stopping.set)
                 await asyncio.sleep(interval)
                 continue
             _reset_redis_degraded_warning()
@@ -446,7 +452,7 @@ async def run_outbox_loop() -> None:
                     logger.info("租约续约失败/已让出，回到外层重抢")
                     token = None
                 else:
-                    if not await _poll_tick():
+                    if not await finish_delivery(_poll_tick(), on_stop=stopping.set):
                         token = None  # 轮内续约失败：交出 leader 权，下轮重抢
                     await asyncio.sleep(interval)
                     continue

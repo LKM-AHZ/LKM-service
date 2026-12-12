@@ -1,11 +1,10 @@
 """compose worker 服务入口：跑默认队列 worker。"""
 
-import asyncio
 import logging
 
 from boot.assemble import assemble
-from app.logging import setup_logging
 from app.worker import run_default_worker
+from app.worker_runtime import run_worker
 
 assemble()
 
@@ -13,7 +12,6 @@ logger = logging.getLogger("lkm.worker_default")
 
 
 async def _main() -> None:
-    setup_logging()
     try:
         await run_default_worker()
     except Exception:
@@ -22,4 +20,4 @@ async def _main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(_main())
+    run_worker(_main)
