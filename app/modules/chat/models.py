@@ -26,7 +26,7 @@ from app.db.base import Base, UTCDateTime, UUIDPrimaryKeyMixin, now_iso
 
 
 class ChatInvite(UUIDPrimaryKeyMixin, Base):
-    """一条聊天室邀请；接受后由被邀请人的客户端自行 subscribe 对应 Tinode topic。"""
+    """一条聊天室邀请；接受后由被邀请人的客户端自行加入对应房间。"""
 
     __tablename__: str = "chat_invites"
     __table_args__: tuple[Any, ...] = (
@@ -35,7 +35,7 @@ class ChatInvite(UUIDPrimaryKeyMixin, Base):
     )
 
     room_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    # 房间展示名由邀请方客户端带上：LKM 不是 Tinode 房主，未订阅时无法 describe。
+    # 房间展示名由邀请方客户端带上：被邀请人尚未加入房间时无法读取房间详情。
     room_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     inviter_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     invitee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
@@ -52,7 +52,7 @@ class ChatInvite(UUIDPrimaryKeyMixin, Base):
 
 
 class ChatGroup(UUIDPrimaryKeyMixin, Base):
-    """用户自建的房间分组（Tinode 没有分组概念，桌面原本只存本地）。"""
+    """用户自建的房间分组（服务端原本没有分组概念，桌面只存本地）。"""
 
     __tablename__: str = "chat_groups"
     __table_args__: tuple[Any, ...] = (
@@ -92,7 +92,7 @@ class ChatGroupRoom(Base):
 class ChatMemberState(Base):
     """成员级本地状态：通知级别、聊天休息截止、房间昵称、禁言截止。
 
-    键是 **Tinode uid**（``usr…``）而不是账号 UUID：桌面成员行与禁言接口都以 uid
+    键是 **聊天 uid**（``usr…``）而不是账号 UUID：桌面成员行与禁言接口都以 uid
     标识成员，按 uid 存可直接合并，无需再查一层映射。未出现的成员按默认值解释。
     """
 
@@ -162,9 +162,9 @@ class ChatCall(UUIDPrimaryKeyMixin, Base):
 
 
 class ChatMessagePin(UUIDPrimaryKeyMixin, Base):
-    """房间置顶消息（Tinode 没有服务端置顶存储，由桌面在 pin 时上报快照）。
+    """房间置顶消息（服务端无置顶存储，由桌面在 pin 时上报快照）。
 
-    ``message_json`` 保留上报的 ``SnChatMessage``，读取端免去再向 Tinode 拉取；
+    ``message_json`` 保留上报的 ``SnChatMessage``，读取端免去再向房间拉取；
     同一房间按 ``message_id`` 幂等 upsert。
     """
 
@@ -194,7 +194,7 @@ class ChatMessagePin(UUIDPrimaryKeyMixin, Base):
 
 
 class ChatMessageIndex(UUIDPrimaryKeyMixin, Base):
-    """聊天消息的服务端搜索索引（Tinode 无全文索引，由客户端同步时上报）。
+    """聊天消息的服务端搜索索引（服务端无全文索引，由客户端同步时上报）。
 
     只存明文（E2EE 房间不上报）；``message_json`` 保留原始 SnChatMessage，命中后
     原样回给桌面解析，避免服务端重建消息形状。按账号隔离，跨账号不可见。
@@ -285,8 +285,6 @@ class ChatMessage(Base):
     seq: Mapped[int] = mapped_column(Integer, nullable=False)
     kind: Mapped[str] = mapped_column(String(40), nullable=False, default="message")
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
-    legacy_head: Mapped[dict[str, Any] | None] = mapped_column(JSON)
-    hidden_for: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     client_msg_id: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
@@ -309,17 +307,6 @@ class ChatReadCursor(Base):
     )
 
 
-class ChatImportProgress(Base):
-    __tablename__ = "chat_import_progress"
-
-    source: Mapped[str] = mapped_column(String(64), primary_key=True)
-    room_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    max_seq: Mapped[int] = mapped_column(Integer, nullable=False)
-    messages: Mapped[int] = mapped_column(Integer, nullable=False)
-    checksum: Mapped[str] = mapped_column(String(64), nullable=False)
-    updated_at: Mapped[datetime.datetime] = mapped_column(
-        UTCDateTime, nullable=False, default=now_iso
-    )
 
 
 class ChatPushDelivery(Base):

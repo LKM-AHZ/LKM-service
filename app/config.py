@@ -413,15 +413,8 @@ class Settings(BaseSettings):
     # 一次泄漏同时打穿「读面板」与「写存储」两侧。
     # 未配置 → ``/api/v1/internal/*`` 全部 fail-closed 401，该面不会退化成公网可写存储桶。
     bot_internal_token: SecretStr = SecretStr("")
-    # Tinode REST 认证桥（auth 进程）：Tinode 以 query token 回调
-    # ``/api/v1/auth/internal/tinode/*``，未配置 → 该面 fail-closed 401。
-    # 网关已拦截 ``/api/v1/auth/internal/``，这是内网第二道。
-    tinode_auth_token: SecretStr = SecretStr("")
     # LiveKit 通话：``/chat/realtime/*`` 需要签发房间 token 并调用 RoomService。
     # 未配置 → 通话接口 fail-closed 503，不静默假装成功。
-    # Chat writes remain on Tinode until the explicit deployment cutover.
-    chat_transport: str = "tinode"
-    chat_writes_enabled: bool = False
     centrifugo_url: str = "http://centrifugo:8000"
     centrifugo_api_key: SecretStr = SecretStr("")
     centrifugo_token_secret: SecretStr = SecretStr("")
@@ -591,10 +584,6 @@ class Settings(BaseSettings):
         bot_token = reveal(self.bot_internal_token)
         if bot_token and (len(bot_token) < 32 or _bad(bot_token)):
             insecure.append("bot_internal_token(too short or placeholder)")
-        # Tinode 认证桥同为身份签发面：启用即必须强令牌。
-        tinode_token = reveal(self.tinode_auth_token)
-        if tinode_token and (len(tinode_token) < 32 or _bad(tinode_token)):
-            insecure.append("tinode_auth_token(too short or placeholder)")
         # LiveKit 签名密钥：启用通话即必须达到 HS256 推荐强度。
         livekit_secret = reveal(self.livekit_api_secret)
         if livekit_secret and (

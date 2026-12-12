@@ -3,10 +3,9 @@
 Revision ID: 0001_initial
 Revises:
 
-本基线是**自包含**的：由当前 ORM metadata 生成，原 0002..0011 增量
-（publisher、posts、stickers、surveys、accounts、activity、e2ee、chat 房间、
-develop/discovery、聊天搜索索引）已全部折入。新库 ``alembic upgrade head``
-一次到位，``versions/`` 下只有本文件。
+本基线是**自包含**的：由当前 ORM metadata 生成，原 0002..0007 增量
+（账户安全偏好、树洞移除、聊天置顶、角色权限表移除、聊天 PG 存储、博客 PG 存储）
+已全部折入。新库 ``alembic upgrade head`` 一次到位，``versions/`` 下只有本文件。
 
 项目尚未正式发布，故允许压平；**已应用过旧 revision 的库不能重跑本基线**
 （会撞 ``relation already exists``），须先核对结构再
@@ -23,10 +22,11 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
+import app.db.base
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = '0001_initial'
+revision: str = "0001_initial"
 down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -93,9 +93,9 @@ def upgrade() -> None:
     sa.Column('meta', sa.JSON(), nullable=False),
     sa.Column('user_agent', sa.String(length=500), nullable=True),
     sa.Column('ip_address', sa.String(length=45), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -104,13 +104,13 @@ def upgrade() -> None:
     sa.Column('spell', sa.String(length=64), nullable=False),
     sa.Column('type', sa.Integer(), nullable=False),
     sa.Column('account_id', sa.Uuid(), nullable=True),
-    sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('affected_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('expires_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('affected_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('meta', sa.JSON(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('spell', name='uq_affiliation_spells_spell')
     )
@@ -118,8 +118,8 @@ def upgrade() -> None:
     op.create_table('account_boards',
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('items', sa.JSON(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('user_id')
     )
     op.create_table('account_connections',
@@ -128,11 +128,11 @@ def upgrade() -> None:
     sa.Column('provided_identifier', sa.String(length=200), nullable=False),
     sa.Column('is_public', sa.Boolean(), nullable=False),
     sa.Column('meta', sa.JSON(), nullable=False),
-    sa.Column('last_used_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('last_used_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index('ix_account_connections_account', 'account_connections', ['account_id'], unique=False)
@@ -140,13 +140,13 @@ def upgrade() -> None:
     sa.Column('account_id', sa.Uuid(), nullable=False),
     sa.Column('type', sa.Integer(), nullable=False),
     sa.Column('content', sa.String(length=300), nullable=False),
-    sa.Column('verified_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('verified_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('is_primary', sa.Boolean(), nullable=False),
     sa.Column('is_public', sa.Boolean(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index('ix_account_contacts_account', 'account_contacts', ['account_id'], unique=False)
@@ -157,11 +157,11 @@ def upgrade() -> None:
     sa.Column('is_active', sa.Boolean(), nullable=False),
     sa.Column('is_locked', sa.Boolean(), nullable=False),
     sa.Column('is_encrypted', sa.Boolean(), nullable=False),
-    sa.Column('last_seen_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('last_seen_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('uid', name='uq_account_nfc_tags_uid')
     )
@@ -171,26 +171,32 @@ def upgrade() -> None:
     sa.Column('creator_id', sa.Uuid(), nullable=True),
     sa.Column('reason', sa.Text(), nullable=False),
     sa.Column('type', sa.Integer(), nullable=False),
-    sa.Column('expired_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('expired_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('blocked_permissions', sa.JSON(), nullable=True),
     sa.Column('social_credit_reduction', sa.Float(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index('ix_account_punishments_account', 'account_punishments', ['account_id', 'created_at'], unique=False)
     op.create_index('ix_account_punishments_creator', 'account_punishments', ['creator_id'], unique=False)
+    op.create_table('account_security_preferences',
+    sa.Column('user_id', sa.Uuid(), nullable=False),
+    sa.Column('mode', sa.String(length=32), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.PrimaryKeyConstraint('user_id')
+    )
     op.create_table('account_social_credit_records',
     sa.Column('account_id', sa.Uuid(), nullable=False),
     sa.Column('delta', sa.Float(), nullable=False),
     sa.Column('reason_type', sa.String(length=64), nullable=False),
     sa.Column('reason', sa.String(length=300), nullable=False),
-    sa.Column('expired_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('expired_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -204,9 +210,9 @@ def upgrade() -> None:
     sa.Column('icon_id', sa.Uuid(), nullable=True),
     sa.Column('background_id', sa.Uuid(), nullable=True),
     sa.Column('meta', sa.JSON(), nullable=True),
-    sa.Column('cleared_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('cleared_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('user_id', name='uq_account_statuses_user')
@@ -235,11 +241,11 @@ def upgrade() -> None:
     sa.Column('remote_username', sa.String(length=100), nullable=True),
     sa.Column('nickname', sa.String(length=100), nullable=True),
     sa.Column('avatar_url', sa.String(length=1000), nullable=True),
-    sa.Column('last_synced_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('last_synced_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('last_error', sa.String(length=500), nullable=True),
-    sa.Column('linked_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('linked_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('account_id')
     )
     op.create_table('activity_catalog_items',
@@ -256,8 +262,8 @@ def upgrade() -> None:
     sa.Column('banner_url', sa.String(length=1000), nullable=True),
     sa.Column('duration_seconds', sa.Integer(), nullable=False),
     sa.Column('release_date', sa.String(length=40), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -271,8 +277,8 @@ def upgrade() -> None:
     sa.Column('description', sa.Text(), nullable=True),
     sa.Column('is_public', sa.Boolean(), nullable=False),
     sa.Column('artwork_url', sa.String(length=1000), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -282,8 +288,8 @@ def upgrade() -> None:
     sa.Column('catalog_id', sa.String(length=64), nullable=False),
     sa.Column('rating', sa.Integer(), nullable=True),
     sa.Column('body', sa.Text(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('account_id', 'catalog_id', name='uq_activity_reviews_account_catalog')
@@ -299,9 +305,9 @@ def upgrade() -> None:
     sa.Column('artwork_url', sa.String(length=1000), nullable=True),
     sa.Column('listened_seconds', sa.Integer(), nullable=False),
     sa.Column('duration_seconds', sa.Integer(), nullable=False),
-    sa.Column('played_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('played_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('meta', sa.JSON(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -320,13 +326,13 @@ def upgrade() -> None:
     sa.Column('provider_key', sa.String(length=200), nullable=True),
     sa.Column('meta', sa.JSON(), nullable=True),
     sa.Column('lease_minutes', sa.Integer(), nullable=False),
-    sa.Column('lease_expires_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('lease_expires_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('visibility', sa.Integer(), nullable=False),
-    sa.Column('started_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('ended_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('started_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('ended_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('catalog_id', sa.String(length=64), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -336,33 +342,24 @@ def upgrade() -> None:
     sa.Column('slug', sa.String(length=50), nullable=False),
     sa.Column('title', sa.String(length=100), nullable=False),
     sa.Column('sort', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('slug')
-    )
-    op.create_table('blog_repo_quarantine',
-    sa.Column('repo_name', sa.String(length=120), nullable=False),
-    sa.Column('src_dir', sa.String(length=500), nullable=False),
-    sa.Column('quarantined_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('repo_name', name='uq_blog_repo_quarantine_repo_name')
     )
     op.create_table('blog_series',
     sa.Column('owner_id', sa.Uuid(), nullable=False),
     sa.Column('title', sa.String(length=120), nullable=False),
     sa.Column('description', sa.Text(), nullable=True),
     sa.Column('cover_url', sa.Text(), nullable=True),
-    sa.Column('repo_name', sa.String(length=100), nullable=False),
+    sa.Column('slug', sa.String(length=100), nullable=False),
     sa.Column('status', sa.String(length=20), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('repo_name')
+    sa.UniqueConstraint('slug', name='uq_blog_series_slug'),
+    info={'required_migration_columns': {'slug': '0001_initial'}}
     )
     op.create_table('board_applications',
     sa.Column('applicant_id', sa.Uuid(), nullable=False),
@@ -373,8 +370,8 @@ def upgrade() -> None:
     sa.Column('status', sa.String(length=20), nullable=False),
     sa.Column('reviewer_id', sa.Uuid(), nullable=True),
     sa.Column('review_note', sa.Text(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('reviewed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('reviewed_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -392,8 +389,8 @@ def upgrade() -> None:
     sa.Column('is_public', sa.Boolean(), nullable=False),
     sa.Column('features', postgresql.JSONB(astext_type=sa.Text()), server_default='{}', nullable=False),
     sa.Column('version', sa.Integer(), server_default='1', nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['parent_id'], ['boards.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -410,8 +407,8 @@ def upgrade() -> None:
     sa.Column('source', sa.String(length=20), server_default='other', nullable=False),
     sa.Column('ref_count', sa.Integer(), nullable=False),
     sa.Column('extracted_text', sa.Text(), server_default='', nullable=False),
-    sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('expires_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('sha3_hash', name='uq_bot_media_sha3_hash')
@@ -422,8 +419,8 @@ def upgrade() -> None:
     sa.Column('title', sa.String(length=256), nullable=False),
     sa.Column('description', sa.Text(), nullable=True),
     sa.Column('location', sa.String(length=512), nullable=True),
-    sa.Column('start_time', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('end_time', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('start_time', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('end_time', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('is_all_day', sa.Boolean(), nullable=False),
     sa.Column('visibility', sa.Integer(), nullable=False),
     sa.Column('recurrence', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
@@ -431,10 +428,10 @@ def upgrade() -> None:
     sa.Column('meta', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
     sa.Column('icon_id', sa.String(length=36), nullable=True),
     sa.Column('background_id', sa.String(length=36), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index('ix_calendar_events_owner_end', 'calendar_events', ['owner_id', 'end_time'], unique=False)
@@ -442,17 +439,17 @@ def upgrade() -> None:
     op.create_table('calendar_subscriptions',
     sa.Column('subscriber_id', sa.Uuid(), nullable=False),
     sa.Column('target_id', sa.Uuid(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('subscriber_id', 'target_id')
     )
     op.create_table('chat_calls',
     sa.Column('room_id', sa.String(length=64), nullable=False),
     sa.Column('call_id', sa.String(length=64), nullable=False),
     sa.Column('created_by', sa.Uuid(), nullable=False),
-    sa.Column('started_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('ended_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('started_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('ended_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -463,8 +460,8 @@ def upgrade() -> None:
     sa.Column('color', sa.String(length=32), nullable=True),
     sa.Column('icon', sa.String(length=200), nullable=True),
     sa.Column('order_index', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -476,8 +473,8 @@ def upgrade() -> None:
     sa.Column('invitee_id', sa.Uuid(), nullable=False),
     sa.Column('role', sa.Integer(), nullable=False),
     sa.Column('status', sa.String(length=20), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('responded_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('responded_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -487,10 +484,10 @@ def upgrade() -> None:
     sa.Column('room_id', sa.String(length=64), nullable=False),
     sa.Column('account_id', sa.String(length=64), nullable=False),
     sa.Column('notify_level', sa.Integer(), nullable=True),
-    sa.Column('break_until', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('break_until', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('nick', sa.String(length=100), nullable=True),
-    sa.Column('timeout_until', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('timeout_until', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('room_id', 'account_id')
     )
     op.create_index('ix_chat_member_states_room', 'chat_member_states', ['room_id'], unique=False)
@@ -500,23 +497,53 @@ def upgrade() -> None:
     sa.Column('message_id', sa.String(length=128), nullable=False),
     sa.Column('sender_uid', sa.String(length=64), nullable=True),
     sa.Column('content', sa.Text(), nullable=False),
-    sa.Column('sent_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('sent_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('message_json', sa.JSON(), nullable=False),
     sa.Column('room_json', sa.JSON(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('account_id', 'room_id', 'message_id', name='uq_chat_message_index_slot')
     )
     op.create_index('ix_chat_message_index_lookup', 'chat_message_index', ['account_id', 'sent_at'], unique=False)
+    op.create_table('chat_message_pins',
+    sa.Column('room_id', sa.String(length=64), nullable=False),
+    sa.Column('message_id', sa.String(length=128), nullable=False),
+    sa.Column('pinned_by', sa.Uuid(), nullable=False),
+    sa.Column('expires_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('message_json', sa.JSON(), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('room_id', 'message_id', name='uq_chat_message_pins_slot')
+    )
+    op.create_index('ix_chat_message_pins_room', 'chat_message_pins', ['room_id', 'created_at'], unique=False)
+    op.create_table('chat_push_deliveries',
+    sa.Column('message_id', sa.String(length=128), nullable=False),
+    sa.Column('device_id', sa.Uuid(), nullable=False),
+    sa.Column('sent_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.PrimaryKeyConstraint('message_id', 'device_id')
+    )
     op.create_table('chat_room_mls',
     sa.Column('room_id', sa.String(length=64), nullable=False),
     sa.Column('encryption_mode', sa.Integer(), nullable=False),
     sa.Column('mls_group_id', sa.String(length=200), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('room_id')
+    )
+    op.create_table('chat_rooms',
+    sa.Column('id', sa.String(length=64), nullable=False),
+    sa.Column('type', sa.String(length=16), nullable=False),
+    sa.Column('owner_id', sa.String(length=64), nullable=False),
+    sa.Column('public', sa.JSON(), nullable=False),
+    sa.Column('is_public', sa.Boolean(), nullable=False),
+    sa.Column('last_seq', sa.Integer(), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.PrimaryKeyConstraint('id')
     )
     op.create_table('column_applications',
     sa.Column('user_id', sa.Uuid(), nullable=False),
@@ -526,8 +553,8 @@ def upgrade() -> None:
     sa.Column('status', sa.String(length=20), nullable=False),
     sa.Column('reviewer_id', sa.Uuid(), nullable=True),
     sa.Column('review_note', sa.Text(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('reviewed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('reviewed_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -538,9 +565,9 @@ def upgrade() -> None:
     sa.Column('target_type', sa.String(length=10), nullable=False),
     sa.Column('target_id', sa.String(length=64), nullable=False),
     sa.Column('notify_level', sa.String(length=10), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('user_id', 'target_type', 'target_id', name='uq_content_subscriptions_target')
     )
@@ -551,8 +578,8 @@ def upgrade() -> None:
     sa.Column('description', sa.Text(), nullable=True),
     sa.Column('picture_id', sa.Uuid(), nullable=True),
     sa.Column('board_widgets', sa.JSON(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('slug', name='uq_develop_apps_slug')
@@ -566,8 +593,8 @@ def upgrade() -> None:
     sa.Column('interaction_count', sa.Integer(), nullable=False),
     sa.Column('last_signal_type', sa.String(length=32), nullable=False),
     sa.Column('uninterested', sa.Boolean(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('account_id', 'kind', 'reference_id', name='uq_discovery_signals_slot')
@@ -580,8 +607,8 @@ def upgrade() -> None:
     sa.Column('attempts', sa.Integer(), nullable=False),
     sa.Column('reason', sa.String(length=255), nullable=False),
     sa.Column('status', sa.String(length=32), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('requeued_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('requeued_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('source_message_id', sa.String(length=255), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
@@ -592,9 +619,9 @@ def upgrade() -> None:
     op.create_table('e2ee_devices',
     sa.Column('account_id', sa.Uuid(), nullable=False),
     sa.Column('device_id', sa.String(length=128), nullable=False),
-    sa.Column('revoked_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('revoked_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('account_id', 'device_id', name='uq_e2ee_devices_account_device')
@@ -608,8 +635,8 @@ def upgrade() -> None:
     sa.Column('header', sa.Text(), nullable=True),
     sa.Column('meta', sa.JSON(), nullable=True),
     sa.Column('client_message_id', sa.String(length=128), nullable=True),
-    sa.Column('acked_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('acked_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -619,7 +646,7 @@ def upgrade() -> None:
     sa.Column('device_id', sa.String(length=128), nullable=False),
     sa.Column('account_id', sa.Uuid(), nullable=False),
     sa.Column('epoch', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('group_id', 'device_id')
     )
     op.create_index('ix_e2ee_group_devices_account', 'e2ee_group_devices', ['account_id'], unique=False)
@@ -631,8 +658,8 @@ def upgrade() -> None:
     sa.Column('state_version', sa.Integer(), nullable=False),
     sa.Column('group_info', sa.Text(), nullable=True),
     sa.Column('ratchet_tree', sa.Text(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('group_id', name='uq_e2ee_groups_group_id')
@@ -641,8 +668,8 @@ def upgrade() -> None:
     sa.Column('account_id', sa.Uuid(), nullable=False),
     sa.Column('device_id', sa.String(length=128), nullable=False),
     sa.Column('key_package', sa.Text(), nullable=False),
-    sa.Column('consumed_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('consumed_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -652,7 +679,7 @@ def upgrade() -> None:
     sa.Column('group_id', sa.String(length=200), nullable=False),
     sa.Column('reason', sa.String(length=100), nullable=True),
     sa.Column('epoch', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('account_id', 'group_id')
     )
     op.create_table('event_failures',
@@ -661,8 +688,8 @@ def upgrade() -> None:
     sa.Column('payload_json', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
     sa.Column('attempt_count', sa.Integer(), nullable=False),
     sa.Column('reason', sa.String(length=255), nullable=False),
-    sa.Column('folded_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('replayed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('folded_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('replayed_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -670,7 +697,7 @@ def upgrade() -> None:
     op.create_table('event_processed',
     sa.Column('scope', sa.String(length=64), nullable=False),
     sa.Column('event_id', sa.String(length=36), nullable=False),
-    sa.Column('processed_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('processed_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('scope', 'event_id')
     )
     op.create_table('exam_question_groups',
@@ -678,9 +705,9 @@ def upgrade() -> None:
     sa.Column('title', sa.String(length=200), nullable=False),
     sa.Column('description', sa.Text(), nullable=True),
     sa.Column('config', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('key')
@@ -696,8 +723,8 @@ def upgrade() -> None:
     sa.Column('is_published', sa.Boolean(), nullable=False),
     sa.Column('unlock_level', sa.String(length=10), nullable=True),
     sa.Column('unlock_role', sa.String(length=20), nullable=True),
-    sa.Column('starts_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('ends_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('starts_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('ends_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('is_listed', sa.Boolean(), nullable=False),
     sa.Column('is_archived', sa.Boolean(), nullable=False),
     sa.Column('requires_registration', sa.Boolean(), nullable=False),
@@ -706,8 +733,8 @@ def upgrade() -> None:
     sa.Column('shuffle_questions', sa.Boolean(), nullable=False),
     sa.Column('random_question_count', sa.Integer(), nullable=True),
     sa.Column('config', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -726,9 +753,9 @@ def upgrade() -> None:
     )
     op.create_table('feed_fanout_state',
     sa.Column('source', sa.String(length=20), nullable=False),
-    sa.Column('last_created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('last_created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('last_id', sa.Uuid(), nullable=True),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('source')
     )
     op.create_table('feed_items',
@@ -741,7 +768,7 @@ def upgrade() -> None:
     sa.Column('title', sa.String(length=200), nullable=False),
     sa.Column('content_preview', sa.String(length=300), nullable=False),
     sa.Column('url', sa.String(length=300), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('user_id', 'item_type', 'source_id', name='uq_feed_item')
@@ -753,9 +780,9 @@ def upgrade() -> None:
     sa.Column('related_id', sa.Uuid(), nullable=False),
     sa.Column('status', sa.SmallInteger(), nullable=False),
     sa.Column('alias', sa.String(length=128), nullable=True),
-    sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('expires_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('account_id', 'related_id', name='uq_friend_relationships_pair')
@@ -769,8 +796,8 @@ def upgrade() -> None:
     sa.Column('weight', sa.Float(), nullable=False),
     sa.Column('scope', sa.String(length=20), nullable=False),
     sa.Column('enabled', sa.Boolean(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -778,14 +805,15 @@ def upgrade() -> None:
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('type', sa.String(length=40), nullable=False),
     sa.Column('enabled', sa.Boolean(), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('user_id', 'type')
     )
     op.create_table('notification_tokens',
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('token', sa.String(length=255), nullable=False),
     sa.Column('platform', sa.String(length=20), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('device_id', sa.String(length=128), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('user_id', 'token', name='uq_notification_token')
@@ -796,8 +824,8 @@ def upgrade() -> None:
     sa.Column('actor_id', sa.Uuid(), nullable=True),
     sa.Column('target_id', sa.Uuid(), nullable=True),
     sa.Column('payload', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
-    sa.Column('read_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('read_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -809,9 +837,9 @@ def upgrade() -> None:
     sa.Column('routing_key', sa.String(length=64), nullable=False),
     sa.Column('payload_json', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
     sa.Column('attempt_count', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('published_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('archived_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('published_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('archived_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('created_at', 'id')
     )
@@ -819,7 +847,7 @@ def upgrade() -> None:
     op.create_index('ix_outbox_archived_published_at', 'outbox_archived', ['published_at'], unique=False)
     op.create_table('outbox_event_keys',
     sa.Column('event_id', sa.String(length=36), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('event_id')
     )
     op.create_table('outbox_events',
@@ -828,10 +856,10 @@ def upgrade() -> None:
     sa.Column('payload_json', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
     sa.Column('status', sa.String(length=16), nullable=False),
     sa.Column('attempt_count', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('next_retry_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('published_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('locked_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('next_retry_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('published_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('locked_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('locked_by', sa.String(length=64), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('created_at', 'id'),
@@ -846,7 +874,7 @@ def upgrade() -> None:
     sa.Column('reason', sa.String(length=50), nullable=False),
     sa.Column('ref_type', sa.String(length=50), nullable=False),
     sa.Column('ref_id', sa.String(length=128), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('created_at', 'id'),
     sa.UniqueConstraint('user_id', 'ref_type', 'ref_id', 'created_at', name='uq_points_ledger_ref')
@@ -855,7 +883,7 @@ def upgrade() -> None:
     op.create_table('post_categories',
     sa.Column('slug', sa.String(length=100), nullable=False),
     sa.Column('name', sa.String(length=100), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('slug', name='uq_post_categories_slug')
@@ -864,8 +892,8 @@ def upgrade() -> None:
     sa.Column('account_id', sa.Uuid(), nullable=False),
     sa.Column('kind', sa.String(length=16), nullable=False),
     sa.Column('target_id', sa.String(length=100), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('account_id', 'kind', 'target_id', name='uq_post_subscriptions_slot')
@@ -880,8 +908,8 @@ def upgrade() -> None:
     sa.Column('status', sa.String(length=20), nullable=False),
     sa.Column('reviewer_id', sa.Uuid(), nullable=True),
     sa.Column('review_note', sa.Text(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('reviewed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('reviewed_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -904,8 +932,8 @@ def upgrade() -> None:
     sa.Column('tags', sa.JSON(), nullable=False),
     sa.Column('reports', sa.JSON(), nullable=False),
     sa.Column('status', sa.String(length=20), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -916,10 +944,10 @@ def upgrade() -> None:
     sa.Column('bio', sa.Text(), nullable=False),
     sa.Column('picture_id', sa.Uuid(), nullable=True),
     sa.Column('background_id', sa.Uuid(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('name', name='uq_publishers_name')
     )
@@ -928,7 +956,7 @@ def upgrade() -> None:
     sa.Column('author_id', sa.Uuid(), nullable=False),
     sa.Column('content', sa.Text(), nullable=False),
     sa.Column('is_accepted', sa.Boolean(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -943,13 +971,13 @@ def upgrade() -> None:
     sa.Column('bounty_per_person', sa.Integer(), nullable=False),
     sa.Column('bounty_total', sa.Integer(), nullable=False),
     sa.Column('bounty_distributed', sa.Integer(), nullable=False),
-    sa.Column('bounty_expires_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('bounty_expires_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('urgent', sa.Boolean(), server_default=sa.text('false'), nullable=False),
     sa.Column('status', sa.String(length=20), nullable=False),
     sa.Column('category', sa.String(length=20), nullable=False),
     sa.Column('accepted_answer_id', sa.Uuid(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['accepted_answer_id'], ['qa_answers.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -968,25 +996,16 @@ def upgrade() -> None:
     sa.Column('reporter_name', sa.String(length=100), nullable=False),
     sa.Column('reason', sa.String(length=500), nullable=False),
     sa.Column('status', sa.String(length=20), nullable=False),
-    sa.Column('handled_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('handled_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index('ix_reports_status_id', 'reports', ['status', 'id'], unique=False)
     op.create_index('ix_reports_target', 'reports', ['type', 'target_id'], unique=False)
-    op.create_table('role_permissions',
-    sa.Column('role_name', sa.String(length=40), nullable=False),
-    sa.Column('permission', sa.String(length=80), nullable=False),
-    sa.Column('enabled', sa.Boolean(), server_default='true', nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('role_name', 'permission')
-    )
     op.create_table('tags',
     sa.Column('name', sa.String(length=50), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('name')
@@ -1003,69 +1022,19 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('key')
     )
-    op.create_table('treehole_bottles',
-    sa.Column('id', sa.String(length=36), nullable=False),
-    sa.Column('owner_id', sa.String(length=64), nullable=False),
-    sa.Column('text', sa.Text(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('picked_by', sa.String(length=64), nullable=True),
-    sa.Column('reply', sa.Text(), nullable=True),
-    sa.Column('replied_at', sa.DateTime(timezone=True), nullable=True),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_treehole_bottles_owner_id'), 'treehole_bottles', ['owner_id'], unique=False)
-    op.create_table('treehole_letters',
-    sa.Column('id', sa.String(length=36), nullable=False),
-    sa.Column('owner_id', sa.String(length=64), nullable=False),
-    sa.Column('content', sa.Text(), nullable=False),
-    sa.Column('category', sa.String(length=32), nullable=False),
-    sa.Column('privacy', sa.String(length=16), nullable=False),
-    sa.Column('codename', sa.String(length=80), nullable=False),
-    sa.Column('moods', sa.JSON(), nullable=False),
-    sa.Column('tags', sa.JSON(), nullable=False),
-    sa.Column('sticker', sa.Text(), nullable=False),
-    sa.Column('paper', sa.String(length=32), nullable=False),
-    sa.Column('scheduled_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('seal_until', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_treehole_letters_owner_id'), 'treehole_letters', ['owner_id'], unique=False)
-    op.create_index('ix_treehole_letters_public', 'treehole_letters', ['privacy', 'created_at'], unique=False)
-    op.create_table('treehole_reports',
-    sa.Column('id', sa.String(length=36), nullable=False),
-    sa.Column('reporter_id', sa.String(length=64), nullable=False),
-    sa.Column('target_type', sa.String(length=16), nullable=False),
-    sa.Column('target_id', sa.String(length=36), nullable=False),
-    sa.Column('reason', sa.String(length=80), nullable=False),
-    sa.Column('detail', sa.Text(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('reporter_id', 'target_type', 'target_id')
-    )
-    op.create_table('treehole_wishes',
-    sa.Column('id', sa.String(length=36), nullable=False),
-    sa.Column('owner_id', sa.String(length=64), nullable=False),
-    sa.Column('text', sa.Text(), nullable=False),
-    sa.Column('lights', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_treehole_wishes_owner_id'), 'treehole_wishes', ['owner_id'], unique=False)
     op.create_table('upload_sessions',
     sa.Column('upload_id', sa.String(length=64), nullable=False),
     sa.Column('uploader_id', sa.Uuid(), nullable=False),
     sa.Column('storage_key', sa.String(length=512), nullable=False),
     sa.Column('meta', sa.Text(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('upload_id')
     )
     op.create_index('ix_upload_sessions_created', 'upload_sessions', ['created_at'], unique=False)
     op.create_table('user_balances',
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('balance', sa.Integer(), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('user_id')
     )
     op.create_table('user_behavior_stats',
@@ -1073,7 +1042,7 @@ def upgrade() -> None:
     sa.Column('stats', sa.JSON(), nullable=False),
     sa.Column('last_checkin_date', sa.String(length=10), nullable=True),
     sa.Column('checkin_streak', sa.Integer(), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('user_id')
     )
     op.create_table('user_dim',
@@ -1085,17 +1054,17 @@ def upgrade() -> None:
     sa.Column('account_level', sa.String(length=10), nullable=False),
     sa.Column('is_banned', sa.Boolean(), nullable=False),
     sa.Column('is_locked', sa.Boolean(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('sync_ts', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('sync_ts', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('user_id')
     )
     op.create_table('user_follows',
     sa.Column('follower_id', sa.Uuid(), nullable=False),
     sa.Column('following_id', sa.Uuid(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('follower_id', 'following_id', name='uq_user_follows_pair')
     )
@@ -1105,9 +1074,9 @@ def upgrade() -> None:
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('target_id', sa.Uuid(), nullable=False),
     sa.Column('kind', sa.String(length=10), nullable=False),
-    sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('expires_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('degrade_to_status', sa.SmallInteger(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('user_id', 'target_id', 'kind', name='uq_user_relationships_kind')
@@ -1117,10 +1086,10 @@ def upgrade() -> None:
     op.create_table('account_affiliation_results',
     sa.Column('resource_identifier', sa.String(length=200), nullable=False),
     sa.Column('spell_id', sa.Uuid(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['spell_id'], ['account_affiliation_spells.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
@@ -1138,8 +1107,8 @@ def upgrade() -> None:
     sa.Column('progress', sa.Integer(), nullable=True),
     sa.Column('volume_progress', sa.Integer(), nullable=True),
     sa.Column('kind', sa.String(length=32), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['collection_id'], ['activity_collections.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
@@ -1156,14 +1125,14 @@ def upgrade() -> None:
     sa.Column('publisher', sa.String(length=100), nullable=True),
     sa.Column('department', sa.String(length=100), nullable=True),
     sa.Column('keywords', sa.Text(), nullable=True),
-    sa.Column('published', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('published', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('views', sa.Integer(), nullable=False),
     sa.Column('likes', sa.Integer(), nullable=False),
     sa.Column('comments', sa.Integer(), nullable=False),
     sa.Column('bookmarks', sa.Integer(), nullable=False),
     sa.Column('version', sa.Integer(), server_default='1', nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['category_id'], ['article_categories.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1176,10 +1145,10 @@ def upgrade() -> None:
     sa.Column('series_id', sa.Uuid(), nullable=False),
     sa.Column('content', sa.Text(), nullable=False),
     sa.Column('parent_id', sa.Uuid(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['parent_id'], ['blog_comments.id'], ),
     sa.ForeignKeyConstraint(['series_id'], ['blog_series.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -1192,8 +1161,8 @@ def upgrade() -> None:
     sa.Column('content', sa.Text(), nullable=False),
     sa.Column('sha3', sa.String(length=128), nullable=True),
     sa.Column('version', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['series_id'], ['blog_series.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1203,7 +1172,7 @@ def upgrade() -> None:
     op.create_table('blog_stars',
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('series_id', sa.Uuid(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(['series_id'], ['blog_series.id'], ),
     sa.PrimaryKeyConstraint('user_id', 'series_id')
     )
@@ -1213,8 +1182,8 @@ def upgrade() -> None:
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('created_by', sa.Uuid(), nullable=False),
     sa.Column('reason', sa.String(length=200), nullable=False),
-    sa.Column('expires_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('expires_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['board_id'], ['boards.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -1228,6 +1197,42 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('group_id', 'room_id')
     )
     op.create_index('ix_chat_group_rooms_room', 'chat_group_rooms', ['room_id'], unique=False)
+    op.create_table('chat_members',
+    sa.Column('room_id', sa.String(length=64), nullable=False),
+    sa.Column('account_id', sa.String(length=64), nullable=False),
+    sa.Column('user_id', sa.Uuid(), nullable=False),
+    sa.Column('role', sa.String(length=16), nullable=False),
+    sa.Column('joined_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('left_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.ForeignKeyConstraint(['room_id'], ['chat_rooms.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('room_id', 'account_id')
+    )
+    op.create_index('ix_chat_members_user', 'chat_members', ['user_id', 'room_id'], unique=False)
+    op.create_table('chat_messages',
+    sa.Column('id', sa.String(length=128), nullable=False),
+    sa.Column('room_id', sa.String(length=64), nullable=False),
+    sa.Column('sender_id', sa.String(length=64), nullable=False),
+    sa.Column('seq', sa.Integer(), nullable=False),
+    sa.Column('kind', sa.String(length=40), nullable=False),
+    sa.Column('payload', sa.JSON(), nullable=False),
+    sa.Column('client_msg_id', sa.String(length=128), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('edited_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('recalled_by', sa.String(length=64), nullable=True),
+    sa.ForeignKeyConstraint(['room_id'], ['chat_rooms.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('room_id', 'sender_id', 'client_msg_id', name='uq_chat_messages_client'),
+    sa.UniqueConstraint('room_id', 'seq', name='uq_chat_messages_room_seq')
+    )
+    op.create_table('chat_read_cursors',
+    sa.Column('room_id', sa.String(length=64), nullable=False),
+    sa.Column('account_id', sa.String(length=64), nullable=False),
+    sa.Column('read_seq', sa.Integer(), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.ForeignKeyConstraint(['room_id'], ['chat_rooms.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('room_id', 'account_id')
+    )
     op.create_table('columns',
     sa.Column('owner_id', sa.Uuid(), nullable=False),
     sa.Column('application_id', sa.Uuid(), nullable=True),
@@ -1249,8 +1254,8 @@ def upgrade() -> None:
     sa.Column('board_id', sa.Uuid(), nullable=True),
     sa.Column('status', sa.String(length=20), nullable=False),
     sa.Column('features', postgresql.JSONB(astext_type=sa.Text()), server_default='{}', nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['application_id'], ['column_applications.id'], ),
     sa.ForeignKeyConstraint(['board_id'], ['boards.id'], ),
@@ -1264,7 +1269,7 @@ def upgrade() -> None:
     sa.Column('score', sa.Integer(), nullable=False),
     sa.Column('passed', sa.Boolean(), nullable=False),
     sa.Column('cert_no', sa.String(length=64), nullable=False),
-    sa.Column('issued_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('issued_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['exam_id'], ['exams.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1313,8 +1318,8 @@ def upgrade() -> None:
     sa.Column('source_exam_id', sa.Uuid(), nullable=True),
     sa.Column('review_status', sa.String(length=20), nullable=False),
     sa.Column('config', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['exam_id'], ['exams.id'], ),
     sa.ForeignKeyConstraint(['group_id'], ['exam_question_groups.id'], ),
@@ -1329,8 +1334,8 @@ def upgrade() -> None:
     sa.Column('exam_id', sa.Uuid(), nullable=False),
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('status', sa.String(length=20), nullable=False),
-    sa.Column('registered_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('cancelled_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('registered_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('cancelled_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['exam_id'], ['exams.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1344,7 +1349,7 @@ def upgrade() -> None:
     sa.Column('title', sa.String(length=200), nullable=False),
     sa.Column('description', sa.Text(), nullable=True),
     sa.Column('is_published', sa.Boolean(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['exam_id'], ['exams.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1368,14 +1373,14 @@ def upgrade() -> None:
     sa.Column('root_file_id', sa.Uuid(), nullable=True),
     sa.Column('extracted_text', sa.Text(), server_default='', nullable=False),
     sa.Column('archive_state', sa.String(length=20), server_default='active', nullable=False),
-    sa.Column('backed_up_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('backed_up_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('description', sa.String(length=500), nullable=False),
     sa.Column('tags', sa.Text(), nullable=False),
     sa.Column('status', sa.String(length=20), nullable=False),
     sa.Column('review_comment', sa.Text(), nullable=True),
     sa.Column('download_count', sa.Integer(), nullable=False),
     sa.Column('view_count', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['project_id'], ['projects.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['root_file_id'], ['library_files.id'], ),
@@ -1395,10 +1400,10 @@ def upgrade() -> None:
     sa.Column('description', sa.String(length=500), nullable=True),
     sa.Column('icon_id', sa.Uuid(), nullable=True),
     sa.Column('background_id', sa.Uuid(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['publisher_id'], ['publishers.id'], ),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('publisher_id', 'slug', name='uq_post_collections_slug')
@@ -1410,9 +1415,9 @@ def upgrade() -> None:
     sa.Column('owner_publisher_id', sa.Uuid(), nullable=True),
     sa.Column('is_protected', sa.Boolean(), nullable=False),
     sa.Column('is_event', sa.Boolean(), nullable=False),
-    sa.Column('event_ends_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('event_ends_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['owner_publisher_id'], ['publishers.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1438,16 +1443,16 @@ def upgrade() -> None:
     sa.Column('forwarded_post_id', sa.Uuid(), nullable=True),
     sa.Column('chained_post_id', sa.Uuid(), nullable=True),
     sa.Column('pin_mode', sa.Integer(), nullable=True),
-    sa.Column('pinned_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('drafted_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('published_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('edited_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('pinned_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('drafted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('published_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('edited_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('views_unique', sa.Integer(), nullable=False),
     sa.Column('views_total', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['chained_post_id'], ['posts.id'], ),
     sa.ForeignKeyConstraint(['forwarded_post_id'], ['posts.id'], ),
     sa.ForeignKeyConstraint(['publisher_id'], ['publishers.id'], ),
@@ -1464,8 +1469,8 @@ def upgrade() -> None:
     sa.Column('role', sa.String(length=20), nullable=False),
     sa.Column('status', sa.String(length=20), nullable=False),
     sa.Column('invited_by', sa.Uuid(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['project_id'], ['projects.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -1481,8 +1486,8 @@ def upgrade() -> None:
     sa.Column('status', sa.String(length=20), nullable=False),
     sa.Column('reviewer_id', sa.Uuid(), nullable=True),
     sa.Column('review_note', sa.Text(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('reviewed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('reviewed_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['project_id'], ['projects.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -1498,7 +1503,7 @@ def upgrade() -> None:
     sa.Column('sort_order', sa.Integer(), nullable=False),
     sa.Column('role', sa.String(length=20), nullable=False),
     sa.Column('status', sa.String(length=20), nullable=False),
-    sa.Column('joined_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('joined_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('invited_by', sa.Uuid(), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['project_id'], ['projects.id'], ),
@@ -1512,7 +1517,7 @@ def upgrade() -> None:
     sa.Column('title', sa.String(length=200), nullable=False),
     sa.Column('content', sa.Text(), nullable=False),
     sa.Column('progress', sa.Integer(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['project_id'], ['projects.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -1522,12 +1527,12 @@ def upgrade() -> None:
     sa.Column('publisher_id', sa.Uuid(), nullable=False),
     sa.Column('domain', sa.String(length=253), nullable=False),
     sa.Column('status', sa.Integer(), nullable=False),
-    sa.Column('verified_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('last_checked_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('verified_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('last_checked_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('failed_attempts', sa.Integer(), nullable=False),
     sa.Column('last_error', sa.String(length=500), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['publisher_id'], ['publishers.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1543,10 +1548,10 @@ def upgrade() -> None:
     sa.Column('publisher_id', sa.Uuid(), nullable=False),
     sa.Column('account_id', sa.Uuid(), nullable=False),
     sa.Column('role', sa.Integer(), nullable=False),
-    sa.Column('joined_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('joined_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('invited_by', sa.Uuid(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['publisher_id'], ['publishers.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1558,13 +1563,13 @@ def upgrade() -> None:
     sa.Column('account_id', sa.Uuid(), nullable=False),
     sa.Column('state', sa.Integer(), nullable=False),
     sa.Column('notify', sa.Boolean(), nullable=False),
-    sa.Column('last_read_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('reviewed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('last_read_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('reviewed_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('reviewed_by_account_id', sa.Uuid(), nullable=True),
     sa.Column('reject_reason', sa.String(length=500), nullable=True),
-    sa.Column('ended_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('ended_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['publisher_id'], ['publishers.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1575,7 +1580,7 @@ def upgrade() -> None:
     sa.Column('question_id', sa.Uuid(), nullable=False),
     sa.Column('url', sa.Text(), nullable=False),
     sa.Column('sort', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['question_id'], ['qa_questions.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -1587,10 +1592,10 @@ def upgrade() -> None:
     sa.Column('description', sa.String(length=500), nullable=False),
     sa.Column('prefix', sa.String(length=32), nullable=False),
     sa.Column('icon_id', sa.Uuid(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['publisher_id'], ['publishers.id'], ),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('prefix', name='uq_sticker_packs_prefix')
@@ -1602,66 +1607,28 @@ def upgrade() -> None:
     sa.Column('title', sa.String(length=300), nullable=True),
     sa.Column('description', sa.Text(), nullable=True),
     sa.Column('status', sa.Integer(), nullable=False),
-    sa.Column('ended_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('published_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('ended_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('published_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('notify_subscribers', sa.Boolean(), nullable=False),
     sa.Column('is_anonymous', sa.Boolean(), nullable=False),
     sa.Column('hide_results', sa.Boolean(), nullable=False),
     sa.Column('questions', postgresql.JSONB(astext_type=sa.Text()), server_default='[]', nullable=False),
     sa.Column('attachments', postgresql.JSONB(astext_type=sa.Text()), server_default='[]', nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['publisher_id'], ['publishers.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index('ix_surveys_account_created', 'surveys', ['account_id', 'created_at'], unique=False)
     op.create_index('ix_surveys_publisher_created', 'surveys', ['publisher_id', 'created_at'], unique=False)
-    op.create_table('treehole_conversations',
-    sa.Column('id', sa.String(length=36), nullable=False),
-    sa.Column('letter_id', sa.String(length=36), nullable=False),
-    sa.Column('author_id', sa.String(length=64), nullable=False),
-    sa.Column('replier_id', sa.String(length=64), nullable=False),
-    sa.Column('replier_codename', sa.String(length=80), nullable=False),
-    sa.Column('author_blocked', sa.Boolean(), nullable=False),
-    sa.Column('replier_blocked', sa.Boolean(), nullable=False),
-    sa.Column('author_hidden', sa.Boolean(), nullable=False),
-    sa.Column('replier_hidden', sa.Boolean(), nullable=False),
-    sa.Column('author_cleared_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('replier_cleared_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.ForeignKeyConstraint(['letter_id'], ['treehole_letters.id'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('letter_id', 'replier_id')
-    )
-    op.create_index(op.f('ix_treehole_conversations_author_id'), 'treehole_conversations', ['author_id'], unique=False)
-    op.create_index(op.f('ix_treehole_conversations_replier_id'), 'treehole_conversations', ['replier_id'], unique=False)
-    op.create_table('treehole_reactions',
-    sa.Column('id', sa.String(length=36), nullable=False),
-    sa.Column('owner_id', sa.String(length=64), nullable=False),
-    sa.Column('letter_id', sa.String(length=36), nullable=False),
-    sa.Column('kind', sa.String(length=16), nullable=False),
-    sa.ForeignKeyConstraint(['letter_id'], ['treehole_letters.id'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('owner_id', 'letter_id', 'kind')
-    )
-    op.create_index(op.f('ix_treehole_reactions_owner_id'), 'treehole_reactions', ['owner_id'], unique=False)
-    op.create_table('treehole_wish_lights',
-    sa.Column('id', sa.String(length=36), nullable=False),
-    sa.Column('wish_id', sa.String(length=36), nullable=False),
-    sa.Column('owner_id', sa.String(length=64), nullable=False),
-    sa.ForeignKeyConstraint(['wish_id'], ['treehole_wishes.id'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('wish_id', 'owner_id')
-    )
     op.create_table('user_achievements',
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('achievement_id', sa.Uuid(), nullable=False),
     sa.Column('progress', sa.Integer(), nullable=False),
     sa.Column('unlocked', sa.Boolean(), nullable=False),
-    sa.Column('unlocked_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('unlocked_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['achievement_id'], ['achievements.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1684,10 +1651,10 @@ def upgrade() -> None:
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('content', sa.Text(), nullable=False),
     sa.Column('parent_id', sa.Uuid(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['article_id'], ['articles.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['parent_id'], ['article_comments.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -1697,19 +1664,30 @@ def upgrade() -> None:
     op.create_table('article_likes',
     sa.Column('article_id', sa.Uuid(), nullable=False),
     sa.Column('user_id', sa.Uuid(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(['article_id'], ['articles.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('article_id', 'user_id')
     )
     op.create_table('article_tag',
     sa.Column('article_id', sa.Uuid(), nullable=False),
     sa.Column('tag_id', sa.Uuid(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(['article_id'], ['articles.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['tag_id'], ['tags.id'], ),
     sa.PrimaryKeyConstraint('article_id', 'tag_id')
     )
     op.create_index(op.f('ix_article_tag_tag_id'), 'article_tag', ['tag_id'], unique=False)
+    op.create_table('blog_content_revisions',
+    sa.Column('content_id', sa.Uuid(), nullable=False),
+    sa.Column('version', sa.Integer(), nullable=False),
+    sa.Column('content', sa.Text(), nullable=False),
+    sa.Column('sha3', sa.String(length=128), nullable=True),
+    sa.Column('author_id', sa.Uuid(), nullable=True),
+    sa.Column('message', sa.String(length=1000), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.ForeignKeyConstraint(['content_id'], ['blog_content.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('content_id', 'version')
+    )
     op.create_table('column_posts',
     sa.Column('column_id', sa.Uuid(), nullable=False),
     sa.Column('author_id', sa.Uuid(), nullable=False),
@@ -1721,9 +1699,9 @@ def upgrade() -> None:
     sa.Column('view_count', sa.Integer(), nullable=False),
     sa.Column('like_count', sa.Integer(), nullable=False),
     sa.Column('comment_count', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('published_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('published_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['column_id'], ['columns.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -1754,13 +1732,13 @@ def upgrade() -> None:
     sa.Column('comment_count', sa.Integer(), nullable=False),
     sa.Column('bookmark_count', sa.Integer(), nullable=False),
     sa.Column('forward_count', sa.Integer(), nullable=False),
-    sa.Column('counts_reconciled_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('counts_reconciled_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('version', sa.Integer(), server_default='1', nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('published_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('published_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['board_id'], ['boards.id'], ),
     sa.ForeignKeyConstraint(['column_id'], ['columns.id'], ),
     sa.ForeignKeyConstraint(['qa_question_id'], ['qa_questions.id'], ),
@@ -1786,14 +1764,14 @@ def upgrade() -> None:
     sa.Column('score', sa.Integer(), nullable=False),
     sa.Column('passed', sa.Boolean(), nullable=False),
     sa.Column('mode', sa.String(length=20), nullable=False),
-    sa.Column('deadline_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deadline_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('snapshot', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
     sa.Column('is_trial', sa.Boolean(), nullable=False),
     sa.Column('trial_id', sa.Uuid(), nullable=True),
-    sa.Column('reviewed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('reviewed_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('reviewed_by', sa.Uuid(), nullable=True),
-    sa.Column('started_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('submitted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('started_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('submitted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('time_spent_s', sa.Integer(), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['exam_id'], ['exams.id'], ),
@@ -1808,8 +1786,8 @@ def upgrade() -> None:
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('question_id', sa.Uuid(), nullable=False),
     sa.Column('wrong_count', sa.Integer(), nullable=False),
-    sa.Column('last_wrong_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('last_correct_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('last_wrong_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
+    sa.Column('last_correct_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('correct_streak', sa.Integer(), nullable=False),
     sa.Column('mastered', sa.Boolean(), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
@@ -1822,7 +1800,7 @@ def upgrade() -> None:
     op.create_table('post_bookmarks',
     sa.Column('post_id', sa.Uuid(), nullable=False),
     sa.Column('account_id', sa.Uuid(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['post_id'], ['posts.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1832,7 +1810,7 @@ def upgrade() -> None:
     op.create_table('post_boosts',
     sa.Column('post_id', sa.Uuid(), nullable=False),
     sa.Column('account_id', sa.Uuid(), nullable=False),
-    sa.Column('boosted_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('boosted_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['post_id'], ['posts.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1843,7 +1821,7 @@ def upgrade() -> None:
     sa.Column('collection_id', sa.Uuid(), nullable=False),
     sa.Column('post_id', sa.Uuid(), nullable=False),
     sa.Column('position', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['collection_id'], ['post_collections.id'], ),
     sa.ForeignKeyConstraint(['post_id'], ['posts.id'], ),
@@ -1853,10 +1831,10 @@ def upgrade() -> None:
     op.create_index('ix_post_collection_items_collection', 'post_collection_items', ['collection_id'], unique=False)
     op.create_table('post_featured',
     sa.Column('post_id', sa.Uuid(), nullable=False),
-    sa.Column('featured_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('featured_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('social_credits', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['post_id'], ['posts.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1867,8 +1845,8 @@ def upgrade() -> None:
     sa.Column('account_id', sa.Uuid(), nullable=False),
     sa.Column('symbol', sa.String(length=64), nullable=False),
     sa.Column('attitude', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['post_id'], ['posts.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1879,8 +1857,8 @@ def upgrade() -> None:
     sa.Column('account_id', sa.Uuid(), nullable=False),
     sa.Column('pack_id', sa.Uuid(), nullable=False),
     sa.Column('order', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['pack_id'], ['sticker_packs.id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -1895,10 +1873,10 @@ def upgrade() -> None:
     sa.Column('order', sa.Integer(), nullable=False),
     sa.Column('size', sa.Integer(), nullable=False),
     sa.Column('mode', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['pack_id'], ['sticker_packs.id'], ),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('pack_id', 'slug', name='uq_stickers_pack_slug')
@@ -1908,25 +1886,15 @@ def upgrade() -> None:
     sa.Column('survey_id', sa.Uuid(), nullable=False),
     sa.Column('account_id', sa.Uuid(), nullable=False),
     sa.Column('answer', postgresql.JSONB(astext_type=sa.Text()), server_default='{}', nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['survey_id'], ['surveys.id'], ),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('survey_id', 'account_id', name='uq_survey_answers_slot')
     )
     op.create_index('ix_survey_answers_survey', 'survey_answers', ['survey_id'], unique=False)
-    op.create_table('treehole_messages',
-    sa.Column('id', sa.String(length=36), nullable=False),
-    sa.Column('conversation_id', sa.String(length=36), nullable=False),
-    sa.Column('sender_id', sa.String(length=64), nullable=False),
-    sa.Column('text', sa.Text(), nullable=False),
-    sa.Column('recalled', sa.Boolean(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.ForeignKeyConstraint(['conversation_id'], ['treehole_conversations.id'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id')
-    )
     op.create_table('content_comments',
     sa.Column('content_id', sa.Uuid(), nullable=False),
     sa.Column('user_id', sa.Uuid(), nullable=False),
@@ -1934,9 +1902,9 @@ def upgrade() -> None:
     sa.Column('floor_number', sa.Integer(), nullable=False),
     sa.Column('parent_id', sa.Uuid(), nullable=True),
     sa.Column('like_count', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['content_id'], ['content_items.id'], ),
     sa.ForeignKeyConstraint(['parent_id'], ['content_comments.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -1946,7 +1914,7 @@ def upgrade() -> None:
     op.create_table('content_likes',
     sa.Column('content_id', sa.Uuid(), nullable=False),
     sa.Column('user_id', sa.Uuid(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(['content_id'], ['content_items.id'], ),
     sa.PrimaryKeyConstraint('content_id', 'user_id')
     )
@@ -1957,7 +1925,7 @@ def upgrade() -> None:
     sa.Column('is_correct', sa.Boolean(), nullable=True),
     sa.Column('awarded_points', sa.Numeric(precision=10, scale=2), nullable=True),
     sa.Column('review_note', sa.Text(), nullable=True),
-    sa.Column('reviewed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('reviewed_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.Column('reviewed_by', sa.Uuid(), nullable=True),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['attempt_id'], ['exam_attempts.id'], ),
@@ -1969,7 +1937,7 @@ def upgrade() -> None:
     op.create_table('interaction_favorites',
     sa.Column('content_id', sa.Uuid(), nullable=False),
     sa.Column('user_id', sa.Uuid(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(['content_id'], ['content_items.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('content_id', 'user_id')
     )
@@ -1977,7 +1945,7 @@ def upgrade() -> None:
     op.create_table('interaction_view_logs',
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('content_id', sa.Uuid(), nullable=False),
-    sa.Column('viewed_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('viewed_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
     sa.ForeignKeyConstraint(['content_id'], ['content_items.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id'),
@@ -1990,9 +1958,9 @@ def upgrade() -> None:
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('content_id', sa.Uuid(), nullable=False),
     sa.Column('notify_level', sa.String(length=10), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), server_default=sa.text('public.uuid_generate_v7()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('deleted_at', app.db.base.UTCDateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['content_id'], ['content_items.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('user_id', 'content_id', name='uq_post_watches_pair')
@@ -2001,7 +1969,7 @@ def upgrade() -> None:
     op.create_table('content_comment_likes',
     sa.Column('comment_id', sa.Uuid(), nullable=False),
     sa.Column('user_id', sa.Uuid(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('created_at', app.db.base.UTCDateTime(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(['comment_id'], ['content_comments.id'], ),
     sa.PrimaryKeyConstraint('comment_id', 'user_id')
     )
@@ -2030,7 +1998,6 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_content_comments_user_id'), table_name='content_comments')
     op.drop_index('ix_content_comments_item_floor', table_name='content_comments')
     op.drop_table('content_comments')
-    op.drop_table('treehole_messages')
     op.drop_index('ix_survey_answers_survey', table_name='survey_answers')
     op.drop_table('survey_answers')
     op.drop_index('ix_stickers_pack', table_name='stickers')
@@ -2068,6 +2035,7 @@ def downgrade() -> None:
     op.drop_index('ix_content_board_pinned', table_name='content_items')
     op.drop_table('content_items')
     op.drop_table('column_posts')
+    op.drop_table('blog_content_revisions')
     op.drop_index(op.f('ix_article_tag_tag_id'), table_name='article_tag')
     op.drop_table('article_tag')
     op.drop_table('article_likes')
@@ -2076,12 +2044,6 @@ def downgrade() -> None:
     op.drop_table('article_comments')
     op.drop_table('user_task_progress')
     op.drop_table('user_achievements')
-    op.drop_table('treehole_wish_lights')
-    op.drop_index(op.f('ix_treehole_reactions_owner_id'), table_name='treehole_reactions')
-    op.drop_table('treehole_reactions')
-    op.drop_index(op.f('ix_treehole_conversations_replier_id'), table_name='treehole_conversations')
-    op.drop_index(op.f('ix_treehole_conversations_author_id'), table_name='treehole_conversations')
-    op.drop_table('treehole_conversations')
     op.drop_index('ix_surveys_publisher_created', table_name='surveys')
     op.drop_index('ix_surveys_account_created', table_name='surveys')
     op.drop_table('surveys')
@@ -2139,6 +2101,10 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_exam_certificates_exam_id'), table_name='exam_certificates')
     op.drop_table('exam_certificates')
     op.drop_table('columns')
+    op.drop_table('chat_read_cursors')
+    op.drop_table('chat_messages')
+    op.drop_index('ix_chat_members_user', table_name='chat_members')
+    op.drop_table('chat_members')
     op.drop_index('ix_chat_group_rooms_room', table_name='chat_group_rooms')
     op.drop_table('chat_group_rooms')
     op.drop_index('ix_board_bans_board_user', table_name='board_bans')
@@ -2168,17 +2134,8 @@ def downgrade() -> None:
     op.drop_table('user_balances')
     op.drop_index('ix_upload_sessions_created', table_name='upload_sessions')
     op.drop_table('upload_sessions')
-    op.drop_index(op.f('ix_treehole_wishes_owner_id'), table_name='treehole_wishes')
-    op.drop_table('treehole_wishes')
-    op.drop_table('treehole_reports')
-    op.drop_index('ix_treehole_letters_public', table_name='treehole_letters')
-    op.drop_index(op.f('ix_treehole_letters_owner_id'), table_name='treehole_letters')
-    op.drop_table('treehole_letters')
-    op.drop_index(op.f('ix_treehole_bottles_owner_id'), table_name='treehole_bottles')
-    op.drop_table('treehole_bottles')
     op.drop_table('task_definitions')
     op.drop_table('tags')
-    op.drop_table('role_permissions')
     op.drop_index('ix_reports_target', table_name='reports')
     op.drop_index('ix_reports_status_id', table_name='reports')
     op.drop_table('reports')
@@ -2186,7 +2143,6 @@ def downgrade() -> None:
     op.drop_index('ix_qa_questions_bounty_sort', table_name='qa_questions')
     op.drop_index('ix_qa_question_status_id', table_name='qa_questions')
     op.drop_index('ix_qa_question_category_id', table_name='qa_questions')
-    op.drop_constraint('fk_qa_answers_question_id', 'qa_answers', type_='foreignkey')
     op.drop_table('qa_questions')
     op.drop_index('ix_qa_answer_question_accepted', table_name='qa_answers')
     op.drop_index('ix_qa_answer_question', table_name='qa_answers')
@@ -2248,7 +2204,11 @@ def downgrade() -> None:
     op.drop_index('uq_column_applications_pending_user', table_name='column_applications', postgresql_where=sa.text("status = 'pending'"))
     op.drop_index('ix_column_applications_user_status', table_name='column_applications')
     op.drop_table('column_applications')
+    op.drop_table('chat_rooms')
     op.drop_table('chat_room_mls')
+    op.drop_table('chat_push_deliveries')
+    op.drop_index('ix_chat_message_pins_room', table_name='chat_message_pins')
+    op.drop_table('chat_message_pins')
     op.drop_index('ix_chat_message_index_lookup', table_name='chat_message_index')
     op.drop_table('chat_message_index')
     op.drop_index('ix_chat_member_states_room', table_name='chat_member_states')
@@ -2272,7 +2232,6 @@ def downgrade() -> None:
     op.drop_index('ix_board_applications_applicant_slug', table_name='board_applications')
     op.drop_table('board_applications')
     op.drop_table('blog_series')
-    op.drop_table('blog_repo_quarantine')
     op.drop_table('article_categories')
     op.drop_index('ix_activity_sessions_manual', table_name='activity_sessions')
     op.drop_index('ix_activity_sessions_account', table_name='activity_sessions')
@@ -2290,6 +2249,7 @@ def downgrade() -> None:
     op.drop_table('account_statuses')
     op.drop_index('ix_social_credit_records_account', table_name='account_social_credit_records')
     op.drop_table('account_social_credit_records')
+    op.drop_table('account_security_preferences')
     op.drop_index('ix_account_punishments_creator', table_name='account_punishments')
     op.drop_index('ix_account_punishments_account', table_name='account_punishments')
     op.drop_table('account_punishments')

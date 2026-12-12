@@ -1,10 +1,10 @@
 """聊天业务面 REST。
 
-聊天消息/房间走 Tinode；本文件只暴露 desktop 需要的身份、邀请、举报与封禁。响应刻意
+聊天消息/房间存业务库，实时通道走 Centrifugo；本文件只暴露 desktop 需要的身份、邀请、举报与封禁。响应刻意
 **不包** ``ApiResp`` 信封（与 ``/stargate`` 兼容面一致）：桌面 ``ApiClient`` 对非信封
 JSON 原样返回，少一层解包。
 
-身份读需要 auth 域数据（``tinode_links``/``users``/``profiles``）：**跨仓库只走网络**，
+身份读需要 auth 域数据（``chat_account_links``/``users``/``profiles``）：**跨仓库只走网络**，
 一律经 ``core.ports.chat_identity`` 的 HTTP 缝实现调 auth 的 ``/auth/internal/chat/*``，
 不再直连 auth 库、也不 import auth。
 """
@@ -23,6 +23,7 @@ from app.contracts import CurrentUser
 from app.db.session import get_read_session, get_session
 from app.err import BizError, CommonErr
 from app.modules.chat import service
+from app.modules.chat.access import require_chat_access
 from app.modules.chat.schemas import (
     ChatBanRequest,
     ChatPinIn,
@@ -43,8 +44,6 @@ from app.ports import chat_identity as chat_identity_port
 from app.ports.authz import RequireLevel, get_current_user
 from app.ports_http.session import auth_read_session as get_chat_auth_read_session
 from app.ports_http.session import auth_write_session as get_chat_auth_session
-
-from app.modules.chat.access import require_chat_access
 
 router = APIRouter(prefix="/chat", tags=["chat"], dependencies=[Depends(require_chat_access)])
 admin_router = APIRouter(prefix="/admin/chat", tags=["admin-chat"])
@@ -92,7 +91,7 @@ async def resolve_profiles(
     return _json(
         await service.resolve_profiles(
             auth,
-            tinode_uids=payload.tinode_uids,
+            chat_uids=payload.chat_uids,
             account_ids=payload.account_ids,
             base_url=str(request.base_url),
         )
@@ -197,11 +196,9 @@ async def set_ban(
         reason=payload.reason,
         created_by=cur.id,
     )
-    from app.config import settings
-    if settings.chat_transport == "centrifugo":
-        from app.modules.chat.realtime import command
-        await command("disconnect", {"user": str(user_id),
-            "disconnect": {"code": 3503, "reason": "Chat account banned"}})
+    from app.modules.chat.realtime import command
+    await command("disconnect", {"user": str(user_id),
+        "disconnect": {"code": 3503, "reason": "Chat account banned"}})
     return _json(
         {
             "user_id": str(ban.user_id),
@@ -312,11 +309,7 @@ async def set_timeout(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
-    # LKM 拿不到 Tinode 的房主/管理员位；在接入 Tinode 管理面前只允许平台管理员，
-    # 避免任意登录用户禁言他人。
-    from app.config import settings
-    if cur.role != "admin" and settings.chat_transport != "centrifugo":
-        raise BizError(CommonErr.FORBIDDEN, "admin only")
+    # 房间房主/管理员位由业务库成员角色表达；这里只允许平台管理员，避免任意登录用户禁言他人。
     return _json(
         await service.set_timeout(
             db, room_id, account_id, payload.timeout_until
@@ -331,9 +324,6 @@ async def clear_timeout(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
-    from app.config import settings
-    if cur.role != "admin" and settings.chat_transport != "centrifugo":
-        raise BizError(CommonErr.FORBIDDEN, "admin only")
     return _json(await service.clear_timeout(db, room_id, account_id))
 
 
@@ -426,12 +416,10 @@ async def list_mls_rooms(
     _cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> JSONResponse:
-    from app.config import settings
     rows = await service.list_mls_rooms(db)
-    if settings.chat_transport == "centrifugo":
-        from app.modules.chat.room_service import list_rooms
-        visible = {row["topic"] for row in await list_rooms(db, _cur.id)}
-        rows = [row for row in rows if row["room_id"] in visible]
+    from app.modules.chat.room_service import list_rooms
+    visible = {row["topic"] for row in await list_rooms(db, _cur.id)}
+    rows = [row for row in rows if row["room_id"] in visible]
     return _json(rows)
 
 

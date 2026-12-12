@@ -9,7 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import now_iso
 from app.modules.chat.models import (
-    ChatMember, ChatMessage, ChatMessageIndex, ChatRoom, ChatRoomMls,
+    ChatMember,
+    ChatMessage,
+    ChatMessageIndex,
+    ChatRoom,
+    ChatRoomMls,
 )
 from app.modules.chat.service import account_json
 
@@ -51,7 +55,7 @@ async def index_message(db: AsyncSession, event: ChatMessage) -> None:
     uid = sender.user_id if sender else uuid.UUID(int=0)
     account = account_json({"user_id": uid, "username": row.sender_id,
         "nickname": None, "avatar": None, "account_level": "member",
-        "tinode_uid": row.sender_id.removeprefix("usr"),
+        "chat_uid": row.sender_id,
         "created_at": row.created_at, "updated_at": row.created_at}, "")
     stamp = row.created_at.isoformat()
     member = {"id": row.sender_id, "account_id": row.sender_id, "account": account,
@@ -74,8 +78,6 @@ async def index_message(db: AsyncSession, event: ChatMessage) -> None:
         ChatMember.room_id == room.id, ChatMember.left_at.is_(None),
     ))).all())
     for recipient in recipients:
-        if recipient.account_id in (row.hidden_for or []):
-            continue
         values = dict(account_id=recipient.user_id, room_id=room.id, message_id=row.id,
             sender_uid=row.sender_id, content=payload["txt"], sent_at=row.created_at,
             message_json=snapshot, room_json=room_snapshot, updated_at=now_iso())

@@ -71,7 +71,9 @@ class BlogSeries(UUIDPrimaryKeyMixin, Base):
     __tablename__: str = "blog_series"
     __table_args__ = (
         UniqueConstraint("slug", name="uq_blog_series_slug"),
-        {"info": {"required_migration_columns": {"slug": "0007_blog_postgres"}}},
+        # `slug` 由旧 `repo_name` 列重命名而来，create_all 的加性补列不得静默绕过
+        # 显式迁移；原增量 `0007_blog_postgres` 已压平折入基线 `0001_initial`。
+        {"info": {"required_migration_columns": {"slug": "0001_initial"}}},
     )
 
     owner_id: Mapped[uuid.UUID] = mapped_column(

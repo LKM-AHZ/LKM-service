@@ -7,6 +7,7 @@ import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.chat.models import ChatMember, ChatRoom
 from app.modules.e2ee.models import E2eeGroupDevice
 from app.modules.notification.models import Notification
 from tests.conftest import AuthUser, Client, auth_user_uid
@@ -22,6 +23,30 @@ async def _user(
 
 def _h(user: AuthUser) -> dict[str, str]:
     return {"Authorization": f"Bearer {user.token}"}
+
+
+async def _room(
+    db: AsyncSession, room_id: str, *members: AuthUser, owner: AuthUser | None = None
+) -> None:
+    """建房间并把给定用户设为成员。
+
+    带 ``room_id`` 的路由统一经 ``require_chat_access`` 校验房间成员身份，
+    故治理类用例必须先建房间与成员行。``owner`` 缺省取第一个成员；禁言他人等
+    管理动作要求 ``owner``/``admin`` 角色。
+    """
+    owner = owner or members[0]
+    db.add(ChatRoom(id=room_id, type="group", owner_id=f"usr{owner.id.hex}", public={}))
+    await db.flush()
+    for member in members:
+        db.add(
+            ChatMember(
+                room_id=room_id,
+                account_id=f"usr{member.id.hex}",
+                user_id=member.id,
+                role="owner" if member is owner else "member",
+            )
+        )
+    await db.flush()
 
 
 async def test_resolve_profiles_by_account_ids(
@@ -40,9 +65,10 @@ async def test_resolve_profiles_by_account_ids(
 
 
 async def test_group_crud_and_room_assignment(
-    client: Client, auth_db: AsyncSession, auth_seam_realm: None
+    client: Client, db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
     alice = await _user(auth_db, "alice")
+    await _room(db, "roomA", alice)
     created = await client.post(
         "/api/v1/chat/groups",
         headers=_h(alice),
@@ -89,15 +115,19 @@ async def test_group_crud_and_room_assignment(
 
 
 async def test_member_state_and_timeout(
-    client: Client, auth_db: AsyncSession, auth_seam_realm: None
+    client: Client, db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
     alice = await _user(auth_db, "alice")
     admin = await _user(auth_db, "root", role="admin")
+    await _room(db, "roomA", alice, admin, owner=admin)
     until = (datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1))
     until_iso = until.isoformat()
+    alice_uid = f"usr{alice.id.hex}"
+    admin_uid = f"usr{admin.id.hex}"
 
+    # 改自己的成员状态不需要管理权限。
     patched = await client.patch(
-        "/api/v1/chat/rooms/roomA/members/usrA/state",
+        f"/api/v1/chat/rooms/roomA/members/{alice_uid}/state",
         headers=_h(alice),
         json={"notify_level": 1, "nick": "Al"},
     )
@@ -108,18 +138,19 @@ async def test_member_state_and_timeout(
     states = await client.get(
         "/api/v1/chat/rooms/roomA/members/state", headers=_h(alice)
     )
-    assert states.json()[0]["account_id"] == "usrA"
+    assert states.json()[0]["account_id"] == alice_uid
     assert states.json()[0]["notify"] == 1
 
+    # 禁言他人属于管理动作：普通成员被拒，房主放行。
     forbidden = await client.post(
-        "/api/v1/chat/rooms/roomA/members/usrB/timeout",
+        f"/api/v1/chat/rooms/roomA/members/{admin_uid}/timeout",
         headers=_h(alice),
         json={"timeout_until": until_iso},
     )
     assert forbidden.status_code == 403
 
     muted = await client.post(
-        "/api/v1/chat/rooms/roomA/members/usrB/timeout",
+        f"/api/v1/chat/rooms/roomA/members/{alice_uid}/timeout",
         headers=_h(admin),
         json={"timeout_until": until_iso},
     )
@@ -127,12 +158,12 @@ async def test_member_state_and_timeout(
     assert muted.json()["timeout_until"] is not None
 
     cleared = await client.delete(
-        "/api/v1/chat/rooms/roomA/members/usrB/timeout", headers=_h(admin)
+        f"/api/v1/chat/rooms/roomA/members/{alice_uid}/timeout", headers=_h(admin)
     )
     assert cleared.json()["timeout_until"] is None
 
     nick_cleared = await client.delete(
-        "/api/v1/chat/rooms/roomA/members/usrA/nick", headers=_h(alice)
+        f"/api/v1/chat/rooms/roomA/members/{alice_uid}/nick", headers=_h(alice)
     )
     assert nick_cleared.json()["nick"] is None
 
@@ -144,6 +175,7 @@ async def test_room_mls_enable_and_device_registration(
     auth_seam_realm: None,
 ) -> None:
     alice = await _user(auth_db, "alice")
+    await _room(db, "roomA", alice)
     default = await client.get(
         "/api/v1/chat/rooms/roomA/mls", headers=_h(alice)
     )
@@ -186,6 +218,8 @@ async def test_realtime_call_lifecycle(
     from app.config import settings
 
     alice = await _user(auth_db, "alice")
+    bob = await _user(auth_db, "bob")
+    await _room(db, "roomA", alice, bob)
 
     unconfigured = await client.get(
         "/api/v1/chat/realtime/roomA/join", headers=_h(alice)
@@ -213,7 +247,6 @@ async def test_realtime_call_lifecycle(
     assert current.status_code == 200
     assert current.json()["id"] == body["call_id"]
 
-    bob = await _user(auth_db, "bob")
     invited = await client.post(
         f"/api/v1/chat/realtime/roomA/invite/{bob.id}", headers=_h(alice)
     )

@@ -250,8 +250,8 @@ async def test_auth_metadata_disjoint_from_business_base() -> None:
 
     ensure_all_models()
     shared = set(auth_metadata.tables) & set(Base.metadata.tables)
-    # 业务库不再持有任何 auth 权威表；``role_permissions`` 的旧业务副本已在
-    # 0005_drop_role_permissions 删除。
+    # 业务库不再持有任何 auth 权威表；``role_permissions`` 的旧业务副本已随
+    # 原 ``0005_drop_role_permissions``（现折入基线 ``0001_initial``）删除。
     assert shared == set()
     assert "users" in auth_metadata.tables
     assert "users" not in Base.metadata.tables

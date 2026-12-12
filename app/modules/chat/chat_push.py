@@ -5,11 +5,15 @@ from sqlalchemy import func, select
 from app.db.base import now_iso
 from app.db.session import new_worker_session
 from app.modules.chat.models import (
-    ChatMember, ChatMemberState, ChatMessage, ChatPushDelivery, ChatReadCursor, ChatRoom,
+    ChatMember,
+    ChatMemberState,
+    ChatMessage,
+    ChatPushDelivery,
+    ChatReadCursor,
+    ChatRoom,
 )
 from app.modules.chat.presence import connections
 from app.ports import interaction, notification
-
 
 
 def should_notify(room_type: str, state: ChatMemberState | None, mentioned: bool) -> bool:

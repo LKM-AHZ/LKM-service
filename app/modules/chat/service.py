@@ -1,6 +1,6 @@
 """聊天业务面：用户搜索、邀请审批、消息举报。
 
-Tinode 负责消息与房间；这里只补 LKM 才能做的身份/审批/治理。跨 realm 的身份读一律
+消息与房间存业务库；这里负责身份/审批/治理等 LKM 才能做的部分。跨 realm 的身份读一律
 经 ``core.ports.chat_identity``（auth 库会话由路由传入）。
 """
 
@@ -16,6 +16,9 @@ import jwt
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
+from app.db.base import now_iso
+from app.err import BizError, CommonErr
 from app.modules.chat.models import (
     ChatCall,
     ChatGroup,
@@ -35,9 +38,6 @@ from app.modules.chat.schemas import (
     InviteCreateRequest,
     MemberStateIn,
 )
-from app.config import settings
-from app.db.base import now_iso
-from app.err import BizError, CommonErr
 from app.ports import chat_identity as chat_identity_port
 from app.ports import notification as notification_port
 from app.ports import reports as reports_port
@@ -87,8 +87,8 @@ def account_json(row: dict[str, Any], base_url: str) -> dict[str, Any]:
         "updated_at": updated,
         "deleted_at": None,
         # 供桌面判断该用户是否已开通聊天；SnAccount.fromJson 忽略未知键。
-        "tinode_uid": (
-            f"usr{row['tinode_uid']}" if row["tinode_uid"] else None
+        "chat_uid": (
+            row["chat_uid"]
         ),
     }
 
@@ -107,8 +107,8 @@ async def resolve_uids(
     return [
         {
             "account_id": str(account_id),
-            "tinode_uid": (
-                f"usr{mapping[account_id]}"
+            "chat_uid": (
+                mapping[account_id]
                 if mapping.get(account_id)
                 else None
             ),
@@ -119,9 +119,9 @@ async def resolve_uids(
 
 def _profile_json(row: dict[str, Any], base_url: str) -> dict[str, Any]:
     user_id = row["user_id"]
-    tinode_uid = row["tinode_uid"]
+    chat_uid = row["chat_uid"]
     return {
-        "tinode_uid": f"usr{tinode_uid}" if tinode_uid else None,
+        "chat_uid": chat_uid,
         "account_id": str(user_id),
         "username": row["username"],
         "name": row["nickname"] or row["username"],
@@ -138,15 +138,15 @@ def _profile_json(row: dict[str, Any], base_url: str) -> dict[str, Any]:
 async def resolve_profiles(
     auth_db: AsyncSession,
     *,
-    tinode_uids: list[str],
+    chat_uids: list[str],
     account_ids: list[uuid.UUID],
     base_url: str,
 ) -> list[dict[str, Any]]:
-    """按 Tinode uid 和/或账号 id 解析展示资料；同一用户只返回一次。"""
+    """按聊天 uid 和/或账号 id 解析展示资料；同一用户只返回一次。"""
     by_user: dict[uuid.UUID, dict[str, Any]] = {}
-    if tinode_uids:
-        for row in await chat_identity_port.profiles_by_tinode_uids(
-            auth_db, tinode_uids
+    if chat_uids:
+        for row in await chat_identity_port.profiles_by_chat_uids(
+            auth_db, chat_uids
         ):
             by_user[row["user_id"]] = row
     if account_ids:
@@ -182,12 +182,10 @@ async def create_invite(
     inviter_id: uuid.UUID,
     payload: InviteCreateRequest,
 ) -> dict[str, Any]:
-    from app.config import settings
-    if settings.chat_transport == "centrifugo":
-        from app.modules.chat.message_service import identity, require_member
-        await require_member(db, payload.room_id, await identity(inviter_id), lock=True)
-        if payload.role != 0:
-            raise BizError(CommonErr.INVALID_INPUT, "Invites cannot grant administrative roles")
+    from app.modules.chat.message_service import identity, require_member
+    await require_member(db, payload.room_id, await identity(inviter_id), lock=True)
+    if payload.role != 0:
+        raise BizError(CommonErr.INVALID_INPUT, "Invites cannot grant administrative roles")
     if payload.user_id == inviter_id:
         raise BizError(CommonErr.INVALID_INPUT, "不能邀请自己")
     invitee = await chat_identity_port.profiles_by_user_ids(
@@ -269,8 +267,7 @@ async def respond_invite(
     )
     if invite is None:
         raise BizError(CommonErr.NOT_FOUND, "没有待处理的邀请")
-    from app.config import settings
-    if accept and settings.chat_transport == "centrifugo":
+    if accept:
         from app.modules.chat.room_service import join_room
         await join_room(db, room_id, invitee_id)
     invite.status = "accepted" if accept else "declined"
@@ -758,16 +755,15 @@ async def index_messages(
 ) -> int:
     """把客户端同步到的明文消息写入搜索索引（幂等 upsert）。"""
     from sqlalchemy.dialects.postgresql import insert
-    from app.config import settings
+
     for payload in rows:
-        if settings.chat_transport == "centrifugo":
-            from app.modules.chat.message_service import identity, require_member
-            from app.modules.chat.models import ChatMessage
-            uid = await identity(account_id)
-            await require_member(db, payload.room_id, uid, lock=True)
-            message = await db.get(ChatMessage, payload.message_id)
-            if not message or message.room_id != payload.room_id or message.deleted_at or uid in (message.hidden_for or []):
-                continue
+        from app.modules.chat.message_service import identity, require_member
+        from app.modules.chat.models import ChatMessage
+        uid = await identity(account_id)
+        await require_member(db, payload.room_id, uid, lock=True)
+        message = await db.get(ChatMessage, payload.message_id)
+        if not message or message.room_id != payload.room_id or message.deleted_at:
+            continue
         values = dict(account_id=account_id, room_id=payload.room_id,
             message_id=payload.message_id, sender_uid=payload.sender_uid,
             content=payload.content, sent_at=payload.sent_at,
@@ -814,18 +810,15 @@ async def list_pins(
     account_id: uuid.UUID | None = None,
 ) -> list[dict[str, Any]]:
     where = [ChatMessagePin.room_id == room_id]
-    from app.config import settings
-    if settings.chat_transport == "centrifugo":
-        if account_id is None:
-            raise BizError(CommonErr.FORBIDDEN)
-        from app.modules.chat.message_service import identity
-        from app.modules.chat.models import ChatMessage
-        from sqlalchemy import cast
-        from sqlalchemy.dialects.postgresql import JSONB
-        uid = await identity(account_id)
-        where.append(ChatMessagePin.message_id.in_(select(ChatMessage.id).where(
-            ChatMessage.room_id == room_id, ChatMessage.deleted_at.is_(None),
-            ~cast(ChatMessage.hidden_for, JSONB).contains([uid]))))
+    if account_id is None:
+        raise BizError(CommonErr.FORBIDDEN)
+
+    from app.modules.chat.message_service import identity
+    from app.modules.chat.models import ChatMessage
+    # 仅为校验封禁与账号已开通；返回值在此不需要。
+    await identity(account_id)
+    where.append(ChatMessagePin.message_id.in_(select(ChatMessage.id).where(
+        ChatMessage.room_id == room_id, ChatMessage.deleted_at.is_(None))))
     if not include_expired:
         where.append(
             or_(
@@ -900,7 +893,7 @@ async def delete_pin(
     message_id = row.message_id
     await db.delete(row)
     await db.flush()
-    # 桌面要把它回填进 Tinode 的 unpin 事件 meta。
+    # 桌面要把它回填进 unpin 事件 meta。
     return {"message_id": message_id}
 
 
@@ -921,20 +914,17 @@ async def search_messages(
         ChatMessageIndex.account_id == account_id,
         ChatMessageIndex.content.ilike(f"%{query}%"),
     ]
-    from app.config import settings
-    if settings.chat_transport == "centrifugo":
-        from app.modules.chat.models import ChatMember, ChatMessage, ChatRoom
-        from app.modules.chat.message_service import identity
-        from sqlalchemy import cast
-        from sqlalchemy.dialects.postgresql import JSONB
-        uid = await identity(account_id)
-        where.append(ChatMessageIndex.message_id.in_(select(ChatMessage.id).where(
-            ChatMessage.deleted_at.is_(None),
-            ~cast(ChatMessage.hidden_for, JSONB).contains([uid]))))
-        where.append(ChatMessageIndex.room_id.in_(select(ChatMember.room_id)
-            .join(ChatRoom, ChatRoom.id == ChatMember.room_id).where(
-                ChatMember.user_id == account_id, ChatMember.left_at.is_(None),
-                ChatRoom.deleted_at.is_(None))))
+
+    from app.modules.chat.message_service import identity
+    from app.modules.chat.models import ChatMember, ChatMessage, ChatRoom
+    # 仅为校验封禁与账号已开通；返回值在此不需要。
+    await identity(account_id)
+    where.append(ChatMessageIndex.message_id.in_(select(ChatMessage.id).where(
+        ChatMessage.deleted_at.is_(None))))
+    where.append(ChatMessageIndex.room_id.in_(select(ChatMember.room_id)
+        .join(ChatRoom, ChatRoom.id == ChatMember.room_id).where(
+            ChatMember.user_id == account_id, ChatMember.left_at.is_(None),
+            ChatRoom.deleted_at.is_(None))))
     if room_ids:
         where.append(ChatMessageIndex.room_id.in_(room_ids))
     if sender:

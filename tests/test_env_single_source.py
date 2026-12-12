@@ -43,8 +43,6 @@ _ALLOWED_ENVIRON_FILES = {
     # 运维校验脚本：把临时库名注入 alembic 子进程（读-改-写 os.environ 副本），
     # 不是运行期配置，不进 Settings。
     "scripts/check_schema_drift.py",
-    # 一次性聊天导入：源/目标 DSN 与内部令牌只从进程环境读取，避免进入命令行。
-    "scripts/migrate_tinode_chat.py",
     # 迁移体检：给 alembic 子进程注入 PYTHONPATH（core/auth 在 LKM-auth 仓），
     # 同样是子进程环境而非运行期配置。
     "scripts/check_migrations.py",

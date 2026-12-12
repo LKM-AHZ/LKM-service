@@ -17,8 +17,8 @@ from app.modules.chat.models import ChatMember, ChatMessage, ChatRoom
 
 @pytest.fixture
 async def room(db, monkeypatch):
-    monkeypatch.setattr(settings, "chat_transport", "centrifugo")
-    monkeypatch.setattr(settings, "chat_writes_enabled", True)
+    # 聊天传输已固定为 Centrifugo，无 chat_transport / chat_writes_enabled 开关；
+    # 这里只需给出消息总线，让 outbox 入队不被 gate 跳过。
     monkeypatch.setattr(settings, "message_bus", "pulsar")
     monkeypatch.setattr(settings, "pulsar_url", "pulsar://test.invalid:6650")
     row = ChatRoom(id="grpOrdered", owner_id="usrAlice", public={})
@@ -107,9 +107,9 @@ async def test_database_rejects_duplicate_seq_and_client_key(db, room):
 
 
 async def test_kick_revokes_old_invites_and_requires_a_fresh_pending_invite(db, room, monkeypatch):
+    from app.err import CommonErr
     from app.modules.chat import room_service
     from app.modules.chat.models import ChatInvite
-    from app.err import CommonErr
 
     bob = await db.get(ChatMember, (room.id, "usrBob"))
     alice = await db.get(ChatMember, (room.id, "usrAlice"))

@@ -15,11 +15,17 @@ from app.contracts import CurrentUser
 from app.db.session import get_session
 from app.err import BizError, CommonErr
 from app.modules.chat import message_service as messages
-from app.modules.chat import presence, room_service as rooms
+from app.modules.chat import presence
+from app.modules.chat import room_service as rooms
 from app.modules.chat.models import ChatMember, ChatMessage, ChatReadCursor
 from app.modules.chat.realtime import enqueue_realtime
 from app.modules.chat.schemas import (
-    ChatReadIn, ChatRoomIn, ChatRoomPatch, ChatSendIn, ChatSubscribeIn, ChatSyncIn,
+    ChatReadIn,
+    ChatRoomIn,
+    ChatRoomPatch,
+    ChatSendIn,
+    ChatSubscribeIn,
+    ChatSyncIn,
 )
 from app.modules.chat.subscription import subscription_token
 from app.ports.authz import get_current_user
@@ -53,7 +59,6 @@ async def get_room(room_id: str, cur: CurrentUser = Depends(get_current_user), d
 
 @router.patch("/rooms/{room_id}")
 async def patch_room(room_id: str, body: ChatRoomPatch, cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session)) -> JSONResponse:
-    rooms.require_writes()
     room, member = await messages.require_member(db, room_id, await messages.identity(cur.id), lock=True)
     if member.role not in {"owner", "admin"}:
         raise BizError(CommonErr.FORBIDDEN)
@@ -132,7 +137,6 @@ async def sync(body: ChatSyncIn, cur: CurrentUser = Depends(get_current_user), d
 
 @router.post("/rooms/{room_id}/read")
 async def read(room_id: str, body: ChatReadIn, cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session)) -> JSONResponse:
-    rooms.require_writes()
     return response({"seq": await messages.mark_read(db, room_id=room_id, account_id=await messages.identity(cur.id), seq=body.seq)})
 
 
@@ -189,7 +193,6 @@ async def webhook(request: Request) -> JSONResponse:
 
 @router.delete("/rooms/{room_id}")
 async def delete_room(room_id: str, hard: bool = False, cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session)) -> JSONResponse:
-    rooms.require_writes()
     uid = await messages.identity(cur.id)
     room, member = await messages.require_member(db, room_id, uid, lock=True)
     if hard:
@@ -203,9 +206,3 @@ async def delete_room(room_id: str, hard: bool = False, cur: CurrentUser = Depen
     else:
         await rooms.set_member(db, room_id, uid, uid, remove=True)
     return response({"ok": True})
-
-
-@router.get("/transport")
-async def transport(_cur: CurrentUser = Depends(get_current_user)) -> JSONResponse:
-    return response({"transport": settings.chat_transport, "protocol_version": 1,
-                     "writes_enabled": settings.chat_writes_enabled, "upgrade_url": "/"})

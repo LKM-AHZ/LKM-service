@@ -3,7 +3,6 @@
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.contracts import CurrentUser
 from app.db.session import get_session
 from app.err import BizError, CommonErr
@@ -15,8 +14,6 @@ async def require_chat_access(
     request: Request, cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> None:
-    if settings.chat_transport != "centrifugo":
-        return
     uid = await identity(cur.id)
     room_id = request.path_params.get("room_id")
     if not room_id:

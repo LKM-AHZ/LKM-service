@@ -10,7 +10,6 @@ from typing import Any
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.db.base import now_iso
 from app.err import BizError, CommonErr
 from app.modules.chat.models import (
@@ -32,7 +31,7 @@ async def identity(user_id: uuid.UUID) -> str:
     uid = uids.get(user_id)
     if not uid:
         raise BizError(CommonErr.CONFLICT, "Open the chat account endpoint first")
-    return f"usr{uid}"
+    return uid
 
 
 async def require_member(
@@ -51,14 +50,13 @@ async def require_member(
 
 
 def message_json(row: ChatMessage, account_id: str | None = None) -> dict[str, Any]:
-    hidden = account_id in (row.hidden_for or []) if account_id else False
     return {
         "id": row.id, "room_id": row.room_id, "sender_id": row.sender_id,
         "seq": row.seq, "kind": row.kind,
-        "payload": {} if row.deleted_at or hidden else row.payload,
+        "payload": {} if row.deleted_at else row.payload,
         "client_msg_id": row.client_msg_id,
         "created_at": row.created_at.isoformat(),
-        "deleted_at": row.deleted_at.isoformat() if row.deleted_at else (row.created_at.isoformat() if hidden else None),
+        "deleted_at": row.deleted_at.isoformat() if row.deleted_at else None,
         "recalled_by": row.recalled_by,
     }
 
@@ -67,8 +65,6 @@ async def send_message(
     db: AsyncSession, *, room_id: str, sender_id: str, client_msg_id: str,
     payload: dict[str, Any], kind: str = "message",
 ) -> ChatMessage:
-    if settings.chat_transport != "centrifugo" or not settings.chat_writes_enabled:
-        raise BizError(CommonErr.UNAVAILABLE, "Chat writes are frozen")
     room, member = await require_member(db, room_id, sender_id, lock=True)
     old = await db.scalar(select(ChatMessage).where(
         ChatMessage.room_id == room_id, ChatMessage.sender_id == sender_id,
@@ -114,14 +110,13 @@ async def send_message(
             raise BizError(CommonErr.FORBIDDEN)
         if event_type in {"messages.delete", "delete"}:
             target.deleted_at, target.recalled_by, target.payload = now_iso(), sender_id, {}
-            target.legacy_head = None
             # Edits and attachment sync events carry their own copies of the
             # body. Retain their seq tombstones, redact every associated copy.
             await db.execute(update(ChatMessage).where(
                 ChatMessage.room_id == room_id,
                 ChatMessage.payload["x_meta"]["message_id"].as_string() == target.id,
                 ChatMessage.payload["x_type"].as_string().in_(owned_mutations),
-            ).values(payload={}, legacy_head=None,
+            ).values(payload={},
                      deleted_at=target.deleted_at, recalled_by=sender_id))
             from app.modules.chat.models import ChatMessageIndex, ChatMessagePin
             await db.execute(delete(ChatMessageIndex).where(ChatMessageIndex.room_id == room_id,
@@ -218,7 +213,6 @@ async def recall_message(
             client_msg_id="recall:" + hashlib.sha256(row.id.encode()).hexdigest(), kind="recall",
             payload={"x_type": "messages.delete", "x_meta": {"message_id": row.id}})
         row.deleted_at, row.recalled_by, row.payload = now_iso(), actor_id, {}
-        row.legacy_head = None
         from app.modules.chat.models import ChatMessageIndex, ChatMessagePin
         await db.execute(delete(ChatMessageIndex).where(ChatMessageIndex.room_id == room_id,
             ChatMessageIndex.message_id == message_id))

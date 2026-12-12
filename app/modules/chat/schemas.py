@@ -14,13 +14,13 @@ class UidResolveRequest(BaseModel):
 
 
 class ProfileResolveRequest(BaseModel):
-    tinode_uids: list[str] = Field(default_factory=list, max_length=200)
+    chat_uids: list[str] = Field(default_factory=list, max_length=200)
     account_ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)
 
     @model_validator(mode="after")
     def _at_least_one(self) -> ProfileResolveRequest:
-        if not self.tinode_uids and not self.account_ids:
-            raise ValueError("tinode_uids 与 account_ids 至少提供一个")
+        if not self.chat_uids and not self.account_ids:
+            raise ValueError("chat_uids 与 account_ids 至少提供一个")
         return self
 
 
@@ -76,7 +76,7 @@ class MlsDeviceJoinIn(BaseModel):
 
 
 class InviteCreateRequest(BaseModel):
-    # Tinode topic id 的字符集；邀请里只存字符串，越界输入没有合法用途。
+    # 房间 topic id 的字符集；邀请里只存字符串，越界输入没有合法用途。
     room_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     user_id: uuid.UUID
     role: int = 0

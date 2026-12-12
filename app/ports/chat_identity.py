@@ -16,15 +16,15 @@ from app.ports.registry import get
 async def search_users(
     db: Any, query: str | None, *, limit: int = 20
 ) -> list[dict[str, Any]]:
-    """按用户名/昵称搜活跃账号；行内含 ``tinode_uid``（未开通聊天时为 None）。"""
+    """按用户名/昵称搜活跃账号；行内含 ``chat_uid``（未开通聊天时为 None）。"""
     return await get("chat_identity").search_users(db, query, limit=limit)
 
 
-async def profiles_by_tinode_uids(
-    db: Any, tinode_uids: list[str]
+async def profiles_by_chat_uids(
+    db: Any, chat_uids: list[str]
 ) -> list[dict[str, Any]]:
-    """按 Tinode uid 批量取 LKM 展示资料。"""
-    return await get("chat_identity").profiles_by_tinode_uids(db, tinode_uids)
+    """按聊天 uid 批量取 LKM 展示资料。"""
+    return await get("chat_identity").profiles_by_chat_uids(db, chat_uids)
 
 
 async def profiles_by_user_ids(
@@ -37,7 +37,7 @@ async def profiles_by_user_ids(
 async def resolve_uids(
     db: Any, user_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, str]:
-    """批量账号 id → 裸 Tinode uid（没有映射的 id 不出现）。"""
+    """批量账号 id → 裸聊天 uid（没有映射的 id 不出现）。"""
     return await get("chat_identity").resolve_uids(db, user_ids)
 
 
