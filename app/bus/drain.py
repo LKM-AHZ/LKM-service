@@ -5,15 +5,13 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from typing import TypeVar
 
 from app.config import settings
 
 logger = logging.getLogger("lkm.messaging")
-T = TypeVar("T")
 
 
-async def finish_delivery(
+async def finish_delivery[T](
     delivery: Awaitable[T],
     *,
     on_stop: Callable[[], None] | None = None,

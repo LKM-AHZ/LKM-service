@@ -1,8 +1,8 @@
 """compose worker-notify 服务入口：跑对象事件通知队列 worker。"""
 
+from app.worker import run_notify_worker
 from app.worker_runtime import run_worker
 from boot.assemble import assemble
-from app.worker import run_notify_worker
 
 assemble()
 

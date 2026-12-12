@@ -16,6 +16,10 @@ import uuid
 from enum import StrEnum
 from typing import Any
 
+from app.common import PageData, paginate_offset, paginate_pages
+from app.config import settings
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
 from app.modules.notification.errors import NotificationErr
 from app.modules.notification.models import (
     Notification,
@@ -32,10 +36,6 @@ from app.modules.notification.schemas import (
     PreferenceOut,
     TokenOut,
 )
-from app.common import PageData, paginate_offset, paginate_pages
-from app.config import settings
-from app.db.repository import DbSession
-from app.err import BizError, CommonErr
 from app.ports import interaction as interaction_port
 
 

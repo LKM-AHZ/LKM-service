@@ -12,7 +12,16 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common import (
+    ApiResp,
+    PageData,
+    PaginateDep,
+    PaginateParams,
+)
+from app.contracts import CurrentUser
 from app.contracts.comment import ContentCommentInfo
+from app.db.session import get_read_session, get_session
+from app.err import respond
 from app.modules.comment.models import ContentComment
 from app.modules.comment.schemas import ContentCommentCreate
 from app.modules.comment.service import (
@@ -25,15 +34,6 @@ from app.modules.comment.service import (
 from app.modules.rbac.deps import RequirePermission
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.service import check_owner
-from app.common import (
-    ApiResp,
-    PageData,
-    PaginateDep,
-    PaginateParams,
-)
-from app.contracts import CurrentUser
-from app.db.session import get_read_session, get_session
-from app.err import respond
 from app.ports.authz import get_current_user, get_optional_user
 
 router = APIRouter(prefix="/content", tags=["comment"])

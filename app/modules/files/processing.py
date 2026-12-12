@@ -11,9 +11,9 @@ import tempfile
 from pathlib import Path
 from typing import IO
 
-from app.modules.files.errors import FileErr
 from app.config import settings
 from app.err import BizError
+from app.modules.files.errors import FileErr
 
 _OFFICE_SUFFIXES = frozenset({".doc", ".docx", ".ppt", ".pptx", ".odt", ".odp"})
 _TEXT_SUFFIXES = frozenset({".txt", ".md", ".csv", ".json", ".xml"})

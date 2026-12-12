@@ -35,9 +35,9 @@ from app.db.session import (
     get_read_session as get_graphql_session,  # GraphQL 仅 Query(纯读)，避免空提交
 )
 from app.err import BizError, map_err, resp_json
-from app.metrics import setup_metrics
 from app.http_metrics import exporter as metrics_exporter
 from app.http_metrics import install as install_http_metrics
+from app.metrics import setup_metrics
 from app.metrics_relay import start_reporter as start_metrics_relay_reporter
 from app.metrics_relay import stop_reporter as stop_metrics_relay_reporter
 from app.middleware import GraphQLHTTPMiddleware, install_security_middleware

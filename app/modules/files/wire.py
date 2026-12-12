@@ -11,8 +11,8 @@ import uuid
 
 import msgspec
 
-from app.modules.files.schemas import FileInfo
 from app.common import PageData
+from app.modules.files.schemas import FileInfo
 
 
 class FileInfoWire(msgspec.Struct):

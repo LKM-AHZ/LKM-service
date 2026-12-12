@@ -6,9 +6,9 @@ in_progress 行。只改状态，不评分、不发证书/积分，仍计入周�
 
 import logging
 
-from app.modules.exam.service import expire_overdue_attempts
 from app.db.session import new_worker_session as new_session
 from app.messaging import RKEY_CLEANUP, SUB_JOBS
+from app.modules.exam.service import expire_overdue_attempts
 from app.task_registry import register_cron_job, register_task
 
 logger = logging.getLogger(__name__)

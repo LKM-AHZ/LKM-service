@@ -22,6 +22,8 @@ from typing import Any
 from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.db.base import now_iso
+from app.db.repository import AsyncRepository, DbSession
 from app.modules.interaction.models import (
     ContentSubscription,
     FriendRelationship,
@@ -31,8 +33,6 @@ from app.modules.interaction.models import (
     UserFollow,
     UserRelationship,
 )
-from app.db.base import now_iso
-from app.db.repository import AsyncRepository, DbSession
 from app.ports import content as content_port
 
 

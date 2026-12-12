@@ -15269,12 +15269,12 @@
             "title": "Account Ids",
             "type": "array"
           },
-          "tinode_uids": {
+          "chat_uids": {
             "items": {
               "type": "string"
             },
             "maxItems": 200,
-            "title": "Tinode Uids",
+            "title": "Chat Uids",
             "type": "array"
           }
         },
@@ -30152,53 +30152,6 @@
           }
         },
         "summary": "Sync",
-        "tags": [
-          "chat-messages"
-        ]
-      }
-    },
-    "/api/v1/chat/transport": {
-      "get": {
-        "operationId": "transport_api_v1_chat_transport_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Transport",
         "tags": [
           "chat-messages"
         ]

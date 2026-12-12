@@ -11,8 +11,8 @@ from typing import NotRequired, TypedDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.exam.models import Exam, ExamQuestion
 from app.db.session import new_worker_session as new_session
+from app.modules.exam.models import Exam, ExamQuestion
 
 
 class _QuestionSpec(TypedDict):

@@ -10,10 +10,10 @@ from typing import Any
 import httpx
 import jwt
 
-from app.modules.notification.models import NotificationToken
-from app.modules.notification.repository import NotificationTokenRepository
 from app.config import Settings, settings
 from app.db.session import new_worker_session
+from app.modules.notification.models import NotificationToken
+from app.modules.notification.repository import NotificationTokenRepository
 from app.secrets import reveal
 
 logger = logging.getLogger(__name__)

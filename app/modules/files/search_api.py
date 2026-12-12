@@ -14,9 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlalchemy.sql import Select
 
+from app.common import parse_tags
 from app.contracts.search import IndexDoc
 from app.modules.files.models import FileStatus, LibraryFile
-from app.common import parse_tags
 from app.ports.snapshot import get_user_display_names, get_user_snapshot_batch
 
 _LIKE_ESCAPE = "\\"

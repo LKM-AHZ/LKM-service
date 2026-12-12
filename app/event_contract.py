@@ -24,12 +24,12 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from app.bus.topics import (
-    RKEY_CHAT_REALTIME,
-    RKEY_CHAT_PUSH,
     RKEY_ANALYTICS,
     RKEY_AUDIT_LOGIN_FAIL,
     RKEY_AUDIT_PERMISSION_CHANGE,
     RKEY_BLOOM_SEED,
+    RKEY_CHAT_PUSH,
+    RKEY_CHAT_REALTIME,
     RKEY_CLEANUP,
     RKEY_CONTENT_DELETED,
     RKEY_CONTENT_PUBLISHED,

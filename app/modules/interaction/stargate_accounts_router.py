@@ -13,10 +13,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.accounts import badge_rows, credit_balance, credit_level
 from app.contracts import CurrentUser, UserSnapshot
 from app.db.session import get_read_session
 from app.err import BizError, CommonErr
+from app.modules.accounts import badge_rows, credit_balance, credit_level
 from app.ports import points as points_port
 from app.ports.authz import get_current_user
 from app.ports.snapshot import get_user_snapshot, get_user_snapshot_by_username

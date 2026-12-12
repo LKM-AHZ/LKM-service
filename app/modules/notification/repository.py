@@ -13,12 +13,12 @@ import uuid
 
 from sqlalchemy import func, select
 
+from app.db.repository import AsyncRepository
 from app.modules.notification.models import (
     Notification,
     NotificationPreference,
     NotificationToken,
 )
-from app.db.repository import AsyncRepository
 
 
 class NotificationRepository(AsyncRepository[Notification]):

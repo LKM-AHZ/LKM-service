@@ -13,9 +13,9 @@ from sqlalchemy import func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 
+from app.common import parse_tags
 from app.contracts.search import IndexDoc
 from app.modules.content.models import ContentItem, ContentStatus
-from app.common import parse_tags
 from app.ports.snapshot import get_user_display_names, get_user_snapshot_batch
 
 #: ILIKE 子串匹配的转义字符（与 search 侧一致）。

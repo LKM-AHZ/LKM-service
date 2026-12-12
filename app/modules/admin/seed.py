@@ -8,8 +8,8 @@ import asyncio
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.admin.models import Report
 from app.db.session import new_worker_session as new_session
+from app.modules.admin.models import Report
 
 SEED_REPORTS: list[dict[str, str]] = [
     {

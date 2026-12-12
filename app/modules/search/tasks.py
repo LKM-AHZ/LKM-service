@@ -8,10 +8,10 @@
 
 import logging
 
-from app.modules.search import sync
 from app.logging import log_exceptions
 from app.messaging import SUB_CONTENT_INDEX
 from app.metrics import content_index_events_total
+from app.modules.search import sync
 from app.task_registry import register_task
 
 logger = logging.getLogger(__name__)

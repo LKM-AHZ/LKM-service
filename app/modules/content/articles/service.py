@@ -2,6 +2,21 @@ import uuid
 from datetime import datetime
 from typing import Any
 
+from app.cache import (
+    TTL_ITEM_S,
+    TTL_LIST_S,
+    bump_collection_version,
+    cache_invalidate,
+    cached_read,
+    collection_version,
+    make_key,
+)
+from app.common import PageData, paginate_offset, paginate_pages
+from app.contracts import ProfileInfo, profile_info_from_snap
+from app.db.base import now_iso
+from app.db.repo import get_or_raise
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
 from app.modules.content.articles.errors import ArticleErr
 from app.modules.content.articles.models import (
     Article,
@@ -27,21 +42,6 @@ from app.modules.content.articles.schemas import (
     CategoryCreate,
     CategoryOut,
 )
-from app.cache import (
-    TTL_ITEM_S,
-    TTL_LIST_S,
-    bump_collection_version,
-    cache_invalidate,
-    cached_read,
-    collection_version,
-    make_key,
-)
-from app.common import PageData, paginate_offset, paginate_pages
-from app.contracts import ProfileInfo, profile_info_from_snap
-from app.db.base import now_iso
-from app.db.repo import get_or_raise
-from app.db.repository import DbSession
-from app.err import BizError, CommonErr
 from app.ports import points as points_port
 from app.ports.snapshot import get_user_snapshot_batch
 

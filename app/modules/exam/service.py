@@ -11,6 +11,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.db.base import now_iso
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
 from app.modules.exam.errors import ExamErr
 from app.modules.exam.grading import auto_grade, normalize_value, question_answer
 from app.modules.exam.models import (
@@ -57,9 +60,6 @@ from app.modules.exam.schemas import (
     TrialOut,
     WrongAnswerOut,
 )
-from app.db.base import now_iso
-from app.db.repository import DbSession
-from app.err import BizError, CommonErr
 from app.ports import points as points_port
 from app.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
 

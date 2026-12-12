@@ -11,13 +11,13 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.contracts.content import ContentItemInfo
-from app.modules.rbac.permissions import Permission
 from app.client_ip import client_ip
 from app.common import ApiResp, PageData, PaginateDep, PaginateParams
 from app.contracts import CurrentUser
+from app.contracts.content import ContentItemInfo
 from app.db.session import get_session
 from app.err import respond
+from app.modules.rbac.permissions import Permission
 from app.ports import content_admin as content_port
 from app.ports.audit import record_audit
 

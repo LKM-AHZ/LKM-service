@@ -19,9 +19,6 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.admin.deps import require_admin, require_admin_2fa
-from app.modules.admin.permissions import require_permission
-from app.modules.rbac.permissions import Permission
 from app import messaging
 from app.common import ApiResp, ListData
 from app.config import settings
@@ -29,6 +26,9 @@ from app.contracts import CurrentUser
 from app.db.event_failure import EventFailure, replay_failure
 from app.db.session import get_read_session, get_session
 from app.err import BizError, CommonErr, respond
+from app.modules.admin.deps import require_admin, require_admin_2fa
+from app.modules.admin.permissions import require_permission
+from app.modules.rbac.permissions import Permission
 
 router = APIRouter(prefix="/admin/event-failures", tags=["admin-event-failures"])
 

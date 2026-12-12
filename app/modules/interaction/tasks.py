@@ -7,9 +7,9 @@
 
 import logging
 
-from app.modules.interaction.service import purge_stale_view_logs as _purge
 from app.db.session import new_worker_session as new_session
 from app.messaging import RKEY_CLEANUP, SUB_JOBS
+from app.modules.interaction.service import purge_stale_view_logs as _purge
 from app.task_registry import register_cron_job, register_task
 
 logger = logging.getLogger(__name__)

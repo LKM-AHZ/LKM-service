@@ -16,15 +16,15 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from app.config import settings
 from app.flows.analytics import analytics_export_flow
 from app.flows.cron import cron_dispatch_flow
 from app.flows.feed_backfill import feed_backfill_flow
 from app.flows.ops_daily import ops_daily_flow
 from app.flows.search_reindex import search_reindex_flow
 from app.flows.user_dim import user_dim_reconcile_flow
-from boot.assemble import assemble
-from app.config import settings
 from app.task_registry import cron_jobs, ensure_tasks_registered
+from boot.assemble import assemble
 
 logger = logging.getLogger("lkm.flows.deploy")
 

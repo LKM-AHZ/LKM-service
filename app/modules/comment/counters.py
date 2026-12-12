@@ -18,9 +18,9 @@ from sqlalchemy import func, select
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError
 from app.modules.comment.errors import CommentErr
 from app.modules.comment.models import ContentComment, ContentCommentLike
-from app.err import BizError
 
 
 async def bump_like_count(db: AsyncSession, comment_id: uuid.UUID, delta: int) -> int:

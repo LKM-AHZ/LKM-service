@@ -11,6 +11,8 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
 from app.modules.e2ee import service
 from app.modules.e2ee.schemas import (
     BootstrapIn,
@@ -23,8 +25,6 @@ from app.modules.e2ee.schemas import (
     ReshareIn,
     WelcomeFanoutIn,
 )
-from app.contracts import CurrentUser
-from app.db.session import get_read_session, get_session
 from app.ports.authz import get_current_user
 
 router = APIRouter(prefix="/stargate/e2ee/mls", tags=["e2ee"])

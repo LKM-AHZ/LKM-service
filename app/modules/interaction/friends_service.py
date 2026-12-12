@@ -15,6 +15,10 @@ import re
 import uuid
 from dataclasses import dataclass
 
+from app.contracts import UserSnapshot
+from app.db.base import now_iso
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
 from app.modules.interaction import service as interaction_service
 from app.modules.interaction.errors import InteractionErr
 from app.modules.interaction.models import (
@@ -37,12 +41,8 @@ from app.modules.interaction.schemas import (
     StargateFriendOverviewOut,
     StargateRelationshipOut,
 )
-from app.ws.manager import manager
-from app.contracts import UserSnapshot
-from app.db.base import now_iso
-from app.db.repository import DbSession
-from app.err import BizError, CommonErr
 from app.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
+from app.ws.manager import manager
 
 #: 待接受请求的有效期（与 desktop 的 requestExpiredIn 展示一致）。
 _FRIEND_REQUEST_TTL = datetime.timedelta(days=7)

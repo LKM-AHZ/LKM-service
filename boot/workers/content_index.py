@@ -4,9 +4,9 @@
 （Meilisearch / OpenSearch，引擎由 ``LKM_SEARCH_ENGINE`` 择一）。
 """
 
+from app.worker import run_content_index_worker
 from app.worker_runtime import run_worker
 from boot.assemble import assemble
-from app.worker import run_content_index_worker
 
 assemble()
 

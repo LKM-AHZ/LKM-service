@@ -21,6 +21,17 @@ from __future__ import annotations
 import datetime
 import uuid
 
+from app import counters
+from app.cache import (
+    TTL_ITEM_S,
+    cache_invalidate,
+    cached_read,
+    make_key,
+)
+from app.common import PageData, paginate_offset, paginate_pages
+from app.config import settings
+from app.db.repository import DbSession
+from app.err import BizError
 from app.modules.interaction.errors import FollowErr, InteractionErr
 from app.modules.interaction.repository import (
     NOTIFY_LEVELS,
@@ -43,17 +54,6 @@ from app.modules.interaction.schemas import (
     ViewState,
     WatchItem,
 )
-from app import counters
-from app.cache import (
-    TTL_ITEM_S,
-    cache_invalidate,
-    cached_read,
-    make_key,
-)
-from app.common import PageData, paginate_offset, paginate_pages
-from app.config import settings
-from app.db.repository import DbSession
-from app.err import BizError
 from app.ports import columns as columns_port
 from app.ports import content as content_port
 from app.ports import feed as feed_port

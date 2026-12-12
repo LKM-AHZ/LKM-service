@@ -24,22 +24,22 @@ from typing import Any, NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
+from app.db.session import new_worker_session as new_session
+from app.messaging import SUB_NOTIFICATION
 from app.modules.notification.huawei import push_to_user
 from app.modules.notification.service import (
     NotificationType,
     create_notification,
     is_type_enabled,
 )
-from app.ws.broker import publish_notification
-from app.config import settings
-from app.db.session import new_worker_session as new_session
-from app.messaging import SUB_NOTIFICATION
 from app.ports import comment as comment_port
 from app.ports import content as content_port
 from app.ports import interaction as interaction_port
 from app.ports import qa as qa_port
 from app.ports.snapshot import get_user_snapshot
 from app.task_registry import register_task
+from app.ws.broker import publish_notification
 
 logger = logging.getLogger(__name__)
 

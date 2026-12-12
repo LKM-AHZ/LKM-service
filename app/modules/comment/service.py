@@ -13,7 +13,10 @@ from __future__ import annotations
 
 import uuid
 
+from app.common import PageData, paginate_offset, paginate_pages
 from app.contracts.comment import ContentCommentInfo
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
 from app.modules.comment.counters import bump_like_count
 from app.modules.comment.errors import CommentErr
 from app.modules.comment.models import ContentComment
@@ -22,9 +25,6 @@ from app.modules.comment.repository import (
     ContentCommentRepository,
 )
 from app.modules.comment.schemas import ContentCommentCreate
-from app.common import PageData, paginate_offset, paginate_pages
-from app.db.repository import DbSession
-from app.err import BizError, CommonErr
 from app.ports import content as content_port
 from app.ports import interaction as interaction_port
 from app.ports import points as points_port

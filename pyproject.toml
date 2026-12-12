@@ -139,6 +139,8 @@ extend-immutable-calls = [
     "fastapi.Query", "fastapi.Path", "fastapi.Header",
     "fastapi.Cookie", "fastapi.Body", "fastapi.Form", "fastapi.File",
     "app.ports.authz.RequireLevel",
+    # CI 用本配置跨仓扫描 ../LKM-auth/auth；auth 侧同款依赖工厂也需放行。
+    "auth.ports.authz.RequireLevel",
     "app.ports.admin_guard.require_admin_2fa",
     "app.modules.rbac.deps.RequirePermission",
     "app.common.PaginateDep",

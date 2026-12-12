@@ -26,13 +26,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.rbac.permissions import Permission
 from app.client_ip import client_ip
 from app.common import ApiResp
 from app.config import settings
 from app.contracts import CurrentUser
 from app.db.session import get_session
 from app.err import BizError, CommonErr, respond
+from app.modules.rbac.permissions import Permission
 from app.ports.audit import record_audit
 from app.secrets import reveal
 

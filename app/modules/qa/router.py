@@ -5,6 +5,16 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import StreamingResponse
 
+from app.common import (
+    ApiResp,
+    ModuleStatus,
+    PageData,
+    PaginateDep,
+    PaginateParams,
+)
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import respond
 from app.modules.qa.images import serve_question_image, upload_question_image
 from app.modules.qa.schemas import (
     AcceptIn,
@@ -23,16 +33,6 @@ from app.modules.qa.service import (
     get_question,
     list_questions,
 )
-from app.common import (
-    ApiResp,
-    ModuleStatus,
-    PageData,
-    PaginateDep,
-    PaginateParams,
-)
-from app.contracts import CurrentUser
-from app.db.session import get_read_session, get_session
-from app.err import respond
 from app.ports.authz import RequireLevel
 
 

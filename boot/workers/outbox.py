@@ -1,10 +1,10 @@
 """compose worker-outbox 服务入口：跑 outbox relay 单 owner poller（M1.1）。"""
 
-from app.worker_runtime import run_worker
-from boot.assemble import assemble
 from app import metrics_relay
 from app.outbox_relay import run_outbox_loop
 from app.tracing import setup_tracing
+from app.worker_runtime import run_worker
+from boot.assemble import assemble
 
 assemble()
 

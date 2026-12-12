@@ -15,6 +15,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from app.db.base import now_iso
+from app.db.repository import AsyncRepository
+from app.err import BizError
 from app.modules.exam.models import (
     Exam,
     ExamAttempt,
@@ -28,9 +31,6 @@ from app.modules.exam.models import (
     ExamTrial,
     ExamWrongAnswer,
 )
-from app.db.base import now_iso
-from app.db.repository import AsyncRepository
-from app.err import BizError
 
 
 def _question_options() -> tuple[Any, ...]:

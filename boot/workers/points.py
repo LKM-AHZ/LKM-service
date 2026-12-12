@@ -5,9 +5,9 @@ M4 把 points 拆成 reward/stats/tasks 三个订阅，生产由三个独立进�
 以获得真实故障隔离。本入口保留仅供旧部署/调试，等价于只跑 reward 订阅。
 """
 
+from app.worker import run_points_worker
 from app.worker_runtime import run_worker
 from boot.assemble import assemble
-from app.worker import run_points_worker
 
 assemble()
 

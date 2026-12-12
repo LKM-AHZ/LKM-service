@@ -2,9 +2,9 @@
 
 import logging
 
-from boot.assemble import assemble
 from app.worker import run_default_worker
 from app.worker_runtime import run_worker
+from boot.assemble import assemble
 
 assemble()
 

@@ -20,6 +20,9 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import aliased
 
+from app.config import settings
+from app.db.session import new_worker_session as new_session
+from app.messaging import RKEY_CLEANUP, SUB_JOBS, SUB_NOTIFY
 from app.modules.files.models import FileStatus, LibraryFile, UploadSession
 from app.modules.files.repository import LibraryFileRepository, UploadSessionRepository
 from app.modules.files.retention import archive_file, backup_file
@@ -29,11 +32,8 @@ from app.modules.files.service import (
     _register_from_upload,
 )
 from app.modules.files.thumbnails import generate_variants_for_library_file
-from app.ws.broker import publish_upload_bound
-from app.config import settings
-from app.db.session import new_worker_session as new_session
-from app.messaging import RKEY_CLEANUP, SUB_JOBS, SUB_NOTIFY
 from app.task_registry import register_cron_job, register_task
+from app.ws.broker import publish_upload_bound
 
 logger = logging.getLogger(__name__)
 _CLEANUP_BATCH = 500

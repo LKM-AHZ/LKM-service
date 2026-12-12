@@ -16,6 +16,8 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy import update as sa_update
 
+from app.db.repository import AsyncRepository
+from app.err import BizError, CommonErr
 from app.modules.content.errors import ContentErr
 from app.modules.content.models import (
     Board,
@@ -26,8 +28,6 @@ from app.modules.content.models import (
     ContentStatus,
     ContentType,
 )
-from app.db.repository import AsyncRepository
-from app.err import BizError, CommonErr
 from app.ports import exam as exam_port
 
 

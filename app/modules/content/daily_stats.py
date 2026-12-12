@@ -11,8 +11,8 @@ import datetime
 
 from sqlalchemy import func, select
 
-from app.modules.content.models import ContentItem
 from app.db.session import new_worker_session
+from app.modules.content.models import ContentItem
 
 
 async def count_content_created_by_day(days: int) -> dict[str, int]:

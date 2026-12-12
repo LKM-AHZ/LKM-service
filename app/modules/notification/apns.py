@@ -10,7 +10,6 @@ from opentelemetry.instrumentation.utils import suppress_http_instrumentation
 
 from app.config import settings
 
-
 _provider_cache: tuple[str, str, float] | None = None
 
 

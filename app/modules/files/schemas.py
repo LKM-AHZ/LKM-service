@@ -10,8 +10,8 @@ from pydantic import (
     model_validator,
 )
 
-from app.modules.files.models import FileClassification
 from app.common import parse_tags
+from app.modules.files.models import FileClassification
 
 
 class FileCreate(BaseModel):

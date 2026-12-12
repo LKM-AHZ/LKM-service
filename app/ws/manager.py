@@ -21,9 +21,9 @@ from collections.abc import Iterable
 from contextlib import suppress
 from typing import Any, Protocol
 
-from app.ws.broker import CHANNEL_UPLOAD, parse_channel
 from app.cache import make_key
 from app.redis import get_redis
+from app.ws.broker import CHANNEL_UPLOAD, parse_channel
 
 logger = logging.getLogger(__name__)
 

@@ -31,11 +31,8 @@ async def test_auth_entry_imports_and_app_assembles() -> None:
 
     paths = {r.path for r in health_auth.router.routes if isinstance(r, APIRoute)}
     assert {"/liveness", "/readiness"} <= paths
-    # auth 域每个 router 都被聚合进了本进程装配清单：B1.1 健康 + B1.2 内部读缝 +
-    # M3.B S2 内部授权写缝 + S5-A2 admin 会话写面 + bot-ticket + 扫码/设备码、OAuth 授权、
-    # 应用公开资料/Connect、SDK 形状 sudo、Web 共享会话、权限中心与平台账号及聊天身份/映射导出共 23 个
-    # （新增 router 漏挂会让对应端点恒 404）。
-    assert len(auth.main._AUTH_ROUTERS) == 23
+    # auth 域每个 router 都被聚合进了本进程装配清单
+    assert len(auth.main._AUTH_ROUTERS) == 21
 
 
 async def test_liveness_returns_ok_without_external_deps(auth_client) -> None:

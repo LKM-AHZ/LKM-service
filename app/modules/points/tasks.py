@@ -13,14 +13,14 @@ Pulsar 同一 topic ``biz/points.apply`` 挂三个 Shared subscription，各收�
 
 import uuid
 
-from app.modules.points.rules import RULE_DELTAS
-from app.modules.points.service import reward
 from app.db.session import new_worker_session as new_session
 from app.messaging import (
     SUB_POINTS_REWARD,
     SUB_POINTS_STATS,
     SUB_POINTS_TASKS,
 )
+from app.modules.points.rules import RULE_DELTAS
+from app.modules.points.service import reward
 from app.task_registry import register_task
 
 

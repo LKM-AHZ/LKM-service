@@ -7,6 +7,7 @@ import strawberry
 from sqlalchemy.ext.asyncio import AsyncSession
 from strawberry.types.info import Info
 
+from app.err import BizError
 from app.modules.content.articles.errors import ArticleErr
 from app.modules.content.articles.schemas import ArticleDetail, ArticleListItem
 from app.modules.content.articles.service import (
@@ -17,7 +18,6 @@ from app.modules.content.articles.service import (
     list_tags,
     search_articles,
 )
-from app.err import BizError
 
 _GRAPHQL_PAGE_SIZE = 20
 _GRAPHQL_PAGE_MAX = 100

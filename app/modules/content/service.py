@@ -7,6 +7,19 @@ from typing import Any
 
 from sqlalchemy.exc import IntegrityError
 
+from app.cache import (
+    bump_collection_version,
+    cache_invalidate,
+    cached_read,
+    collection_version,
+    make_key,
+)
+from app.common import PageData, paginate_offset, paginate_pages
+from app.config import settings
+from app.db.base import now_iso
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr, ErrCode
+from app.metrics import post_created_total
 from app.modules.content.boards.errors import BoardErr
 from app.modules.content.boards.schemas import (
     BanRequest,
@@ -44,19 +57,6 @@ from app.modules.content.schemas import (
     ContentItemCreate,
     ContentItemInfo,
 )
-from app.cache import (
-    bump_collection_version,
-    cache_invalidate,
-    cached_read,
-    collection_version,
-    make_key,
-)
-from app.common import PageData, paginate_offset, paginate_pages
-from app.config import settings
-from app.db.base import now_iso
-from app.db.repository import DbSession
-from app.err import BizError, CommonErr, ErrCode
-from app.metrics import post_created_total
 from app.ports import columns as columns_port
 from app.ports import comment as comment_port
 from app.ports import feed as feed_port

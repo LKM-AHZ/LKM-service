@@ -9,8 +9,8 @@ import uuid
 
 from sqlalchemy import func, select
 
-from app.modules.comment.models import ContentComment, ContentCommentLike
 from app.db.repository import AsyncRepository
+from app.modules.comment.models import ContentComment, ContentCommentLike
 
 
 class ContentCommentRepository(AsyncRepository[ContentComment]):

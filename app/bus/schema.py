@@ -19,9 +19,9 @@ from typing import Any
 from app.bus.topics import (
     TOPIC_AUDIT_LOGIN_FAIL,
     TOPIC_AUDIT_PERMISSION_CHANGE,
-    TOPIC_CONTENT,
     TOPIC_CHAT,
     TOPIC_CHAT_PUSH,
+    TOPIC_CONTENT,
     TOPIC_CRON,
     TOPIC_DLQ,
     TOPIC_EMAIL,

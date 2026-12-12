@@ -11,7 +11,6 @@ import jwt
 
 from app.config import settings
 
-
 _auth_cache: tuple[str, str, float] | None = None
 _auth_lock = asyncio.Lock()
 
@@ -43,7 +42,8 @@ async def send_fcm(tokens: list[str], data: dict) -> list[str]:
         return []
     if not settings.fcm_service_account_file:
         raise RuntimeError("FCM credentials missing")
-    raw = Path(settings.fcm_service_account_file).read_bytes()
+    # 凭据文件读取是阻塞 IO，放线程池，避免卡住事件循环。
+    raw = await asyncio.to_thread(Path(settings.fcm_service_account_file).read_bytes)
     credentials = json.loads(raw)
     fingerprint = hashlib.sha256(raw).hexdigest()
     invalid = []
