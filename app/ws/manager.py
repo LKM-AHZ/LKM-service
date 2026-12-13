@@ -8,8 +8,9 @@ M6.7 泛化：连接表从「按 user_id」扩为「按 user_id → channel」�
 （端点侧按白名单校验，见 router.py）。多 worker/多副本下每个进程各持一份连接表、各自
 订阅同一模式，故扇出正确性完全依赖 Redis 广播（不共享进程内状态）。
 
-**presence**：每个连接在 Redis 里对 ``lkm:{env}:presence:ws|{user_id}`` 计数（INCR/EXPIRE，
-WS 心跳每 ≤30s 续期），断开 DECR；好友概览据此批量 `MGET` 判定在线。Redis 不可用时退化为
+**presence**：每实例、每用户在 Redis sorted set 保存独立租约（Redis 服务端时间，
+WS 心跳每 ≤30s 续期），本实例最后一个连接断开时只移除自己的租约；查询忽略过期成员。
+故障实例的租约不会被其他实例续期。Redis 不可用时退化为
 本进程连接表，多副本下只反映本进程（fail-open，与 Redis 广播的降级口径一致）。
 """
 
@@ -20,6 +21,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from contextlib import suppress
 from typing import Any, Protocol
+from weakref import WeakValueDictionary
 
 from app.cache import make_key
 from app.redis import get_redis
@@ -36,8 +38,8 @@ _PRESENCE_TTL_S = 90
 
 
 def _presence_key(user_id: uuid.UUID) -> str:
-    """在线计数键：多 worker 共享的全局连接数；键过期即视为离线。"""
-    return make_key("presence", "ws", user_id)
+    """实例租约集合；使用新键避免滚动期间与旧版整数计数冲突。"""
+    return make_key("presence", "ws-leases", user_id)
 
 
 def _log_sub_task_exit(task: asyncio.Task[Any]) -> None:
@@ -68,6 +70,14 @@ class ConnectionManager:
         self._lock = asyncio.Lock()
         self._sub_task: asyncio.Task[Any] | None = None
         self._start_lock = asyncio.Lock()
+        self._presence_token = uuid.uuid4().hex
+        self._presence_locks: WeakValueDictionary[uuid.UUID, asyncio.Lock] = (
+            WeakValueDictionary()
+        )
+
+    def _presence_lock(self, user_id: uuid.UUID) -> asyncio.Lock:
+        """仅串行同用户的连接变更；空闲锁自动回收，不阻塞其他用户的网络操作。"""
+        return self._presence_locks.setdefault(user_id, asyncio.Lock())
 
     async def register(
         self,
@@ -75,33 +85,28 @@ class ConnectionManager:
         ws: Dispatcheable,
         channels: Iterable[str] = (CHANNEL_UPLOAD,),
     ) -> None:
-        async with self._lock:
-            already = any(
-                ws in conns for conns in self._connections.get(user_id, {}).values()
-            )
-            for channel in channels:
-                self._connections[user_id][channel].add(ws)
-        # 连接计数在锁外写 Redis：一个 WS 连接只 INCR 一次（重复 register 不重复计数）。
-        if not already:
-            await self._presence_incr(user_id)
+        async with self._presence_lock(user_id):
+            async with self._lock:
+                for channel in channels:
+                    self._connections[user_id][channel].add(ws)
+            if self.has_local_connection(user_id):
+                await self._refresh_presence(user_id)
 
     async def unregister(self, user_id: uuid.UUID, ws: Dispatcheable) -> None:
         """摘除连接的全部通道订阅（连接对象不记通道，故遍历）——幂等。"""
-        removed = False
-        async with self._lock:
-            chans = self._connections.get(user_id)
-            if not chans:
-                return
-            for channel in list(chans):
-                if ws in chans[channel]:
-                    removed = True
+        async with self._presence_lock(user_id):
+            async with self._lock:
+                chans = self._connections.get(user_id)
+                if not chans:
+                    return
+                for channel in list(chans):
                     chans[channel].discard(ws)
-                if not chans[channel]:
-                    chans.pop(channel, None)
-            if not chans:
-                self._connections.pop(user_id, None)
-        if removed:
-            await self._presence_decr(user_id)
+                    if not chans[channel]:
+                        chans.pop(channel, None)
+                if not chans:
+                    self._connections.pop(user_id, None)
+            if not self.has_local_connection(user_id):
+                await self._remove_presence(user_id)
 
     async def dispatch(self, user_id: uuid.UUID, channel: str, message: str) -> None:
         """向某用户某通道的所有连接推送同一文本消息。失效连接尽力移除，不阻塞整体。"""
@@ -121,53 +126,48 @@ class ConnectionManager:
                 )
                 await self.unregister(user_id, ws)
 
-    # ---- presence（在线状态，多 worker 经 Redis 计数共享）----
+    # ---- presence（在线状态，各实例独立续期）----
 
     def has_local_connection(self, user_id: uuid.UUID) -> bool:
         """本进程是否持有该用户的活连接（Redis 不可用时的回退判据）。"""
         return bool(self._connections.get(user_id))
 
-    async def _presence_incr(self, user_id: uuid.UUID) -> None:
+    async def _refresh_presence(self, user_id: uuid.UUID) -> None:
+        """持本地连接锁续租，避免最后一个连接摘除后在途心跳复活租约。"""
         redis = await get_redis(_presence_key(user_id))
         if redis is None:
             return
         key = _presence_key(user_id)
         try:
-            pipe = redis.pipeline()
-            pipe.incr(key)
+            seconds, micros = await redis.time()
+            now = seconds + micros / 1_000_000
+            pipe = redis.pipeline(transaction=True)
+            pipe.zremrangebyscore(key, "-inf", now)
+            pipe.zadd(key, {self._presence_token: now + _PRESENCE_TTL_S})
             pipe.expire(key, _PRESENCE_TTL_S)
             await pipe.execute()
         except Exception:
-            logger.debug("presence incr failed user=%s", user_id, exc_info=True)
+            logger.debug("presence refresh failed user=%s", user_id, exc_info=True)
 
-    async def _presence_decr(self, user_id: uuid.UUID) -> None:
+    async def _remove_presence(self, user_id: uuid.UUID) -> None:
         redis = await get_redis(_presence_key(user_id))
         if redis is None:
             return
-        key = _presence_key(user_id)
         try:
-            pipe = redis.pipeline()
-            pipe.decr(key)
-            results = await pipe.execute()
-            if int(results[0]) <= 0:
-                await redis.delete(key)
+            # ZREM atomically deletes an empty set, without deleting another
+            # instance's concurrently registered member.
+            await redis.zrem(_presence_key(user_id), self._presence_token)
         except Exception:
-            logger.debug("presence decr failed user=%s", user_id, exc_info=True)
+            logger.debug("presence remove failed user=%s", user_id, exc_info=True)
 
     async def touch_presence(self, user_id: uuid.UUID) -> None:
-        """WS 心跳循环每轮续期；键已丢（INCR 曾失败）则按本连接重建。"""
-        redis = await get_redis(_presence_key(user_id))
-        if redis is None:
-            return
-        key = _presence_key(user_id)
-        try:
-            if not await redis.expire(key, _PRESENCE_TTL_S):
-                await redis.set(key, 1, ex=_PRESENCE_TTL_S)
-        except Exception:
-            logger.debug("presence touch failed user=%s", user_id, exc_info=True)
+        """只为本实例仍持有连接的用户续租；Redis 丢键时重建自己的成员。"""
+        async with self._presence_lock(user_id):
+            if self.has_local_connection(user_id):
+                await self._refresh_presence(user_id)
 
     async def are_online(self, user_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
-        """批量在线判定：Redis 计数与进程内连接取并集（任一命中即在线）。"""
+        """批量在线判定：未到期的实例租约与本地连接取并集。"""
         ids = list(dict.fromkeys(user_ids))
         if not ids:
             return set()
@@ -177,9 +177,14 @@ class ConnectionManager:
         if redis is None:
             return online
         try:
-            values = await redis.mget([_presence_key(user_id) for user_id in ids])
+            seconds, micros = await redis.time()
+            now = seconds + micros / 1_000_000
+            pipe = redis.pipeline(transaction=False)
+            for user_id in ids:
+                pipe.zcount(_presence_key(user_id), f"({now}", "+inf")
+            values = await pipe.execute()
         except Exception:
-            logger.debug("presence mget failed", exc_info=True)
+            logger.debug("presence query failed", exc_info=True)
             return online
         for user_id, value in zip(ids, values, strict=False):
             try:
