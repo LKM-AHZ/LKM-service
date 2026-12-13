@@ -41,6 +41,7 @@ from app.modules.files.service import (
     list_versions,
     review_file,
     serve_content,
+    share_chat_file_to_library,
     upload_init,
     upload_projects,
 )
@@ -111,6 +112,7 @@ async def upload_file(
     tags: str = Form(default="[]"),
     classification: FileClassification = Form(default=FileClassification.PUBLIC),
     project_id: uuid.UUID | None = Form(default=None),
+    chat_room_id: str | None = Form(default=None, min_length=1, max_length=64),
     cur: CurrentUser = RequirePermission(Permission.files_upload),
     db: AsyncSession = Depends(get_session),
 ) -> FileInfo:
@@ -127,6 +129,7 @@ async def upload_file(
             tags=tags_list,
             classification=classification,
             project_id=project_id,
+            chat_room_id=chat_room_id,
         )
     except ValidationError as exc:
         raise BizError(CommonErr.INVALID_INPUT, str(exc)) from exc
@@ -207,6 +210,16 @@ async def upload_file_version(
     except ValidationError as exc:
         raise BizError(CommonErr.INVALID_INPUT, str(exc)) from exc
     return await create_file_service(db, cur.id, info, file.file)
+
+
+@router.post("/{file_id}/share-to-library", response_model=ApiResp[FileInfo])
+@respond
+async def share_to_library(
+    file_id: uuid.UUID,
+    cur: CurrentUser = RequirePermission(Permission.files_upload),
+    db: AsyncSession = Depends(get_session),
+) -> FileInfo:
+    return await share_chat_file_to_library(db, file_id, cur)
 
 
 @router.post("/{file_id}/download", response_model=ApiResp[dict[str, Any]])

@@ -920,6 +920,9 @@ def register() -> None:
     ports.install("blog_api", _BlogApiImpl())
     ports.install("columns_api", _ColumnsApiImpl())
     ports.install("qa_read", _QaReadImpl())
+    from app.modules.chat import read_api as chat_read_api
+
+    ports.install("chat_access", chat_read_api)
     ports.install("files_read", _FilesReadImpl())
     ports.install("points_writer", _PointsWriterImpl())
     ports.install("points_reader", _PointsReaderImpl())

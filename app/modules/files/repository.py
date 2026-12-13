@@ -150,7 +150,7 @@ class LibraryFileRepository(AsyncRepository[LibraryFile]):
         keyword: str | None = None,
         mime_prefix: str | None = None,
     ) -> list[object]:
-        conditions: list[object] = []
+        conditions: list[object] = [LibraryFile.chat_room_id.is_(None)]
         newer = aliased(LibraryFile)
         has_newer_approved = (
             select(newer.id)

@@ -98,6 +98,7 @@ def search_select(term: str) -> Select[Any]:
     ).where(
         LibraryFile.status == FileStatus.APPROVED,
         LibraryFile.classification == "public",
+        LibraryFile.chat_room_id.is_(None),
         ~_newer_approved_exists(),
         file_match,
     )
@@ -118,6 +119,7 @@ async def index_doc(db: AsyncSession, file_id: uuid.UUID) -> IndexDoc | None:
         row is None
         or row.status != FileStatus.APPROVED
         or row.classification != "public"
+        or row.chat_room_id is not None
     ):
         return None
     newer = await db.scalar(
@@ -144,6 +146,7 @@ def select_public_by_ids(ids: list[uuid.UUID]) -> Select[Any]:
         LibraryFile.id.in_(ids),
         LibraryFile.status == FileStatus.APPROVED,
         LibraryFile.classification == "public",
+        LibraryFile.chat_room_id.is_(None),
         ~_newer_approved_exists(),
     )
 
@@ -155,6 +158,7 @@ def select_public_batch(after_id: uuid.UUID, limit: int) -> Select[Any]:
             LibraryFile.id > after_id,
             LibraryFile.status == FileStatus.APPROVED,
             LibraryFile.classification == "public",
+            LibraryFile.chat_room_id.is_(None),
             ~_newer_approved_exists(),
         )
         .order_by(LibraryFile.id)

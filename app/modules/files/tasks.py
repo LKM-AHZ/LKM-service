@@ -30,6 +30,7 @@ from app.modules.files.service import (
     _UPLOAD_TTL,
     _get_storage,
     _register_from_upload,
+    delete_file,
 )
 from app.modules.files.thumbnails import generate_variants_for_library_file
 from app.task_registry import register_cron_job, register_task
@@ -128,6 +129,36 @@ async def cleanup_expired_uploads() -> None:
         await db.close()
 
 
+async def cleanup_chat_files() -> None:
+    """Delete expired attachments through hash/ref-count aware deletion."""
+    db = await new_session()
+    try:
+        rows = list(
+            (
+                await db.execute(
+                    select(LibraryFile.id, LibraryFile.uploader_id)
+                    .where(
+                        LibraryFile.expires_at <= datetime.now(UTC),
+                        LibraryFile.status != FileStatus.DELETED,
+                    )
+                    .order_by(LibraryFile.expires_at)
+                    .limit(_CLEANUP_BATCH)
+                )
+            ).all()
+        )
+        for file_id, uploader_id in rows:
+            try:
+                await delete_file(
+                    db, file_id, uploader_id, is_admin=True, only_if_expired=True
+                )
+                await db.commit()
+            except Exception:
+                await db.rollback()
+                logger.warning("chat attachment cleanup failed", exc_info=True)
+    finally:
+        await db.close()
+
+
 async def archive_cold_files() -> None:
     """全部存活引用都已过冷却期时，迁入独立归档目录。"""
     if not settings.files_archive_dir:
@@ -155,6 +186,7 @@ async def archive_cold_files() -> None:
         conditions = [
             LibraryFile.status == FileStatus.APPROVED,
             LibraryFile.archive_state == "active",
+            LibraryFile.chat_room_id.is_(None),
             LibraryFile.created_at < cutoff,
             LibraryFile.sha3_hash.is_not(None),
             ~has_live_blocker,
@@ -222,6 +254,7 @@ async def backup_approved_files() -> None:
                     select(LibraryFile.sha3_hash)
                     .where(
                         LibraryFile.status == FileStatus.APPROVED,
+                        LibraryFile.chat_room_id.is_(None),
                         LibraryFile.backed_up_at.is_(None),
                         LibraryFile.sha3_hash.is_not(None),
                     )
@@ -278,4 +311,12 @@ register_cron_job(
     cron="30 2 * * *",
     routing_key=RKEY_CLEANUP,
     fn="backup_approved_files",
+)
+
+register_task(SUB_JOBS.name, "cleanup_chat_files", cleanup_chat_files)
+register_cron_job(
+    job_id="cleanup_chat_files",
+    cron="*/10 * * * *",
+    routing_key=RKEY_CLEANUP,
+    fn="cleanup_chat_files",
 )

@@ -40,6 +40,9 @@ class FileInfoWire(msgspec.Struct):
     root_file_id: uuid.UUID | None
     archive_state: str
     backed_up_at: datetime.datetime | None
+    chat_room_id: str | None
+    expires_at: datetime.datetime | None
+    library_file_id: uuid.UUID | None
 
 
 class FilePageWire(msgspec.Struct):
@@ -75,6 +78,9 @@ def to_wire(page: PageData[FileInfo]) -> FilePageWire:
                 root_file_id=item.root_file_id,
                 archive_state=item.archive_state,
                 backed_up_at=item.backed_up_at,
+                chat_room_id=item.chat_room_id,
+                expires_at=item.expires_at,
+                library_file_id=item.library_file_id,
             )
             for item in page.items
         ],

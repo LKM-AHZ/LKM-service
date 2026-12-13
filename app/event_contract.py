@@ -171,6 +171,7 @@ EVENT_CONTRACTS: dict[str, EventContract] = {
         ),
         # ---- cron（scheduler 发布，无实参）----
         _cron("cleanup_expired_uploads", RKEY_CLEANUP),
+        _cron("cleanup_chat_files", RKEY_CLEANUP),
         _cron("archive_cold_files", RKEY_CLEANUP),
         _cron("backup_approved_files", RKEY_CLEANUP),
         _cron("flush_content_counters", RKEY_CLEANUP),

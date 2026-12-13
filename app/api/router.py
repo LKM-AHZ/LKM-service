@@ -16,6 +16,7 @@ async def meta() -> dict[str, Any]:
     return {
         "capabilities": {
             "affiliations": {"enabled": True, "revision": 1},
+            "chat_files": {"enabled": True, "revision": 1},
         }
     }
 
