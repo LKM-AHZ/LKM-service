@@ -147,6 +147,8 @@ class LibraryFileRepository(AsyncRepository[LibraryFile]):
         status: str | None,
         viewer: CurrentUser | None = None,
         enforce_visibility: bool = False,
+        keyword: str | None = None,
+        mime_prefix: str | None = None,
     ) -> list[object]:
         conditions: list[object] = []
         newer = aliased(LibraryFile)
@@ -166,6 +168,25 @@ class LibraryFileRepository(AsyncRepository[LibraryFile]):
             conditions.append(LibraryFile.category_id == category_id)
         if status:
             conditions.append(LibraryFile.status == status)
+        if keyword and (term := keyword.strip()):
+            conditions.append(
+                or_(
+                    *(
+                        column.icontains(term, autoescape=True)
+                        for column in (
+                            LibraryFile.original_name,
+                            LibraryFile.document_code,
+                            LibraryFile.description,
+                            LibraryFile.tags,
+                            LibraryFile.extracted_text,
+                        )
+                    )
+                )
+            )
+        if mime_prefix:
+            conditions.append(
+                LibraryFile.mime_type.startswith(mime_prefix, autoescape=True)
+            )
         if enforce_visibility and (viewer is None or viewer.account_level != "admin"):
             public = and_(
                 LibraryFile.status == FileStatus.APPROVED,
@@ -203,10 +224,14 @@ class LibraryFileRepository(AsyncRepository[LibraryFile]):
         status: str | None = None,
         viewer: CurrentUser | None = None,
         enforce_visibility: bool = False,
+        keyword: str | None = None,
+        mime_prefix: str | None = None,
     ) -> int:
         """列表总数（与 :meth:`list_page` 同谓词）。"""
         return await self.count(
-            *self._page_conditions(category_id, status, viewer, enforce_visibility)
+            *self._page_conditions(
+                category_id, status, viewer, enforce_visibility, keyword, mime_prefix
+            )
         )
 
     async def list_page(
@@ -219,6 +244,8 @@ class LibraryFileRepository(AsyncRepository[LibraryFile]):
         limit: int = 20,
         viewer: CurrentUser | None = None,
         enforce_visibility: bool = False,
+        keyword: str | None = None,
+        mime_prefix: str | None = None,
     ) -> list[LibraryFile]:
         """文件列表分页；``sort == "downloads"`` 按下载量倒序，否则按 id 倒序。"""
         # downloads 排序补 id 兜底：download_count 相同的行在 PG 里无稳定次序，
@@ -229,7 +256,9 @@ class LibraryFileRepository(AsyncRepository[LibraryFile]):
             else LibraryFile.id.desc()
         )
         return await self.get_many(
-            *self._page_conditions(category_id, status, viewer, enforce_visibility),
+            *self._page_conditions(
+                category_id, status, viewer, enforce_visibility, keyword, mime_prefix
+            ),
             order_by=order,
             offset=offset,
             limit=limit,

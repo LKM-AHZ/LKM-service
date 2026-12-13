@@ -77,6 +77,8 @@ async def get_files(
     category_id: str | None = Query(default=None, max_length=50),
     status: str | None = Query(default=None, max_length=20),
     sort: str = Query(default="newest"),
+    keyword: str | None = Query(default=None, max_length=200),
+    mime_prefix: str | None = Query(default=None, max_length=100),
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> PageData[FileInfo] | Response:
@@ -89,6 +91,8 @@ async def get_files(
         sort=sort,
         viewer=cur,
         enforce_visibility=True,
+        keyword=keyword,
+        mime_prefix=mime_prefix,
     )
     if settings.read_msgspec_enabled:
         return msgspec_ok(to_wire(page), headers={"X-Total": str(page.total)})
@@ -192,13 +196,16 @@ async def upload_file_version(
     cur: CurrentUser = RequirePermission(Permission.files_upload),
     db: AsyncSession = Depends(get_session),
 ) -> FileInfo:
-    info = FileCreate(
-        original_name=file.filename or "untitled",
-        mime_type=file.content_type or "application/octet-stream",
-        description=description,
-        tags=parse_tags(tags),
-        version_of=file_id,
-    )
+    try:
+        info = FileCreate(
+            original_name=file.filename or "untitled",
+            mime_type=file.content_type or "application/octet-stream",
+            description=description,
+            tags=parse_tags(tags),
+            version_of=file_id,
+        )
+    except ValidationError as exc:
+        raise BizError(CommonErr.INVALID_INPUT, str(exc)) from exc
     return await create_file_service(db, cur.id, info, file.file)
 
 

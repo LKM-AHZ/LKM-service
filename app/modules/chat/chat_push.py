@@ -2,8 +2,11 @@
 
 A large room fans out to thousands of members, so every per-member lookup is
 prefetched in bulk (member state, read cursors, block/mute relations, presence,
-push devices) and deliveries are committed in batches instead of once per device.
+push devices), deliveries are committed in batches instead of once per device,
+and the provider dispatch itself is grouped by platform per batch.
 """
+
+import uuid
 
 from sqlalchemy import select, text
 
@@ -144,17 +147,22 @@ async def deliver_chat_push(message_id: str) -> None:
                     ).execution_options(populate_existing=True)
                 )).all()
             }
+            pairs: list[tuple[uuid.UUID, uuid.UUID]] = []
             for member, device in chunk:
                 if device.id in delivered:
                     continue
                 row = current.get(member.account_id)
                 if row is None or row.left_at:
                     continue
-                if await notification.send_chat_push(
-                    db, member.user_id, device.id, payload
+                pairs.append((member.user_id, device.id))
+            if pairs:
+                # One call for the whole chunk: tokens are fetched once and each
+                # provider is entered once, instead of once per device.
+                for device_id in await notification.send_chat_push_many(
+                    db, pairs, payload
                 ):
                     db.add(ChatPushDelivery(
-                        message_id=message_id, device_id=device.id
+                        message_id=message_id, device_id=device_id
                     ))
             await db.commit()
     except BaseException:

@@ -92,6 +92,8 @@ async def list_files(
     sort: str = "newest",
     viewer: CurrentUser | None = None,
     enforce_visibility: bool = False,
+    keyword: str | None = None,
+    mime_prefix: str | None = None,
 ) -> PageData[FileInfo]:
     repo = LibraryFileRepository(db)
     total = await repo.count_page(
@@ -99,6 +101,8 @@ async def list_files(
         status=status,
         viewer=viewer,
         enforce_visibility=enforce_visibility,
+        keyword=keyword,
+        mime_prefix=mime_prefix,
     )
     files = await repo.list_page(
         category_id=category_id,
@@ -108,6 +112,8 @@ async def list_files(
         limit=limit,
         viewer=viewer,
         enforce_visibility=enforce_visibility,
+        keyword=keyword,
+        mime_prefix=mime_prefix,
     )
 
     names = await _uploader_map(db, [f.uploader_id for f in files])
