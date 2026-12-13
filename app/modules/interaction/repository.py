@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import func, or_, select
@@ -418,6 +419,27 @@ class UserRelationshipRepository(AsyncRepository[UserRelationship]):
             ),
         )
         return row is not None
+
+    async def list_relations_touching(
+        self, user_id: uuid.UUID, other_ids: Sequence[uuid.UUID], kinds: Sequence[str]
+    ) -> list[UserRelationship]:
+        """``user_id`` 与 ``other_ids`` 之间的关系行（任一方向）。
+
+        扇出场景（一个作者对几千个受众逐个判定）用：一次查询取回全部相关行，
+        调用方在内存里按方向归类，避免 N 次往返。
+        """
+        if not other_ids:
+            return []
+        others = list(dict.fromkeys(other_ids))
+        return await self.get_many(
+            UserRelationship.kind.in_(list(kinds)),
+            or_(
+                (UserRelationship.user_id == user_id)
+                & (UserRelationship.target_id.in_(others)),
+                (UserRelationship.user_id.in_(others))
+                & (UserRelationship.target_id == user_id),
+            ),
+        )
 
 
 class FriendRelationshipRepository(AsyncRepository[FriendRelationship]):

@@ -148,9 +148,13 @@ class _NotificationWriterImpl:
         from app.modules.notification.push_service import list_push_devices
         return await list_push_devices(db, user_id)
 
-    async def send_chat_push(self, db: Any, user_id: uuid.UUID, device_id: uuid.UUID, payload: dict[str, Any]) -> bool:
-        from app.modules.notification.push_service import send_chat_push
-        return await send_chat_push(db, user_id, device_id, payload)
+    async def list_push_devices_for_users(self, db: Any, user_ids: Any) -> Any:
+        from app.modules.notification.push_service import list_push_devices_for_users
+        return await list_push_devices_for_users(db, user_ids)
+
+    async def send_chat_push_many(self, db: Any, devices: Any, payload: dict[str, Any]) -> Any:
+        from app.modules.notification.push_service import send_chat_push_many
+        return await send_chat_push_many(db, devices, payload)
 
     def type_value(self, name: str) -> str:
         from app.modules.notification.service import NotificationType
@@ -437,6 +441,15 @@ class _InteractionReadImpl:
         from app.modules.interaction.read_api import is_muted
 
         return await is_muted(db, user_id, target_id)
+
+    async def list_ids_hiding_actor(
+        self, db: AsyncSession, *, actor_id: uuid.UUID, candidate_ids: Any
+    ) -> Any:
+        from app.modules.interaction.read_api import list_ids_hiding_actor
+
+        return await list_ids_hiding_actor(
+            db, actor_id=actor_id, candidate_ids=candidate_ids
+        )
 
     async def list_subscription_user_ids(
         self, db: AsyncSession, targets: list[tuple[str, str]]

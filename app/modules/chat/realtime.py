@@ -1,9 +1,16 @@
-"""Durable chat events; Centrifugo is a delivery buffer, never the message store."""
+"""Durable chat events; Centrifugo is a delivery buffer, never the message store.
+
+Fan-out to a large room must not cost one HTTP round trip per member: ``batch`` packs
+several commands into a single request and ``broadcast`` publishes identical data to
+many channels at once. Both are chunked so a 3000-member room never builds one
+enormous request body.
+"""
 
 from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 import httpx
@@ -15,16 +22,27 @@ from app.db.outbox import enqueue_outbox
 from app.err import BizError, CommonErr
 from app.secrets import reveal
 
+# Centrifugo has no documented hard cap on batch/broadcast size; these keep a single
+# request body bounded and let one failed chunk degrade without losing the rest.
+BATCH_CHUNK = 100
+BROADCAST_CHUNK = 500
 
-async def command(method: str, params: dict[str, Any]) -> dict[str, Any]:
+
+def _api_url(method: str) -> str:
+    return f"{settings.centrifugo_url.rstrip('/')}/api/{method}"
+
+
+def _headers() -> dict[str, str]:
     key = reveal(settings.centrifugo_api_key)
     if not key:
         raise RuntimeError("Centrifugo API is not configured")
+    return {"X-API-Key": key}
+
+
+async def _post(method: str, body: dict[str, Any]) -> dict[str, Any]:
     async with httpx.AsyncClient(timeout=5) as client:
         response = await client.post(
-            f"{settings.centrifugo_url.rstrip('/')}/api/{method}",
-            headers={"X-API-Key": key},
-            json=params,
+            _api_url(method), headers=_headers(), json=body
         )
         # Do not include provider bodies (which may contain credentials/payloads).
         if response.status_code != 200:
@@ -32,7 +50,40 @@ async def command(method: str, params: dict[str, Any]) -> dict[str, Any]:
         data = response.json()
         if not isinstance(data, dict) or data.get("error"):
             raise RuntimeError("Centrifugo rejected command")
-        return data.get("result", {})
+        return data
+
+
+async def command(method: str, params: dict[str, Any]) -> dict[str, Any]:
+    data = await _post(method, params)
+    return data.get("result", {})
+
+
+async def batch(
+    commands: Sequence[dict[str, Any]], *, parallel: bool = True
+) -> list[dict[str, Any]]:
+    """Run ``commands`` (each ``{"<method>": {params}}``) in chunked ``/api/batch`` calls.
+
+    Returns every reply in request order. Individual replies may carry their own
+    ``error``; callers that care must inspect the reply they asked for.
+    """
+    replies: list[dict[str, Any]] = []
+    for start in range(0, len(commands), BATCH_CHUNK):
+        chunk = list(commands[start : start + BATCH_CHUNK])
+        data = await _post("batch", {"commands": chunk, "parallel": parallel})
+        chunk_replies = data.get("replies")
+        if not isinstance(chunk_replies, list):
+            raise RuntimeError("Centrifugo batch returned no replies")
+        replies.extend(chunk_replies)
+    return replies
+
+
+async def broadcast(
+    channels: Sequence[str], data: dict[str, Any], **options: Any
+) -> None:
+    """Publish the same ``data`` to every channel in chunked ``/api/broadcast`` calls."""
+    for start in range(0, len(channels), BROADCAST_CHUNK):
+        chunk = list(channels[start : start + BROADCAST_CHUNK])
+        await command("broadcast", {"channels": chunk, "data": data, **options})
 
 
 async def publish(room_id: str, event: str, payload: dict[str, Any]) -> None:

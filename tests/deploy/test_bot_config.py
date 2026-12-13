@@ -1,18 +1,4 @@
 """LKM Bot 部署资产静态验收。
-
-照 test_clickhouse_config / test_apisix_config 的模式：解析根 compose、网关路由模板与其
-渲染产物、k8s 清单，锁死「启动即败 / 越权 / 上传被静默打死」的关键契约：
-
-  1) **profile 隔离**：bot 与 shipyard 只能随 `--profile bot` 起，不得混进主栈；
-  2) **越权面**：shipyard 挂 docker.sock（≈宿主 root），其 spawn 的沙箱容器必须落在
-     **独立网络**——若落 `lkm`，沙箱里跑的模型生成代码就能直连 postgres/redis/minio；
-  3) **上传上限独立**：bot 允许单文件 512MB，复用社群站的 `__MAX_BODY_SIZE__`(100MB)
-     会把 bot 上传静默打死；两个数必须来自不同变量；
-  4) **路径**：bot 面板挂在**社群域的子路径 `/bot/`**（不再有独立子域名）——其自带 API 与
-     社群站同为绝对路径 /api/v1/*，同 host 下原样转发会与 backend 路由正面冲突，故网关用
-     `proxy-rewrite` 剥掉 `/bot` 前缀后再送面板；API 路由必须优先于面板静态入口；
-  5) **k8s**：bot 是可选组件（`replicas: 0`），data 走 PVC + `strategy: Recreate`
-     （RWO 单写者：滚动更新会双挂载并让 SQLite 双写）。
 """
 
 from __future__ import annotations
@@ -138,8 +124,15 @@ def should_bind_bot_data_to_host_path() -> None:
     assert any("./LKM-bot/data:/LKMBot/data" in m for m in mounts), mounts
 
 
+def should_require_postgres_for_bot_in_compose() -> None:
+    """Bot has no SQLite fallback: compose must fail without the PG URL and wait for postgres."""
+    svc = _services()["lkmbot"]
+    assert ":?set LKM_BOT_DATABASE_URL" in svc["environment"]["LKM_BOT_DATABASE_URL"]
+    assert svc["depends_on"]["postgres"]["condition"] == "service_healthy"
+
+
 def should_pin_dashboard_host_and_data_root() -> None:
-    """BOT_DASHBOARD_HOST 必须 0.0.0.0（绑回环会让面板「默认密码免校验」判定成立且网关连不上）；
+    """BOT_DASHBOARD_HOST 必须 0.0.0.0（绑回环网关连不上）；
     BOT_ROOT 显式固定 data 路径（默认取 cwd，入口一改就漂移）。"""
     env = _services()["lkmbot"]["environment"]
     assert env["BOT_DASHBOARD_HOST"] == "0.0.0.0"
@@ -206,7 +199,7 @@ def should_route_bot_by_subpath() -> None:
 def should_rewrite_bot_prefix_off() -> None:
     """网关剥掉 /bot 前缀：面板 API 进程仍以根路径服务其 /api/v1/*（零应用侧改动）。"""
     routes = _routes()
-    for route_id in ("bot-api", "bot-auth-login", "bot-panel"):
+    for route_id in ("bot-api", "bot-panel"):
         rewrite = routes[route_id]["plugins"]["proxy-rewrite"]
         assert rewrite["regex_uri"] == [f"^{_BOT_PREFIX}/(.*)", "/$1"], route_id
     # 无尾斜杠的 /bot 由独立精确路由重写到官网 SPA 入口（`/bot/*` 不匹配它）
@@ -232,18 +225,6 @@ def should_not_reuse_community_body_limit_for_bot() -> None:
         routes["api-prefix"]["plugins"]["client-control"]["max_body_size"]
         == _COMMUNITY_BODY_LIMIT
     )
-
-
-def should_rate_limit_bot_login_at_gateway() -> None:
-    """面板是管理员面：网关层要有粗粒度登录限流（应用层另有令牌桶，分工同社群站）。"""
-    route = _routes()["bot-auth-login"]
-    assert route["hosts"] == _COMMUNITY_HOSTS
-    assert route["uri"] == f"{_BOT_PREFIX}/api/v1/auth/login*"
-    assert route["plugins"]["limit-count"]["rejected_code"] == 429
-    assert route["upstream"]["service_name"].startswith("lkmbot:")
-    # 不挂 cors：同源面板用不到，且 cors 插件在 allow_credential=true 下禁 `*`，
-    # 多挂一处就多一处「整条路由校验失败不加载」的面
-    assert "cors" not in route["plugins"]
 
 
 def should_retire_bot_subdomain_from_acme_and_redirect_hosts() -> None:
@@ -294,6 +275,22 @@ def should_configure_bot_for_ha_in_k8s() -> None:
     assert dep["spec"]["strategy"]["rollingUpdate"] == {
         "maxUnavailable": 1, "maxSurge": 0,
     }
+
+
+def should_inject_pg_url_and_drop_trace_path_in_k8s() -> None:
+    """The database URL comes from the secret; traces moved into PostgreSQL."""
+    docs = _k8s_lkmbot()
+    container = next(d for d in docs if d["kind"] == "Deployment")["spec"]["template"][
+        "spec"
+    ]["containers"][0]
+    env = {entry["name"]: entry for entry in container["env"]}
+    assert env["LKM_BOT_DATABASE_URL"]["valueFrom"]["secretKeyRef"]["name"] == "lkm-secrets"
+    assert env["LKM_BOT_HA"]["value"] == "true"
+    assert "LKM_BOT_TRACE_DB_PATH" not in env
+    assert not any(
+        mount.get("mountPath") == "/run/lkm-bot"
+        for mount in container.get("volumeMounts", [])
+    )
 
 
 def should_back_bot_with_pvc_and_tcp_probe() -> None:
@@ -376,8 +373,7 @@ def should_follow_bot_base_path_variable() -> None:
     assert routes["bot-panel"]["uri"] == "/bot2/*"
     assert routes["bot-panel-root"]["uri"] == "/bot2"
     assert routes["bot-api"]["uri"] == "/bot2/api/*"
-    assert routes["bot-auth-login"]["uri"] == "/bot2/api/v1/auth/login*"
-    for rid in ("bot-api", "bot-auth-login"):
+    for rid in ("bot-api",):
         assert routes[rid]["plugins"]["proxy-rewrite"]["regex_uri"] == [
             "^/bot2/(.*)",
             "/$1",

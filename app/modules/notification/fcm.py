@@ -14,6 +14,12 @@ from app.config import settings
 _auth_cache: tuple[str, str, float] | None = None
 _auth_lock = asyncio.Lock()
 
+#: HTTP v1 sends one message per request, so a large room still costs one round
+#: trip per device. The requests are independent: overlap them instead of paying
+#: each latency in series. Bounded so a 3000-member room cannot open thousands
+#: of sockets at once.
+MAX_CONCURRENT_SENDS = 20
+
 
 async def _access_token(client: httpx.AsyncClient, credentials: dict, fingerprint: str) -> str:
     global _auth_cache
@@ -46,25 +52,40 @@ async def send_fcm(tokens: list[str], data: dict) -> list[str]:
     raw = await asyncio.to_thread(Path(settings.fcm_service_account_file).read_bytes)
     credentials = json.loads(raw)
     fingerprint = hashlib.sha256(raw).hexdigest()
-    invalid = []
     async with httpx.AsyncClient(timeout=10) as client:
         bearer = await _access_token(client, credentials, fingerprint)
         project = credentials["project_id"]
-        for token in tokens:
-            result = await client.post(f"https://fcm.googleapis.com/v1/projects/{project}/messages:send",
-                headers={"Authorization": f"Bearer {bearer}"}, json={"message": {
-                    "token": token,
-                    "notification": {"title": "理科迷", "body": "您有一条新消息"},
-                    "data": {k: str(v) for k, v in data.items() if k in {"room_id", "message_id"}},
-                    "android": {"collapse_key": str(data.get("room_id", "chat"))},
-                    "apns": {"headers": {"apns-collapse-id": str(data.get("room_id", "chat"))[:64]}},
-                }})
+        semaphore = asyncio.Semaphore(MAX_CONCURRENT_SENDS)
+
+        async def deliver(token: str) -> str | None:
+            async with semaphore:
+                result = await client.post(f"https://fcm.googleapis.com/v1/projects/{project}/messages:send",
+                    headers={"Authorization": f"Bearer {bearer}"}, json={"message": {
+                        "token": token,
+                        "notification": {"title": "理科迷", "body": "您有一条新消息"},
+                        "data": {k: str(v) for k, v in data.items() if k in {"room_id", "message_id"}},
+                        "android": {"collapse_key": str(data.get("room_id", "chat"))},
+                        "apns": {"headers": {"apns-collapse-id": str(data.get("room_id", "chat"))[:64]}},
+                    }})
             if result.status_code == 200:
-                continue
+                return None
             error = result.json().get("error", {})
             codes = {item.get("errorCode") for item in error.get("details", []) if isinstance(item, dict)}
             if "UNREGISTERED" in codes:
-                invalid.append(token)
-            else:
-                raise RuntimeError(f"FCM delivery failed (status={result.status_code})")
+                return token
+            # Raised outside the semaphore: a failure must not hold a slot.
+            raise RuntimeError(f"FCM delivery failed (status={result.status_code})")
+
+        # return_exceptions lets every in-flight request finish before we report,
+        # so nothing is left running unobserved. The failure raised afterwards is
+        # the first one in token order, not whichever request lost the race.
+        outcomes = await asyncio.gather(
+            *(deliver(token) for token in tokens), return_exceptions=True
+        )
+    invalid: list[str] = []
+    for outcome in outcomes:
+        if isinstance(outcome, BaseException):
+            raise outcome
+        if outcome is not None:
+            invalid.append(outcome)
     return invalid

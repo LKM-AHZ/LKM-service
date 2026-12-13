@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import func, select
@@ -59,6 +60,31 @@ async def is_muted(
     return await UserRelationshipRepository(db).relation_exists(
         user_id, target_id, "mute"
     )
+
+
+async def list_ids_hiding_actor(
+    db: AsyncSession, *, actor_id: uuid.UUID, candidate_ids: Sequence[uuid.UUID]
+) -> set[uuid.UUID]:
+    """``candidate_ids`` 中「不该收到 ``actor_id`` 内容」的 id 集合。
+
+    语义与逐个调用 ``is_blocked_either_direction`` ∪ ``is_muted`` 完全一致：
+    任一方向存在 block，或候选者自己静音了 actor。单次查询，供大群扇出使用。
+    """
+    rows = await UserRelationshipRepository(db).list_relations_touching(
+        actor_id, candidate_ids, ("block", "mute")
+    )
+    hidden: set[uuid.UUID] = set()
+    for row in rows:
+        if row.user_id == actor_id:
+            other = row.target_id
+        elif row.target_id == actor_id:
+            other = row.user_id
+        else:
+            continue
+        # block 任一方向都成立；mute 只在候选者主动静音 actor 时成立。
+        if row.kind == "block" or row.user_id == other:
+            hidden.add(other)
+    return hidden
 
 
 async def list_subscription_user_ids(

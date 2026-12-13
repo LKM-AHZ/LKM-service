@@ -10,8 +10,11 @@ import datetime
 import uuid
 from typing import Any
 
+import sqlalchemy as sa
 from sqlalchemy import (
     JSON,
+    BigInteger,
+    Boolean,
     ForeignKey,
     Index,
     Integer,
@@ -23,6 +26,21 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, UTCDateTime, UUIDPrimaryKeyMixin, now_iso
+
+#: 群聊成员上限（默认）。单房间可用 ``ChatRoom.max_members`` 单独放宽。
+DEFAULT_MAX_MEMBERS = 3000
+
+#: 群号起始值；8 位起步，避免和短房间 id 混淆，也留出手输的容错空间。
+ROOM_NUMBER_START = 10_000_000
+
+#: 群号序列。挂在 metadata 上而不是列上，这样 ``create_all``（测试）也会建它，
+#: 而 ``room_number`` 仍由 ``create_room`` 只给群聊显式取号——私聊不该有群号。
+room_number_seq = sa.Sequence(
+    "chat_room_number_seq",
+    start=ROOM_NUMBER_START,
+    increment=1,
+    metadata=Base.metadata,
+)
 
 
 class ChatInvite(UUIDPrimaryKeyMixin, Base):
@@ -235,6 +253,10 @@ class ChatRoom(Base):
     """Authoritative room; last_seq is allocated under a row lock."""
 
     __tablename__ = "chat_rooms"
+    __table_args__ = (
+        # 群号精确查询走这个唯一索引；名字与迁移保持一致。
+        Index("uq_chat_rooms_room_number", "room_number", unique=True),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     type: Mapped[str] = mapped_column(String(16), nullable=False, default="group")
@@ -242,6 +264,25 @@ class ChatRoom(Base):
     public: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     is_public: Mapped[bool] = mapped_column(nullable=False, default=False)
     last_seq: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # 群成员上限；入群与拉人都要在房间行锁内校验，防止并发超卖。
+    max_members: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=DEFAULT_MAX_MEMBERS, server_default=sa.text(f"{DEFAULT_MAX_MEMBERS}")
+    )
+    # 群公告：群主与管理员可编辑，清空即撤下。单独成列而不是塞进 ``public``，
+    # 是为了能随房间广播变更并保留「谁改的 / 什么时候改的」。
+    announcement: Mapped[str | None] = mapped_column(Text, nullable=True)
+    announcement_updated_at: Mapped[datetime.datetime | None] = mapped_column(
+        UTCDateTime, nullable=True
+    )
+    announcement_author_id: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    # 全员禁言：打开后普通成员不能发言，群主与管理员不受影响。
+    mute_all: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sa.text("false")
+    )
+    # 群号：短数字，只有群聊分配；私密房间一样有号，但不会出现在搜索结果里。
+    room_number: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )

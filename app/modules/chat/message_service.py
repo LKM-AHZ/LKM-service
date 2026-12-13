@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import now_iso
 from app.err import BizError, CommonErr
+from app.modules.chat import roles
 from app.modules.chat.models import (
     ChatMember,
     ChatMemberState,
@@ -77,6 +78,9 @@ async def send_message(
     state = await db.get(ChatMemberState, (room_id, sender_id))
     if state and state.timeout_until and state.timeout_until > now_iso():
         raise BizError(CommonErr.FORBIDDEN, "Member is muted")
+    # 全员禁言只挡普通成员：群主与管理员要能继续发公告、撤消息、维持秩序。
+    if room.mute_all and not roles.is_manager(member.role):
+        raise BizError(CommonErr.FORBIDDEN, "Room is muted for members")
     if len(json.dumps(payload).encode()) > 64 * 1024:
         raise BizError(CommonErr.INVALID_INPUT, "Message exceeds 64 KiB")
     if not client_msg_id or len(client_msg_id) > 128:

@@ -68,6 +68,24 @@ class TimeoutIn(BaseModel):
     timeout_until: datetime.datetime
 
 
+class MemberRoleIn(BaseModel):
+    """升降级管理员；群主只能经转让产生，不在可直接任命的取值里。"""
+
+    role: str = Field(pattern=r"^(admin|member)$")
+
+
+class AnnouncementIn(BaseModel):
+    """群公告；空串等同撤下。长度上限由服务端再校验一次。"""
+
+    announcement: str = Field(default="", max_length=2000)
+
+
+class MuteAllIn(BaseModel):
+    """全员禁言开关。"""
+
+    enabled: bool
+
+
 class MlsDeviceJoinIn(BaseModel):
     """``POST /chat/rooms/{room_id}/devices/me/joined`` 的请求体。"""
 

@@ -20,12 +20,15 @@ from app.modules.chat import room_service as rooms
 from app.modules.chat.models import ChatMember, ChatMessage, ChatReadCursor
 from app.modules.chat.realtime import enqueue_realtime
 from app.modules.chat.schemas import (
+    AnnouncementIn,
     ChatReadIn,
     ChatRoomIn,
     ChatRoomPatch,
     ChatSendIn,
     ChatSubscribeIn,
     ChatSyncIn,
+    MemberRoleIn,
+    MuteAllIn,
 )
 from app.modules.chat.subscription import subscription_token
 from app.ports.authz import get_current_user
@@ -42,6 +45,22 @@ def response(value: object) -> JSONResponse:
 async def list_rooms(cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session)) -> JSONResponse:
     await messages.identity(cur.id)
     return response(await rooms.list_rooms(db, cur.id))
+
+
+# 必须声明在 ``/rooms/{room_id}`` 之前：否则 ``search`` 会被当成房间 id。
+@router.get("/rooms/search")
+async def search_rooms(
+    query: str = Query(min_length=1, max_length=100),
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=50),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    uid = await messages.identity(cur.id)
+    items, total = await rooms.search_public_rooms(
+        db, query=query, self_uid=uid, offset=offset, take=take
+    )
+    return JSONResponse(jsonable_encoder(items), headers={"X-Total": str(total)})
 
 
 @router.post("/rooms")
@@ -76,19 +95,27 @@ async def join_room(room_id: str, cur: CurrentUser = Depends(get_current_user), 
 
 
 @router.get("/rooms/{room_id}/members")
-async def members(room_id: str, cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session)) -> JSONResponse:
+async def members(room_id: str, offset: int = Query(default=0, ge=0), take: int = Query(default=100, ge=1, le=500), cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session)) -> JSONResponse:
     await messages.require_member(db, room_id, await messages.identity(cur.id))
+    # 分页必须落在服务端：一次性返回全量会让大群的成员列表退化成 O(N) 响应体，
+    # 客户端按 take 翻页时也会因为拿不到 X-Total 而无法判断是否还有下一页。
+    total = await rooms.member_count(db, room_id)
     rows = list((await db.execute(select(ChatMember, ChatReadCursor.read_seq, ChatMessage.created_at)
         .outerjoin(ChatReadCursor, (ChatReadCursor.room_id == ChatMember.room_id) &
                    (ChatReadCursor.account_id == ChatMember.account_id))
         .outerjoin(ChatMessage, (ChatMessage.room_id == ChatMember.room_id) &
                    (ChatMessage.seq == ChatReadCursor.read_seq))
-        .where(ChatMember.room_id == room_id, ChatMember.left_at.is_(None)))).all())
+        .where(ChatMember.room_id == room_id, ChatMember.left_at.is_(None))
+        .order_by(ChatMember.joined_at, ChatMember.account_id)
+        .offset(offset).limit(take))).all())
     online = await presence.online_users([str(member.user_id) for member, _, _ in rows])
-    return response([{"user": member.account_id, "role": member.role,
-                     "read": seq or 0, "read_at": stamp.isoformat() if stamp else None,
-                     "online": str(member.user_id) in online,
-                     "created_at": member.joined_at.isoformat()} for member, seq, stamp in rows])
+    return JSONResponse(
+        jsonable_encoder([{"user": member.account_id, "role": member.role,
+                            "read": seq or 0, "read_at": stamp.isoformat() if stamp else None,
+                            "online": str(member.user_id) in online,
+                            "created_at": member.joined_at.isoformat()} for member, seq, stamp in rows]),
+        headers={"X-Total": str(total)},
+    )
 
 
 @router.put("/rooms/{room_id}/members/{account_id}")
@@ -101,6 +128,38 @@ async def add_member(room_id: str, account_id: str, cur: CurrentUser = Depends(g
 async def remove_member(room_id: str, account_id: str, cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session)) -> JSONResponse:
     await rooms.set_member(db, room_id, await messages.identity(cur.id), account_id, remove=True)
     return response({"ok": True})
+
+
+@router.patch("/rooms/{room_id}/members/{account_id}/role")
+async def set_member_role(room_id: str, account_id: str, body: MemberRoleIn, cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session)) -> JSONResponse:
+    member = await rooms.set_member_role(
+        db, room_id, await messages.identity(cur.id), account_id, body.role
+    )
+    return response({"user": member.account_id, "role": member.role})
+
+
+@router.post("/rooms/{room_id}/members/{account_id}/transfer")
+async def transfer_ownership(room_id: str, account_id: str, cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session)) -> JSONResponse:
+    room = await rooms.transfer_ownership(
+        db, room_id, await messages.identity(cur.id), account_id
+    )
+    return response(rooms.room_json(room))
+
+
+@router.put("/rooms/{room_id}/announcement")
+async def set_announcement(room_id: str, body: AnnouncementIn, cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session)) -> JSONResponse:
+    room = await rooms.set_announcement(
+        db, room_id, await messages.identity(cur.id), body.announcement
+    )
+    return response(rooms.room_json(room))
+
+
+@router.put("/rooms/{room_id}/mute-all")
+async def set_mute_all(room_id: str, body: MuteAllIn, cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session)) -> JSONResponse:
+    room = await rooms.set_mute_all(
+        db, room_id, await messages.identity(cur.id), enabled=body.enabled
+    )
+    return response(rooms.room_json(room))
 
 
 @router.post("/rooms/{room_id}/subscription-token")

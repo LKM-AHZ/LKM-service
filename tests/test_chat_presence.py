@@ -8,11 +8,16 @@ from app.modules.chat.router_messages import webhook
 
 
 async def test_online_users_uses_authoritative_per_user_presence(monkeypatch):
-    async def command(method, params):
-        assert method == "presence"
-        return {"presence": {"device": {"user": "a"}}} if params["channel"] == "user:a" else {"presence": {}}
+    async def batch(commands, *, parallel: bool = True):
+        assert parallel is True
+        return [
+            {"presence": {"presence": {"device": {"user": "a"}}}}
+            if cmd["presence"]["channel"] == "user:a"
+            else {"presence": {"presence": {}}}
+            for cmd in commands
+        ]
 
-    monkeypatch.setattr(presence, "command", command)
+    monkeypatch.setattr(presence, "batch", batch)
     assert await presence.online_users(["a", "b", "a"]) == {"a"}
 
 

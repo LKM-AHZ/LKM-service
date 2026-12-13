@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.bus.topics import SUB_CHAT, SUB_CHAT_PUSH
 from app.db.session import new_worker_session
 from app.modules.chat.models import ChatMember, ChatMessage
-from app.modules.chat.realtime import command, ensure_unsubscribed, publish
+from app.modules.chat.realtime import broadcast, ensure_unsubscribed, publish
 from app.task_registry import register_task
 from app.worker import register_worker_subscription
 
@@ -34,10 +34,11 @@ async def publish_chat_realtime(room_id: str, event: str, payload_json: str) -> 
         await db.close()
     await publish(room_id, event, {"room_id": room_id, **payload})
     # Room discovery and multi-device refresh; bodies go only to room members.
-    for user_id in recipients:
-        await command("publish", {"channel": f"user:{user_id}", "data": {
-            "event": "room_changed", "room_id": room_id,
-        }})
+    # One broadcast call per chunk instead of one HTTP round trip per member.
+    await broadcast(
+        [f"user:{user_id}" for user_id in recipients],
+        {"event": "room_changed", "room_id": room_id},
+    )
 
 
 async def push_chat_message(message_id: str) -> None:
