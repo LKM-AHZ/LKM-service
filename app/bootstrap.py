@@ -18,6 +18,45 @@ from app.modules.spec import APP_MODEL_MODULES, APP_TASK_MODULES
 _registered = False
 
 
+class _DeveloperMetadataImpl:
+    async def resolve(
+        self,
+        db: AsyncSession,
+        *,
+        actor_id: uuid.UUID | None,
+        project_id: uuid.UUID | None,
+        publisher_id: uuid.UUID | None,
+        picture_id: uuid.UUID | None,
+        background_id: uuid.UUID | None,
+    ) -> dict[str, Any]:
+        from app.err import BizError, CommonErr
+        from app.modules import projects, publisher
+        from app.modules.files.read_api import public_app_files
+
+        project, developer = None, None
+        if publisher_id:
+            if actor_id is None:
+                raise BizError(CommonErr.FORBIDDEN)
+            pub = await publisher.developer_publisher(db, publisher_id, actor_id)
+            developer = dict(
+                id=str(actor_id), publisher_id=str(publisher_id), publisher=pub
+            )
+        if project_id:
+            if actor_id is None or developer is None:
+                raise BizError(
+                    CommonErr.INVALID_INPUT, "project requires a developer publisher"
+                )
+            project = await projects.developer_project(db, project_id, actor_id)
+            project.update(developer=developer, developer_id=str(actor_id))
+        refs = await public_app_files(db, [i for i in [picture_id, background_id] if i])
+        return dict(
+            project=project,
+            developer=developer,
+            picture=refs.get(str(picture_id)),
+            background=refs.get(str(background_id)),
+        )
+
+
 class _ContentStatsImpl:
     """``core.ports.content_stats`` 的业务侧实现（core 不得知道业务表）。"""
 
@@ -75,6 +114,13 @@ class _PointsWriterImpl:
 
 
 class _PointsReaderImpl:
+    async def checkin_history(
+        self, db: AsyncSession, user_id: uuid.UUID, *, year: int, month: int
+    ) -> list[Any]:
+        from app.modules.points.service import list_checkin_history
+
+        return await list_checkin_history(db, user_id, year=year, month=month)
+
     """``core.ports.points`` 读面实现：成长体系（累计经验/等级/正流水）。"""
 
     async def experience_progress(
@@ -489,6 +535,11 @@ class _InteractionReadImpl:
 
 
 class _ContentReadImpl:
+    async def discovery_boards(self, db: AsyncSession) -> list[dict[str, Any]]:
+        from app.modules.content.read_api import discovery_boards
+
+        return await discovery_boards(db)
+
     """``core.ports.content`` 的实现：转发到 content 域的只读摘要。"""
 
     async def item_brief(self, db: AsyncSession, item_id: uuid.UUID) -> Any:
@@ -848,6 +899,11 @@ class _QaReadImpl:
 
 
 class _FilesReadImpl:
+    async def public_app_files(self, db: AsyncSession, ids: Any) -> dict[str, Any]:
+        from app.modules.files.read_api import public_app_files
+
+        return await public_app_files(db, ids)
+
     """``core.ports.files`` 的实现：转发到 files 域的只读聚合。"""
 
     async def count_files(self, db: AsyncSession, status: str | None = None) -> int:
@@ -914,6 +970,7 @@ def register() -> None:
 
     _modules.load_errors()
 
+    ports.install("developer_metadata", _DeveloperMetadataImpl())
     ports.install("content_stats", _ContentStatsImpl())
     ports.install("reports_writer", _ReportsWriterImpl())
     ports.install("notification_writer", _NotificationWriterImpl())

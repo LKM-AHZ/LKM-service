@@ -174,12 +174,11 @@ async def test_connect_signature_and_session(
     assert app.status_code == 200, app.text
     payload = app.json()
     assert payload["slug"] == "webapp"
-    assert payload["project"]["developer"]["publisher"] is None
+    assert payload["project"] is None
+    assert payload["project_id"] is None
 
     challenge = "nonce-123"
-    signature = hmac.new(
-        b"s3cret", challenge.encode(), hashlib.sha256
-    ).hexdigest()
+    signature = hmac.new(b"s3cret", challenge.encode(), hashlib.sha256).hexdigest()
     checked = await auth_app_client.post(
         "/api/v1/develop/connect/webapp/validate",
         json={"challenge": challenge, "signature": signature},

@@ -70,15 +70,77 @@ async def file_refs(db: AsyncSession, file_ids: Any) -> dict[str, dict[str, Any]
             "mime_type": row.mime_type,
             "size": row.size,
             "hash": row.sha3_hash or "",
-            "file_meta": {},
-            "user_meta": {},
-            "sensitive_marks": [],
-            "has_compression": False,
-            "has_thumbnail": False,
-            "width": None,
-            "height": None,
-            "blurhash": None,
-            "usage": None,
-            "application_type": None,
+            "file_meta": row.media_meta or {},
+            "user_meta": (row.media_meta or {}).get("user_meta", {}),
+            "sensitive_marks": (row.media_meta or {}).get("sensitive_marks", []),
+            "has_compression": bool((row.media_meta or {}).get("variants")),
+            "has_thumbnail": bool((row.media_meta or {}).get("variants")),
+            "width": (row.media_meta or {}).get("width"),
+            "height": (row.media_meta or {}).get("height"),
+            "blurhash": (row.media_meta or {}).get("blurhash"),
+            "usage": row.category_id or None,
+            "application_type": row.mime_type.split("/", 1)[0],
         }
     return out
+
+
+async def public_app_files(db: AsyncSession, file_ids: Any) -> dict[str, Any]:
+    from app.err import BizError, CommonErr
+
+    ids = set(file_ids)
+    if not ids:
+        return {}
+    visible = set(
+        (
+            await db.scalars(
+                select(LibraryFile.id).where(
+                    LibraryFile.id.in_(ids),
+                    LibraryFile.status == FileStatus.APPROVED,
+                    LibraryFile.classification == "public",
+                    LibraryFile.chat_room_id.is_(None),
+                    LibraryFile.mime_type.like("image/%"),
+                )
+            )
+        ).all()
+    )
+    if visible != ids:
+        raise BizError(
+            CommonErr.INVALID_INPUT,
+            "application artwork must be approved public images",
+        )
+    refs = await file_refs(db, ids)
+    rows = (await db.scalars(select(LibraryFile).where(LibraryFile.id.in_(ids)))).all()
+    for row in rows:
+        value = refs[str(row.id)]
+        value.update(
+            account_id=str(row.uploader_id),
+            description=row.description,
+            indexed=True,
+            is_folder=False,
+            is_marked_recycle=False,
+            object_id=str(row.id),
+            parent_id=None,
+            resource_identifier=str(row.id),
+            storage_id=None,
+            storage_url=None,
+            permission_status=None,
+            uploaded_at=row.created_at,
+            expired_at=None,
+            created_at=row.created_at,
+            updated_at=row.created_at,
+            deleted_at=None,
+            object=dict(
+                id=str(row.id),
+                size=row.size,
+                meta=row.media_meta or {},
+                mime_type=row.mime_type,
+                hash=row.sha3_hash,
+                has_compression=value["has_compression"],
+                has_thumbnail=value["has_thumbnail"],
+                file_replicas=[],
+                created_at=row.created_at,
+                updated_at=row.created_at,
+                deleted_at=None,
+            ),
+        )
+    return refs

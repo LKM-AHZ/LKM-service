@@ -31,6 +31,7 @@ from app.modules.accounts.models import (
     AccountSecurityPreference,
     AccountSocialCreditRecord,
     AccountStatus,
+    AccountStatusHistory,
 )
 from app.modules.accounts.schemas import (
     AffiliationCreateIn,
@@ -90,8 +91,12 @@ def _status_wire(row: AccountStatus) -> dict[str, Any]:
         "type": row.type,
         "label": row.label,
         "symbol": row.symbol,
-        "icon": None,
-        "background": None,
+        "icon": {"id": str(row.icon_id), "mime_type": "image/*"}
+        if row.icon_id
+        else None,
+        "background": {"id": str(row.background_id), "mime_type": "image/*"}
+        if row.background_id
+        else None,
         "meta": row.meta,
         "cleared_at": row.cleared_at,
         "app_identifier": None,
@@ -109,20 +114,20 @@ async def _status_row(
     db: AsyncSession, user_id: uuid.UUID
 ) -> AccountStatus | None:
     result = await db.execute(
-        select(AccountStatus).where(AccountStatus.user_id == user_id)
+        select(AccountStatus).where(AccountStatus.user_id == user_id).execution_options(populate_existing=True)
     )
     return result.scalars().first()
 
 
-async def get_status(
-    db: AsyncSession, user_id: uuid.UUID
-) -> dict[str, Any] | None:
+async def get_status(db: AsyncSession, user_id: uuid.UUID) -> dict[str, Any] | None:
     row = await _status_row(db, user_id)
     if row is None:
         return None
     if row.cleared_at is not None and row.cleared_at <= now_iso():
         return None
-    return _status_wire(row)
+    from app.modules.accounts.presence import status_wire
+
+    return await status_wire(db, row)
 
 
 async def set_status(
@@ -132,7 +137,12 @@ async def set_status(
     *,
     partial: bool,
 ) -> dict[str, Any]:
+    from app.modules.accounts.presence import archive_status, status_wire
+
+    await db.execute(select(func.pg_catalog.pg_advisory_xact_lock(
+        func.pg_catalog.hashtextextended(f"account-status:{user_id}", 0))))
     row = await _status_row(db, user_id)
+    await archive_status(db, user_id)
     data = payload.model_dump(exclude_unset=True)
     if row is None:
         row = AccountStatus(user_id=user_id)
@@ -153,10 +163,26 @@ async def set_status(
         # 立即过期的状态等同未设置，别让它再被读到。
         row.cleared_at = now_iso() - datetime.timedelta(seconds=1)
     await db.flush()
-    return _status_wire(row)
+    from fastapi.encoders import jsonable_encoder
+
+    db.add(
+        AccountStatusHistory(
+            user_id=user_id,
+            data=jsonable_encoder(_status_wire(row)),
+            started_at=now_iso(),
+            ended_at=row.cleared_at,
+        )
+    )
+    await db.flush()
+    return await status_wire(db, row)
 
 
 async def clear_status(db: AsyncSession, user_id: uuid.UUID) -> None:
+    from app.modules.accounts.presence import archive_status
+
+    await db.execute(select(func.pg_catalog.pg_advisory_xact_lock(
+        func.pg_catalog.hashtextextended(f"account-status:{user_id}", 0))))
+    await archive_status(db, user_id)
     row = await _status_row(db, user_id)
     if row is not None:
         await db.delete(row)
@@ -954,10 +980,28 @@ def _tag_wire(row: AccountNfcTag) -> dict[str, Any]:
     }
 
 
-def _account_payload(
-    snapshot: UserSnapshot | None, user_id: uuid.UUID, base_url: str
+async def _account_payload(
+    db: AsyncSession, snapshot: UserSnapshot | None, user_id: uuid.UUID, base_url: str
 ) -> dict[str, Any]:
-    now = now_iso()
+    from app.ports import chat_identity
+
+    experience, level, progress = await points_port.experience_progress(
+        db, user_id=user_id
+    )
+    credits = await credit_balance(db, user_id)
+    identities = await chat_identity.profiles_by_user_ids(db, [user_id])
+    identity = identities[0] if identities else {}
+    now = identity.get("created_at") or now_iso()
+    updated = identity.get("updated_at") or now
+    contacts = (
+        await db.scalars(
+            select(AccountContact).where(
+                AccountContact.account_id == user_id,
+                AccountContact.is_public.is_(True),
+                AccountContact.deleted_at.is_(None),
+            )
+        )
+    ).all()
     name = snapshot.username if snapshot is not None else str(user_id)
     nick = name
     if snapshot is not None:
@@ -987,21 +1031,21 @@ def _account_payload(
             "active_badge": snapshot.active_badge if snapshot is not None else None,
             "username_color": None,
             "links": [],
-            "experience": 0,
-            "level": 1,
-            "social_credits": CREDIT_BASELINE,
-            "social_credits_level": 0,
-            "leveling_progress": 0.0,
+            "experience": experience,
+            "level": level,
+            "social_credits": credits,
+            "social_credits_level": credit_level(credits),
+            "leveling_progress": progress,
             "created_at": now,
-            "updated_at": now,
+            "updated_at": updated,
             "deleted_at": None,
         },
         "perk_subscription": None,
-        "badges": [],
-        "contacts": [],
+        "badges": badge_rows(user_id, level),
+        "contacts": [_contact_wire(c) for c in contacts],
         "activated_at": snapshot.activated_at if snapshot is not None else None,
         "created_at": now,
-        "updated_at": now,
+        "updated_at": updated,
         "deleted_at": None,
     }
 
@@ -1032,7 +1076,10 @@ async def _tag_by_id(db: AsyncSession, tag_id: str) -> AccountNfcTag | None:
 
 
 async def scan_result(
-    db: AsyncSession, tag: AccountNfcTag, base_url: str, viewer_id: uuid.UUID | None = None
+    db: AsyncSession,
+    tag: AccountNfcTag,
+    base_url: str,
+    viewer_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
     tag.last_seen_at = now_iso()
     await db.flush()
@@ -1042,7 +1089,7 @@ async def scan_result(
         else None
     )
     account = (
-        _account_payload(snapshot, tag.owner_id, base_url)
+        await _account_payload(db, snapshot, tag.owner_id, base_url)
         if tag.owner_id is not None
         else None
     )
@@ -1050,7 +1097,8 @@ async def scan_result(
         "id": str(tag.id),
         "account": account,
         "is_friend": tag.owner_id in await interaction_port.list_friends(db, viewer_id)
-        if viewer_id is not None and tag.owner_id is not None else False,
+        if viewer_id is not None and tag.owner_id is not None
+        else False,
         "is_claimed": tag.owner_id is not None,
         "actions": [] if tag.owner_id is not None else ["claim"],
     }

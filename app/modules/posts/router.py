@@ -141,9 +141,8 @@ async def bookmarked_posts(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> list[dict[str, Any]]:
-    del order
     rows, total = await service.list_bookmarks(
-        db, account_id=cur.id, offset=offset, take=take
+        db, account_id=cur.id, offset=offset, take=take, order=order
     )
     response.headers["X-Total"] = str(total)
     return await service.serialize_posts(db, rows, cur.id, _base_url(request))
@@ -623,7 +622,7 @@ async def autocomplete(
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    """``@`` 前缀的作者联想；``:`` 短码等无数据源时返回空列表。"""
+    """联想账号、发布者，以及表情和贴纸短码。"""
     del cur
     return await service.autocomplete(db, payload.content, _base_url(request))
 
@@ -642,10 +641,11 @@ async def translate(
 
 @router.get("/timeline/discovery/profile")
 async def discovery_profile(
+    request: Request,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> dict[str, Any]:
-    return await service.discovery_profile(db, cur.id)
+    return await service.discovery_profile(db, cur.id, _base_url(request))
 
 
 @router.post("/timeline/discovery/reset")
@@ -881,10 +881,14 @@ async def post_replies(
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    del orderDesc
     parent = await service.get_post(db, _uuid_or_404(post_id))
     rows, total = await service.list_replies(
-        db, parent_id=parent.id, offset=offset, take=take, order=order
+        db,
+        parent_id=parent.id,
+        offset=offset,
+        take=take,
+        order=order,
+        order_desc=orderDesc,
     )
     response.headers["X-Total"] = str(total)
     return await service.serialize_posts(
@@ -959,7 +963,6 @@ async def post_reactions(
     order: str | None = Query(default=None),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    del order
     post = await service.get_post(db, _uuid_or_404(post_id))
     items, total = await service.list_reactions(
         db,
@@ -968,6 +971,7 @@ async def post_reactions(
         offset=offset,
         take=take,
         base_url=_base_url(request),
+        order=order,
     )
     response.headers["X-Total"] = str(total)
     return items

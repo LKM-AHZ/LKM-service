@@ -161,12 +161,8 @@ class AccountPunishment(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     expired_at: Mapped[datetime.datetime | None] = mapped_column(
         UTCDateTime, nullable=True
     )
-    blocked_permissions: Mapped[list[str] | None] = mapped_column(
-        JSON, nullable=True
-    )
-    social_credit_reduction: Mapped[float | None] = mapped_column(
-        Float, nullable=True
-    )
+    blocked_permissions: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    social_credit_reduction: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=_created
     )
@@ -331,3 +327,30 @@ class LandingAsset(UUIDPrimaryKeyMixin, Base):
     data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class AccountPresence(Base):
+    """每个已认证设备的短期心跳；过期后不再计入在线/空闲状态。"""
+
+    __tablename__ = "account_presence"
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    last_active_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False
+    )
+    expires_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, index=True
+    )
+
+
+class AccountStatusHistory(UUIDPrimaryKeyMixin, Base):
+    """状态变更历史；开始与结束时间用于月历归档。"""
+
+    __tablename__ = "account_status_history"
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    started_at: Mapped[datetime.datetime] = mapped_column(UTCDateTime, nullable=False)
+    ended_at: Mapped[datetime.datetime | None] = mapped_column(
+        UTCDateTime, nullable=True
+    )

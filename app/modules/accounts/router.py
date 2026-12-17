@@ -534,14 +534,6 @@ async def create_affiliation(
     return await service.create_affiliation(db, cur.id, payload)
 
 
-@router.post("/stargate/affiliations/purchase")
-async def purchase_affiliation(
-    cur: CurrentUser = Depends(get_current_user),
-) -> dict[str, Any]:
-    del cur
-    raise BizError(CommonErr.BAD_REQUEST, "积分购买邀请暂未开放")
-
-
 @router.post("/stargate/affiliations/registration-invites/consume")
 async def consume_invite(
     payload: AffiliationConsumeIn,

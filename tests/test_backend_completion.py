@@ -73,6 +73,12 @@ async def test_nfc_scan_uses_viewer_friendship(db, monkeypatch):
         return None
 
     monkeypatch.setattr(service, "get_user_snapshot", no_snapshot)
+    from app.ports import chat_identity
+
+    async def no_identities(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr(chat_identity, "profiles_by_user_ids", no_identities)
     tag = AccountNfcTag(uid="1234", owner_id=owner)
     db.add_all(
         [tag, FriendRelationship(account_id=owner, related_id=viewer, status=100)]

@@ -385,6 +385,9 @@ async def create_file(
         f.root_file_id = f.id
     await repo.sync_ref_count(content_hash)
 
+    from app.modules.files.thumbnails import generate_variants_for_library_file
+
+    await generate_variants_for_library_file(db, f.id, storage)
     names = await _uploader_map(db, [f.uploader_id])
     return _file_to_schema(f, names.get(f.uploader_id, ""))
 
@@ -951,6 +954,9 @@ async def _register_from_upload(
         f.root_file_id = f.id
     await repo.sync_ref_count(content_hash)
     names = await _uploader_map(db, [uploader_id])
+    from app.modules.files.thumbnails import generate_variants_for_library_file
+
+    await generate_variants_for_library_file(db, f.id, storage)
     result = _file_to_schema(f, names.get(uploader_id, ""))
     await _safe_delete(storage, key)
     return result

@@ -18,6 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts import UserSnapshot
 from app.err import BizError
+from app.modules.accounts import status_history
+from app.ports import files as files_port
+from app.ports import points as points_port
 from app.ports.interaction import get_following_ids
 from app.ports.snapshot import get_user_snapshot_batch
 
@@ -128,13 +131,17 @@ def _account_wire(snapshot: UserSnapshot | None) -> dict[str, Any] | None:
     }
 
 
-def event_wire(
+async def event_wire(
+    db: AsyncSession,
     event: CalendarEvent,
     account: dict[str, Any] | None,
     *,
     start_time: datetime.datetime | None = None,
     end_time: datetime.datetime | None = None,
 ) -> dict[str, Any]:
+    refs = await files_port.file_refs(
+        db, [i for i in [event.icon_id, event.background_id] if i]
+    )
     return {
         "id": str(event.id),
         "title": event.title,
@@ -147,8 +154,8 @@ def event_wire(
         "recurrence": event.recurrence,
         "tags": list(event.tags or []),
         "meta": event.meta,
-        "icon": None,
-        "background": None,
+        "icon": refs.get(str(event.icon_id)),
+        "background": refs.get(str(event.background_id)),
         "account_id": str(event.owner_id),
         "account": account,
         "created_at": _as_utc(event.created_at),
@@ -431,7 +438,7 @@ async def create_event(
     await db.flush()
     await db.refresh(event)
     accounts = await _accounts_by_owner(db, [event])
-    return event_wire(event, accounts.get(event.owner_id))
+    return await event_wire(db, event, accounts.get(event.owner_id))
 
 
 async def _get_owned(
@@ -457,7 +464,7 @@ async def get_event(
     ):
         raise BizError(CalendarErr.EVENT_NOT_FOUND)
     accounts = await _accounts_by_owner(db, [event])
-    return event_wire(event, accounts.get(event.owner_id))
+    return await event_wire(db, event, accounts.get(event.owner_id))
 
 
 async def update_event(
@@ -501,7 +508,7 @@ async def update_event(
     await db.flush()
     await db.refresh(event)
     accounts = await _accounts_by_owner(db, [event])
-    return event_wire(event, accounts.get(event.owner_id))
+    return await event_wire(db, event, accounts.get(event.owner_id))
 
 
 async def delete_event(
@@ -560,7 +567,8 @@ async def list_events(
     if window is None:
         ordered = sorted(events, key=lambda e: _as_utc(e.start_time), reverse=True)
         rows = [
-            event_wire(event, accounts.get(event.owner_id)) for event in ordered
+            await event_wire(db, event, accounts.get(event.owner_id))
+            for event in ordered
         ]
         return rows[offset : offset + take], len(rows)
 
@@ -568,7 +576,8 @@ async def list_events(
     for event in sorted(events, key=lambda e: _as_utc(e.start_time)):
         for start, end in expand_instances(event, *window):
             rows.append(
-                event_wire(
+                await event_wire(
+                    db,
                     event,
                     accounts.get(event.owner_id),
                     start_time=start,
@@ -608,7 +617,8 @@ async def month_entries(
         for start, end in expand_instances(event, window_start, window_end):
             # 用实例时间而不是原始事件时间：前端按 event.start/end 的日期范围
             # 判断某天是否显示该事件，重复实例若带原始日期会被后续天过滤掉。
-            wire = event_wire(
+            wire = await event_wire(
+                db,
                 event,
                 accounts.get(event.owner_id),
                 start_time=start,
@@ -622,14 +632,28 @@ async def month_entries(
                 day += datetime.timedelta(days=1)
     notable_by_day: dict[datetime.date, list[dict[str, Any]]] = {}
     if include_notable_days:
-        for day, item in notable.between(
-            window_start.date(), month_end_day
-        ):
-            notable_by_day.setdefault(day, []).append(
-                notable.day_wire(day, item)
+        for day, item in notable.between(window_start.date(), month_end_day):
+            notable_by_day.setdefault(day, []).append(notable.day_wire(day, item))
+    checkins = {}
+    statuses_by_day: dict[datetime.date, list[dict[str, Any]]] = {}
+    if target == viewer_id:
+        checkins = {
+            item.date: item.result.model_dump(mode="json")
+            for item in await points_port.checkin_history(
+                db, target, year=year, month=month
             )
+        }
+        for status in await status_history(db, target, window_start, window_end):
+            day = max(_as_utc(status["created_at"]).date(), window_start.date())
+            end = status.get("cleared_at")
+            last = min(_as_utc(end).date() if end else month_end_day, month_end_day)
+            while day <= last:
+                statuses_by_day.setdefault(day, []).append(status)
+                day += datetime.timedelta(days=1)
     entries = []
-    for day in sorted(set(by_day) | set(notable_by_day)):
+    for day in sorted(
+        set(by_day) | set(notable_by_day) | set(checkins) | set(statuses_by_day)
+    ):
         user_events = sorted(
             by_day.get(day, {}).values(),
             key=lambda row: (not row["is_all_day"], row["start_time"]),
@@ -638,8 +662,8 @@ async def month_entries(
             {
                 # 纯日期（naive）：客户端按本地时区解析，日期不会因 UTC 偏移错一天。
                 "date": datetime.datetime(day.year, day.month, day.day),
-                "check_in_result": None,
-                "statuses": [],
+                "check_in_result": checkins.get(day),
+                "statuses": statuses_by_day.get(day, []),
                 "user_events": user_events,
                 "notable_days": notable_by_day.get(day, []),
                 "merged_events": None,
@@ -690,11 +714,23 @@ async def merged_view(
             window_start.date(), (window_end - datetime.timedelta(days=1)).date()
         )
     ]
+    entries = await month_entries(
+        db,
+        viewer_id=viewer_id,
+        owner_id=owner_id,
+        year=year,
+        month=month,
+        include_notable_days=True,
+    )
+    today = datetime.datetime.now(UTC).date()
+    today_entry = next((e for e in entries if e["date"].date() == today), {})
+    events_by_id = {e["id"]: e for entry in entries for e in entry["user_events"]}
     return {
         "date": window_start,
-        "check_in_result": None,
-        "statuses": [],
-        "user_events": [],
+        "check_in_result": today_entry.get("check_in_result"),
+        "statuses": today_entry.get("statuses", []),
+        "user_events": list(events_by_id.values()),
+        "entries": entries,
         "notable_days": notable_days,
         "merged_events": merged,
     }
@@ -824,9 +860,11 @@ async def search(
             instances = list(expand_instances(event, *window))
         else:
             now = datetime.datetime.now(UTC)
-            instances = [next_instance(event, now)] if event.recurrence else [
-                (_as_utc(event.start_time), _as_utc(event.end_time))
-            ]
+            instances = (
+                [next_instance(event, now)]
+                if event.recurrence
+                else [(_as_utc(event.start_time), _as_utc(event.end_time))]
+            )
         for instance in instances:
             if instance is None:
                 continue
@@ -836,7 +874,8 @@ async def search(
                     "type": 0,  # UserEvent
                     "start_time": start,
                     "end_time": end,
-                    "user_event": event_wire(
+                    "user_event": await event_wire(
+                        db,
                         event,
                         accounts.get(event.owner_id),
                         start_time=start,

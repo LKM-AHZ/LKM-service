@@ -1,16 +1,6 @@
-"""上传后生成图片规格（缩略图 / 中图）——蓝图 §6.3「缩略图/压缩：异步消费者处理」。
+"""上传登记时生成图片规格，并保存尺寸、BlurHash 与就绪规格清单。
 
-挂点：``files.tasks.notify_upload`` 登记成功之后（此时对象已在内容寻址 key 上）。
-
-设计取舍：
-- **不改 schema**：规格以**统一 key 后缀**表达（``<bucket_key>.thumb.webp``）。蓝图原话就是
-  「按统一 key 后缀产出多规格」——查询面按需拼后缀即可，不需要额外的规格表/列，
-  也就不用迁移。
-- **幂等**：目标 key 已存在即跳过；转码是确定性变换，重复执行结果一致。
-- **fail-open**：非图片、解码失败、存储不可用都只记日志并跳过。缩图是**增强**，绝不能让一次
-  转码失败把上传登记回滚——那会让用户刚传的图直接丢失。
-- **源类型白名单**：刻意排除 GIF（动图转静态 WebP 会丢动画，语义变化比"没有缩图"更糟）与
-  SVG（矢量，且可能含脚本，见 ``service._INLINE_SAFE_TYPES`` 的 XSS 取舍）。
+非白名单位图不转码；GIF 仅提取元数据，保留原动画。解码或存储失败只跳过媒体增强。
 """
 
 from __future__ import annotations
@@ -43,14 +33,16 @@ def variant_key(bucket_key: str, name: str) -> str:
     return f"{bucket_key}.{name}.webp"
 
 
-async def _read_all(storage: StorageBackend, bucket_key: str) -> bytes:
+async def _read_all(
+    storage: StorageBackend, bucket_key: str, max_bytes: int = _MAX_SOURCE_BYTES
+) -> bytes:
     """读全量字节；超过上限即放弃（不抛给调用方的语义由 generate_variants 收口）。"""
     chunks: list[bytes] = []
     total = 0
     async for chunk in storage.open(bucket_key):
         total += len(chunk)
-        if total > _MAX_SOURCE_BYTES:
-            raise ValueError(f"源对象超过 {_MAX_SOURCE_BYTES} 字节，跳过缩图")
+        if total > max_bytes:
+            raise ValueError(f"源对象超过 {max_bytes} 字节，跳过缩图")
         chunks.append(chunk)
     return b"".join(chunks)
 
@@ -126,6 +118,27 @@ async def generate_variants_for_library_file(
     )
     if row is None or not row.sha3_hash:
         return []
-    return await generate_variants(
-        storage, bucket_key=_build_bucket_key(row.sha3_hash), mime_type=row.mime_type
-    )
+    from app.modules.files.media import image_metadata
+
+    key = _build_bucket_key(row.sha3_hash)
+    made = await generate_variants(storage, bucket_key=key, mime_type=row.mime_type)
+    meta = dict(row.media_meta or {})
+    if row.mime_type in _SUPPORTED_SOURCE_TYPES or row.mime_type == "image/gif":
+        try:
+            raw = await _read_all(storage, key)
+            meta.update(await asyncio.to_thread(image_metadata, raw))
+        except Exception:
+            logger.warning("图片元数据提取失败 file=%s", file_id, exc_info=True)
+    if row.mime_type.startswith(("video/", "audio/")):
+        from app.config import settings
+        from app.modules.files.media import probe_metadata
+
+        try:
+            raw = await _read_all(storage, key, max_bytes=settings.max_upload_bytes)
+            meta.update(await asyncio.to_thread(probe_metadata, raw))
+        except Exception:
+            logger.warning("音视频元数据提取失败 file=%s", file_id, exc_info=True)
+    meta["variants"] = made
+    row.media_meta = meta
+    await db.flush()
+    return made

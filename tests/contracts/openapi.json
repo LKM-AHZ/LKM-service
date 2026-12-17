@@ -12549,6 +12549,62 @@
         "title": "HealthData",
         "type": "object"
       },
+      "HeartbeatIn": {
+        "properties": {
+          "app_identifier": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Identifier"
+          },
+          "device_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Device Id",
+            "type": "string"
+          },
+          "device_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Label"
+          },
+          "device_name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Device Name",
+            "type": "string"
+          },
+          "is_idle": {
+            "default": false,
+            "title": "Is Idle",
+            "type": "boolean"
+          },
+          "platform": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Platform",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device_id"
+        ],
+        "title": "HeartbeatIn",
+        "type": "object"
+      },
       "HeatmapItemOut": {
         "properties": {
           "count": {
@@ -13584,6 +13640,72 @@
           "messages"
         ],
         "title": "MessagesIndexIn",
+        "type": "object"
+      },
+      "MetadataIn": {
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "background_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Id"
+          },
+          "picture_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picture Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "publisher_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher Id"
+          }
+        },
+        "title": "MetadataIn",
         "type": "object"
       },
       "MlsCiphertext": {
@@ -33762,6 +33884,61 @@
         ]
       }
     },
+    "/api/v1/develop/internal/app-metadata": {
+      "post": {
+        "operationId": "metadata_api_v1_develop_internal_app_metadata_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Authorization",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetadataIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Metadata Api V1 Develop Internal App Metadata Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Metadata",
+        "tags": [
+          "develop-internal"
+        ]
+      }
+    },
     "/api/v1/exam": {
       "get": {
         "operationId": "exam_list_api_v1_exam_get",
@@ -43937,7 +44114,7 @@
     },
     "/api/v1/sphere/autocomplete": {
       "post": {
-        "description": "``@`` 前缀的作者联想；``:`` 短码等无数据源时返回空列表。",
+        "description": "联想账号、发布者，以及表情和贴纸短码。",
         "operationId": "autocomplete_api_v1_sphere_autocomplete_post",
         "parameters": [
           {
@@ -54872,6 +55049,67 @@
         ]
       }
     },
+    "/api/v1/stargate/accounts/me/presence": {
+      "post": {
+        "operationId": "heartbeat_api_v1_stargate_accounts_me_presence_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeartbeatIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Heartbeat Api V1 Stargate Accounts Me Presence Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Heartbeat",
+        "tags": [
+          "account-presence"
+        ]
+      }
+    },
     "/api/v1/stargate/accounts/me/statuses": {
       "delete": {
         "operationId": "delete_status_api_v1_stargate_accounts_me_statuses_delete",
@@ -56372,66 +56610,6 @@
           }
         },
         "summary": "Create Affiliation"
-      }
-    },
-    "/api/v1/stargate/affiliations/purchase": {
-      "post": {
-        "operationId": "purchase_affiliation_api_v1_stargate_affiliations_purchase_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {},
-                "type": "object"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Purchase Affiliation Api V1 Stargate Affiliations Purchase Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Purchase Affiliation"
       }
     },
     "/api/v1/stargate/affiliations/registration-invites/consume": {

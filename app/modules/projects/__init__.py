@@ -23,3 +23,33 @@ def __getattr__(name: str) -> Any:
             _exported_graphql = [ProjectsQuery]
         return _exported_graphql
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+async def developer_project(db: Any, project_id: Any, actor_id: Any) -> dict[str, Any]:
+    from sqlalchemy import select
+
+    from app.err import BizError, CommonErr
+    from app.modules.projects.models import Project, ProjectMember
+
+    project = await db.get(Project, project_id)
+    if project is None or project.status != "active":
+        raise BizError(CommonErr.NOT_FOUND, "project not found")
+    member = await db.scalar(
+        select(ProjectMember).where(
+            ProjectMember.project_id == project_id,
+            ProjectMember.user_id == actor_id,
+            ProjectMember.status == "active",
+            ProjectMember.role.in_(["owner", "manager"]),
+        )
+    )
+    if project.applicant_id != actor_id and member is None:
+        raise BizError(CommonErr.FORBIDDEN, "project management required")
+    return dict(
+        id=str(project.id),
+        slug=str(project.id),
+        name=project.title,
+        description=project.description,
+        created_at=project.created_at,
+        updated_at=project.updated_at,
+        deleted_at=None,
+    )

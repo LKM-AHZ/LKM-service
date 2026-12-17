@@ -37,11 +37,27 @@ def __getattr__(name: str) -> Any:
     global _exported_routers
     if name == "ROUTERS":
         if _exported_routers is None:
+            from app.modules.accounts.developer import router as developer_router
             from app.modules.accounts.landing import router as landing_router
+            from app.modules.accounts.presence import router as presence_router
             from app.modules.accounts.router import develop_router, router
 
-            _exported_routers = [router, develop_router, landing_router]
+            _exported_routers = [
+                router,
+                develop_router,
+                landing_router,
+                presence_router,
+                developer_router,
+            ]
         return _exported_routers
     if name == "GRAPHQL":
         return []
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+async def status_history(
+    db: Any, user_id: uuid.UUID, start: Any, end: Any
+) -> list[dict[str, Any]]:
+    from app.modules.accounts.presence import status_history as impl
+
+    return await impl(db, user_id, start, end)
