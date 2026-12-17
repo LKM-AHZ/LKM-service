@@ -6635,12 +6635,33 @@
         "title": "BanRequest",
         "type": "object"
       },
+      "BangumiConnectIn": {
+        "properties": {
+          "access_token": {
+            "format": "password",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Access Token",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "access_token"
+        ],
+        "title": "BangumiConnectIn",
+        "type": "object"
+      },
       "BangumiPatch": {
         "properties": {
           "conflict_policy": {
             "anyOf": [
               {
-                "maxLength": 32,
+                "enum": [
+                  "remote",
+                  "local",
+                  "latest"
+                ],
                 "type": "string"
               },
               {
@@ -11428,6 +11449,25 @@
         "title": "ExchangeItemOut",
         "type": "object"
       },
+      "FanoutPayload": {
+        "properties": {
+          "client_message_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Client Message Id",
+            "type": "string"
+          },
+          "encryption_meta": {
+            "$ref": "#/components/schemas/MlsCiphertext"
+          }
+        },
+        "required": [
+          "encryption_meta",
+          "client_message_id"
+        ],
+        "title": "FanoutPayload",
+        "type": "object"
+      },
       "FavoriteItem": {
         "properties": {
           "board_id": {
@@ -12818,6 +12858,83 @@
         "title": "KeyPackageIn",
         "type": "object"
       },
+      "LandingAssetIn": {
+        "properties": {
+          "background_color_value": {
+            "anyOf": [
+              {
+                "maximum": 4294967295.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Color Value"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "is_limited_time": {
+            "default": false,
+            "title": "Is Limited Time",
+            "type": "boolean"
+          },
+          "orientation": {
+            "default": "portrait",
+            "enum": [
+              "portrait",
+              "landscape"
+            ],
+            "title": "Orientation",
+            "type": "string"
+          },
+          "position": {
+            "default": 0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "url": {
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "LandingAssetIn",
+        "type": "object"
+      },
       "LeaderboardEntryOut": {
         "properties": {
           "grade": {
@@ -13432,6 +13549,25 @@
         "title": "MemberStateIn",
         "type": "object"
       },
+      "MessageFanoutIn": {
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/FanoutPayload"
+          },
+          "room_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Room Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "payload"
+        ],
+        "title": "MessageFanoutIn",
+        "type": "object"
+      },
       "MessagesIndexIn": {
         "properties": {
           "messages": {
@@ -13448,6 +13584,39 @@
           "messages"
         ],
         "title": "MessagesIndexIn",
+        "type": "object"
+      },
+      "MlsCiphertext": {
+        "properties": {
+          "ciphertext": {
+            "maxLength": 4194304,
+            "minLength": 1,
+            "title": "Ciphertext",
+            "type": "string"
+          },
+          "epoch": {
+            "minimum": 0.0,
+            "title": "Epoch",
+            "type": "integer"
+          },
+          "header": {
+            "anyOf": [
+              {
+                "maxLength": 262144,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Header"
+          }
+        },
+        "required": [
+          "ciphertext",
+          "epoch"
+        ],
+        "title": "MlsCiphertext",
         "type": "object"
       },
       "MlsDeviceJoinIn": {
@@ -41317,6 +41486,67 @@
       }
     },
     "/api/v1/pulsar/bangumi/connection": {
+      "delete": {
+        "operationId": "disconnect_bangumi_api_v1_pulsar_bangumi_connection_delete",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Disconnect Bangumi Api V1 Pulsar Bangumi Connection Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disconnect Bangumi",
+        "tags": [
+          "activity"
+        ]
+      },
       "get": {
         "operationId": "get_bangumi_api_v1_pulsar_bangumi_connection_get",
         "parameters": [
@@ -41421,6 +41651,65 @@
           }
         },
         "summary": "Patch Bangumi",
+        "tags": [
+          "activity"
+        ]
+      },
+      "post": {
+        "operationId": "connect_bangumi_api_v1_pulsar_bangumi_connection_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BangumiConnectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Connect Bangumi Api V1 Pulsar Bangumi Connection Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Connect Bangumi",
         "tags": [
           "activity"
         ]
@@ -55692,6 +55981,190 @@
         "summary": "Update Punishment"
       }
     },
+    "/api/v1/stargate/admin/landing": {
+      "get": {
+        "operationId": "list_assets_api_v1_stargate_admin_landing_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Assets Api V1 Stargate Admin Landing Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Assets"
+      }
+    },
+    "/api/v1/stargate/admin/landing/{asset_id}": {
+      "delete": {
+        "operationId": "delete_asset_api_v1_stargate_admin_landing__asset_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Asset Api V1 Stargate Admin Landing  Asset Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Asset"
+      },
+      "put": {
+        "operationId": "put_asset_api_v1_stargate_admin_landing__asset_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LandingAssetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Put Asset Api V1 Stargate Admin Landing  Asset Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Asset"
+      }
+    },
     "/api/v1/stargate/admin/nfc/tags": {
       "post": {
         "operationId": "admin_register_tag_api_v1_stargate_admin_nfc_tags_post",
@@ -58669,6 +59142,17 @@
         "parameters": [
           {
             "in": "header",
+            "name": "X-Device-Id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "X-Device-Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
             "name": "Authorization",
             "required": false,
             "schema": {
@@ -58688,13 +59172,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": false,
-                "properties": {},
-                "type": "object"
+                "$ref": "#/components/schemas/MessageFanoutIn"
               }
             }
           },
-          "required": false
+          "required": true
         },
         "responses": {
           "200": {
@@ -58951,7 +59433,6 @@
     },
     "/api/v1/stargate/landing": {
       "get": {
-        "description": "桌面启动页素材下发。\n\nLKM 没有云端运营素材的数据源，返回空 ``assets`` 让桌面用内置素材；\n以后接入运营配置时在这里补 ``{id,url,orientation,...}`` 列表。",
         "operationId": "landing_assets_api_v1_stargate_landing_get",
         "parameters": [
           {

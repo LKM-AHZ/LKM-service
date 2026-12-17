@@ -22,3 +22,9 @@ def __getattr__(name: str) -> Any:
     if name == "GRAPHQL":
         return []
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+async def autocomplete_stickers(db: Any, prefix: str) -> list[dict[str, Any]]:
+    from app.modules.stickers.service import autocomplete_stickers as impl
+
+    return await impl(db, prefix)

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 
 class NowPlayingIn(BaseModel):
@@ -97,4 +97,8 @@ class ReviewIn(BaseModel):
 
 class BangumiPatch(BaseModel):
     sync_enabled: bool | None = None
-    conflict_policy: str | None = Field(default=None, max_length=32)
+    conflict_policy: Literal["remote", "local", "latest"] | None = None
+
+
+class BangumiConnectIn(BaseModel):
+    access_token: SecretStr = Field(min_length=1, max_length=4096)

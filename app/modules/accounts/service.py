@@ -17,7 +17,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.contracts import CurrentUser, UserSnapshot
-from app.ports import interaction as interaction_port
 from app.db.base import now_iso
 from app.err import BizError, CommonErr
 from app.modules.accounts.models import (
@@ -43,6 +42,7 @@ from app.modules.accounts.schemas import (
     PunishmentUpdateIn,
     StatusIn,
 )
+from app.ports import interaction as interaction_port
 from app.ports import points as points_port
 from app.ports.snapshot import get_user_snapshot, get_user_snapshot_by_username
 

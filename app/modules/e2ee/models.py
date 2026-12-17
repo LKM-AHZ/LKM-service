@@ -125,7 +125,7 @@ class E2eeGroupDevice(Base):
 
 
 class E2eeEnvelope(UUIDPrimaryKeyMixin, Base):
-    """Welcome/Commit/Proposal 的手递信箱；每行只属于一台目标设备。"""
+    """MLS 应用消息及 Welcome/Commit/Proposal 的设备信箱；每行只属于一台目标设备。"""
 
     __tablename__: str = "e2ee_envelopes"
     __table_args__: tuple[Any, ...] = (

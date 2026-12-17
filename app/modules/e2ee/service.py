@@ -450,13 +450,14 @@ async def reset_group(
 
 # ── 信封 / 设备登记 ─────────────────────────────────────────────────────
 async def pending_envelopes(
-    db: AsyncSession, device_id: str
+    db: AsyncSession, device_id: str, account_id: uuid.UUID | None = None
 ) -> list[dict[str, Any]]:
     rows = (
         await db.scalars(
             select(E2eeEnvelope)
             .where(
                 E2eeEnvelope.recipient_device_id == device_id,
+                *([E2eeEnvelope.recipient_account_id == account_id] if account_id else []),
                 E2eeEnvelope.acked_at.is_(None),
             )
             .order_by(E2eeEnvelope.created_at)
@@ -477,11 +478,12 @@ async def pending_envelopes(
     ]
 
 
-async def ack_envelope(db: AsyncSession, envelope_id: uuid.UUID, device_id: str) -> None:
+async def ack_envelope(db: AsyncSession, envelope_id: uuid.UUID, device_id: str, account_id: uuid.UUID | None = None) -> None:
     row = await db.scalar(
         select(E2eeEnvelope).where(
             E2eeEnvelope.id == envelope_id,
             E2eeEnvelope.recipient_device_id == device_id,
+            *([E2eeEnvelope.recipient_account_id == account_id] if account_id else []),
         )
     )
     if row is None or row.acked_at is not None:
@@ -514,3 +516,59 @@ async def register_group_device(
         row.epoch = epoch
         row.account_id = account_id
     await db.flush()
+
+
+async def message_fanout(
+    db: AsyncSession, account_id: uuid.UUID, device_id: str,
+    group_id: str, payload: dict[str, Any],
+) -> dict[str, Any]:
+    from app.ports.chat_access import is_member
+
+    group = await db.scalar(select(E2eeGroup).where(E2eeGroup.group_id == group_id).with_for_update())
+    if group is None or group.chat_room_id is None:
+        raise BizError(CommonErr.NOT_FOUND, "chat group not found")
+    if not await is_member(db, group.chat_room_id, account_id):
+        raise BizError(CommonErr.FORBIDDEN)
+    sender = await db.scalar(select(E2eeDevice).where(
+        E2eeDevice.account_id == account_id, E2eeDevice.device_id == device_id,
+        E2eeDevice.revoked_at.is_(None),
+    ))
+    enrollment = await db.get(E2eeGroupDevice, (group_id, device_id))
+    if sender is None or enrollment is None or enrollment.account_id != account_id:
+        raise BizError(CommonErr.FORBIDDEN, "device is not enrolled in group")
+    encryption = payload.get("encryption_meta")
+    if not isinstance(encryption, dict) or not isinstance(encryption.get("ciphertext"), str) or not encryption["ciphertext"]:
+        raise BizError(CommonErr.INVALID_INPUT, "missing encrypted payload")
+    client_id = payload.get("client_message_id")
+    if not isinstance(client_id, str) or not client_id or len(client_id) > 128:
+        raise BizError(CommonErr.INVALID_INPUT, "client_message_id required")
+    if encryption.get("epoch") != group.epoch:
+        raise BizError(CommonErr.INVALID_INPUT, "stale MLS epoch")
+    recipients = await _group_recipients(db, group_id, device_id)
+    rows: list[dict[str, Any]] = []
+    for recipient in recipients:
+        if not await is_member(db, group.chat_room_id, recipient.account_id):
+            continue
+        device = await db.scalar(select(E2eeDevice).where(
+            E2eeDevice.account_id == recipient.account_id, E2eeDevice.device_id == recipient.device_id,
+            E2eeDevice.revoked_at.is_(None),
+        ))
+        if device is None:
+            continue
+        dedup_id = f"{account_id}:{device_id}:{client_id}"
+        exists = await db.scalar(select(E2eeEnvelope.id).where(
+            E2eeEnvelope.group_id == group_id, E2eeEnvelope.recipient_account_id == recipient.account_id,
+            E2eeEnvelope.recipient_device_id == recipient.device_id, E2eeEnvelope.client_message_id == client_id,
+            E2eeEnvelope.meta["sender"].as_string() == str(account_id),
+        ))
+        if exists is not None:
+            continue
+        rows.append({"group_id": group_id, "recipient_account_id": recipient.account_id,
+                     "recipient_device_id": recipient.device_id, "type": 1,
+                     "ciphertext": encryption["ciphertext"], "header": encryption.get("header"),
+                     "client_message_id": client_id,
+                     "meta": {"epoch": group.epoch, "sender": str(account_id), "dedup_id": dedup_id}})
+    await _insert_envelopes(db, rows)
+    await db.commit()
+    await _push_e2ee_event({row["recipient_account_id"] for row in rows}, "e2ee.envelope", group_id)
+    return {"delivered": len(rows), "client_message_id": client_id}

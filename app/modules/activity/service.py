@@ -1,4 +1,4 @@
-"""活动域服务：在线会话、播放记录、收藏/清单、目录、评价、Bangumi 配置。
+"""活动域服务：在线会话、播放记录、收藏/清单、目录、评价、Bangumi 连接与同步。
 
 所有出参直接是桌面 ``Pulsar*`` 模型的 wire 形状；不做 ApiResp 信封。
 """
@@ -1019,7 +1019,9 @@ async def delete_review(
 # ── Bangumi 配置 ────────────────────────────────────────────────────────
 async def get_bangumi(db: AsyncSession, account_id: uuid.UUID) -> dict[str, Any]:
     row = await db.get(ActivityBangumiConnection, account_id)
-    return bangumi_json(row)
+    from app.modules.activity.bangumi import connection_json
+
+    return await connection_json(db, row)
 
 
 async def patch_bangumi(
@@ -1034,20 +1036,12 @@ async def patch_bangumi(
     if "conflict_policy" in payload.model_fields_set:
         row.conflict_policy = payload.conflict_policy or "remote"
     await db.flush()
-    return bangumi_json(row)
+    from app.modules.activity.bangumi import connection_json
+
+    return await connection_json(db, row)
 
 
 async def sync_bangumi(db: AsyncSession, account_id: uuid.UUID) -> dict[str, Any]:
-    """没有真实 Bangumi 集成，同步只更新 ``last_synced_at`` 并返回全零计数。"""
-    row = await db.get(ActivityBangumiConnection, account_id)
-    if row is not None:
-        row.last_synced_at = now_iso()
-        await db.flush()
-    return {
-        "pulled": 0,
-        "pushed": 0,
-        "removed": 0,
-        "conflicts": 0,
-        "skipped": 0,
-        "failed": 0,
-    }
+    from app.modules.activity.bangumi import sync
+
+    return await sync(db, account_id)

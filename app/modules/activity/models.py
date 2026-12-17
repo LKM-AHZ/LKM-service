@@ -37,7 +37,7 @@ def _created() -> datetime.datetime:
 
 
 class ActivityCatalogItem(UUIDPrimaryKeyMixin, Base):
-    """可被收藏/评价/播放记录引用的目录条目（本地目录，不做外部元数据抓取）。"""
+    """可被收藏/评价/播放记录引用的目录条目，含本地记录和授权同步的远端作品摘要。"""
 
     __tablename__: str = "activity_catalog_items"
     __table_args__: tuple[Any, ...] = (
@@ -230,11 +230,13 @@ class ActivityReview(UUIDPrimaryKeyMixin, Base):
 
 
 class ActivityBangumiConnection(Base):
-    """Bangumi 同步配置。没有真实 Bangumi OAuth，只保存开关与冲突策略。"""
+    """Bangumi 账号连接、加密令牌及三方合并基线。"""
 
     __tablename__: str = "activity_bangumi_connections"
 
     account_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    access_token_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sync_state: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     provider: Mapped[str] = mapped_column(
         String(32), nullable=False, default="bangumi"
     )

@@ -2174,17 +2174,28 @@ async def publisher_subscription_post_stats(
 async def autocomplete(
     db: AsyncSession, content: str, base_url: str
 ) -> list[dict[str, Any]]:
-    """作者联想：``@`` 前缀按 publisher handle 前缀匹配，返回 SDK 可解析的裸 JSON。
+    """账号/发布者提及与表情、贴纸短码联想。"""
+    from app.modules.stickers import autocomplete_stickers
+    from app.ports.chat_identity import search_users
 
-    ``:`` 触发符（表情/贴纸短码）与账号补全暂无数据源（账号在 auth 库、贴纸短码
-    未建模），返回空列表让编辑器静默降级。
-    """
     token = (content or "").strip()
+    if token.startswith(":"):
+        return await autocomplete_stickers(db, token[1:].rstrip(":"))
     if not token.startswith("@"):
         return []
     prefix = token[1:]
     if not prefix or len(prefix) > 64:
         return []
+    users = await search_users(db, prefix, limit=10)
+    snapshots = await get_user_snapshot_batch(db, user_ids=[uuid.UUID(str(u["user_id"])) for u in users])
+    accounts = []
+    for user in users:
+        user_id = uuid.UUID(str(user["user_id"]))
+        account = _account_dict(snapshots.get(user_id), user_id,
+                                timestamp=now_iso(), base_url=base_url)
+        account["name"] = user["username"]
+        account["nick"] = user.get("nickname") or user["username"]
+        accounts.append({"type": "user", "keyword": f"@{user['username']}", "data": account})
     publishers = (
         await db.scalars(
             select(Publisher)
@@ -2196,7 +2207,7 @@ async def autocomplete(
             .limit(10)
         )
     ).all()
-    return [
+    return accounts + [
         {
             "type": "publisher",
             "keyword": f"@{publisher.name}",

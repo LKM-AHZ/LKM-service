@@ -846,13 +846,11 @@ async def activate_badge(
 @router.get("/stargate/landing")
 async def landing_assets(
     _cur: CurrentUser | None = Depends(get_optional_user),
+    db: AsyncSession = Depends(get_read_session),
 ) -> dict[str, Any]:
-    """桌面启动页素材下发。
+    from app.modules.accounts.landing import manifest
 
-    LKM 没有云端运营素材的数据源，返回空 ``assets`` 让桌面用内置素材；
-    以后接入运营配置时在这里补 ``{id,url,orientation,...}`` 列表。
-    """
-    return {"assets": []}
+    return await manifest(db)
 
 
 # ── 账号时间线 ────────────────────────────────────────────────────────

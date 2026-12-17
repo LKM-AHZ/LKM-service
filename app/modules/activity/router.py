@@ -17,6 +17,7 @@ from app.db.session import get_read_session, get_session
 from app.err import BizError, CommonErr
 from app.modules.activity import service
 from app.modules.activity.schemas import (
+    BangumiConnectIn,
     BangumiPatch,
     CollectionIn,
     CollectionItemIn,
@@ -352,3 +353,27 @@ async def sync_bangumi(
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     return await service.sync_bangumi(db, cur.id)
+
+
+@router.post("/bangumi/connection")
+async def connect_bangumi(
+    payload: BangumiConnectIn, cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from app.modules.activity.bangumi import connect
+
+    return await connect(db, cur.id, payload.access_token.get_secret_value())
+
+
+@router.delete("/bangumi/connection")
+async def disconnect_bangumi(
+    cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from app.modules.activity.models import ActivityBangumiConnection
+
+    row = await db.get(ActivityBangumiConnection, cur.id)
+    if row is not None:
+        row.access_token_encrypted = None
+        row.linked = False
+        row.last_error = None
+    return {}
