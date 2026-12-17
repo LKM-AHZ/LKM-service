@@ -39,9 +39,12 @@ _PLACEHOLDERS = {
     "__UPSTREAM_SUFFIX__",
     # 上游 DNS：compose 127.0.0.11 / k8s CoreDNS ClusterIP
     "__DNS_RESOLVER__",
+    # 共享限流 Redis 主端点：compose 服务名 / k8s 控制器维护的 Service
+    "__REDIS_MASTER__",
     # RS256 网关验签（批 5）：多行段占位，由 render.sh 从公钥文件展开
     "__JWT_CONSUMERS_SECTION__",
     "__JWT_ROUTE_SECTION__",
+    "__CHAT_GATE_SECTION__",
 }
 
 
@@ -369,7 +372,10 @@ def test_graphql_multi_endpoint_version_routing() -> None:
     prefix = routes["graphql-prefix"]
 
     assert prefix["uri"] == "/graphql/*"
-    assert not any(route["uri"] == "/graphql" for route in routes.values())
+    assert not any(
+        "/graphql" in ([route["uri"]] if "uri" in route else route.get("uris", []))
+        for route in routes.values()
+    )
     assert "graphql-version-header" not in routes
     cors = prefix["plugins"]["cors"]
     assert "X-API-Version" in cors["expose_headers"]
@@ -467,7 +473,9 @@ def test_global_gzip_and_login_rate_limit() -> None:
     data = _load("apisix.yaml")
     assert any("gzip" in rule["plugins"] for rule in data["global_rules"])
     limit = _routes()["auth-login"]["plugins"]["limit-count"]
-    assert limit["policy"] == "local"
+    assert limit["policy"] == "redis"
+    assert limit["redis_host"] == "__REDIS_MASTER__"
+    assert limit["allow_degradation"] is True
     assert limit["rejected_code"] == 429
 
 

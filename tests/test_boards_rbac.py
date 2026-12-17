@@ -6,17 +6,16 @@
 - ``_h(au)`` 用 auth_user_uid mint 的 Web token（其 claim 已含该用户 account_level/role）；
 - ``_set_admin_mfa_cookie`` 照旧用 create_admin_access_token 走后台 cookie（从 auth realm
   现查 User ORM 造 tok），2FA 信任 + handler 内 boards.* 权限点判定经 seam 落地业务 realm。
-RolePermission 权限点仍在业务 realm（Base, 符合生产），由 db 直插。
+RolePermission 权限点与用户同在 auth realm，由 auth_db 直插。
 """
 
 import uuid
 
+from auth.models import RolePermission, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
-from app.modules.admin.models import RolePermission
-from auth.models import User
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 
@@ -61,7 +60,7 @@ async def _set_admin_mfa_cookie(
 async def test_member_can_apply(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _grant(db, "normal:member", "boards.create_application")
+    await _grant(auth_db, "normal:member", "boards.create_application")
     u = await _mk_au(auth_db, "bm", account_level="normal", role="member")
     r = await client.post(
         "/api/v1/content/boards/applications",
@@ -77,7 +76,7 @@ async def test_org_cannot_review_application(
     # org_member 未授予 boards_review_application → 403（先越 2FA 门槛再判权限）。
     from app.modules.content.models import BoardApplication
 
-    await _grant(db, "admin:org_member", "boards.create_application")
+    await _grant(auth_db, "admin:org_member", "boards.create_application")
     applicant = await _mk_au(auth_db, "org3", account_level="normal", role="member")
     # 先建一个待审申请（直插 DB，applicant_id = auth realm 稳定 uuid）
     app = BoardApplication(
@@ -105,7 +104,7 @@ async def test_super_admin_can_review_application(
     # super_admin 授予 boards_review_application → 审核通过 200。
     from app.modules.content.models import BoardApplication
 
-    await _grant(db, "admin:super_admin", "boards.review_application")
+    await _grant(auth_db, "admin:super_admin", "boards.review_application")
     applicant = await _mk_au(auth_db, "ba2", account_level="normal", role="member")
     sa = await _mk_au(auth_db, "sadmin", account_level="admin", role="super_admin")
     app = BoardApplication(

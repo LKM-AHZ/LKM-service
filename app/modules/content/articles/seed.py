@@ -7,9 +7,9 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.content.articles.models import Article, ArticleCategory
 from app.db.base import now_iso
 from app.db.session import new_worker_session as new_session
+from app.modules.content.articles.models import Article, ArticleCategory
 
 _CATEGORIES: list[dict[str, int | str]] = [
     {"slug": "announcement", "title": "官方公告", "sort": 0},

@@ -8,6 +8,8 @@ from typing import Any
 
 from sqlalchemy.exc import IntegrityError
 
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
 from app.modules.exam.errors import ExamErr
 from app.modules.exam.models import (
     ExamQuestion,
@@ -34,8 +36,6 @@ from app.modules.exam.schemas import (
     TrialCreate,
     TrialOut,
 )
-from app.db.repository import DbSession
-from app.err import BizError, CommonErr
 
 
 def _options(q: ExamQuestion) -> list[dict[str, str]]:

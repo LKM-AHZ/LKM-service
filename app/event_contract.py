@@ -28,6 +28,8 @@ from app.bus.topics import (
     RKEY_AUDIT_LOGIN_FAIL,
     RKEY_AUDIT_PERMISSION_CHANGE,
     RKEY_BLOOM_SEED,
+    RKEY_CHAT_PUSH,
+    RKEY_CHAT_REALTIME,
     RKEY_CLEANUP,
     RKEY_CONTENT_DELETED,
     RKEY_CONTENT_PUBLISHED,
@@ -106,6 +108,9 @@ def _cron(fn: str, routing_key: str) -> EventContract:
 EVENT_CONTRACTS: dict[str, EventContract] = {
     c.fn: c
     for c in (
+        EventContract("publish_chat_realtime", (RKEY_CHAT_REALTIME,),
+            (Arg("room_id", "str"), Arg("event", "str"), Arg("payload_json", "str"))),
+        EventContract("push_chat_message", (RKEY_CHAT_PUSH,), (Arg("message_id", "str"),)),
         # ---- auth 进程发布 ----
         EventContract(
             "send_code",
@@ -166,6 +171,7 @@ EVENT_CONTRACTS: dict[str, EventContract] = {
         ),
         # ---- cron（scheduler 发布，无实参）----
         _cron("cleanup_expired_uploads", RKEY_CLEANUP),
+        _cron("cleanup_chat_files", RKEY_CLEANUP),
         _cron("archive_cold_files", RKEY_CLEANUP),
         _cron("backup_approved_files", RKEY_CLEANUP),
         _cron("flush_content_counters", RKEY_CLEANUP),
@@ -173,7 +179,6 @@ EVENT_CONTRACTS: dict[str, EventContract] = {
         _cron("purge_stale_view_logs", RKEY_CLEANUP),
         _cron("expire_exam_attempts", RKEY_CLEANUP),
         _cron("fanout_feed_items", RKEY_RECONCILE),
-        _cron("reconcile_blog_repos", RKEY_RECONCILE),
         _cron("reconcile_content_counts", RKEY_RECONCILE),
         _cron("reconcile_content_counts_full", RKEY_RECONCILE),
         _cron("expire_qa_bounties", RKEY_CLEANUP),

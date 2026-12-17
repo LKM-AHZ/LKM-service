@@ -14,7 +14,7 @@ FROM python:3.13-slim-bookworm
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates \
        poppler-utils libreoffice-writer libreoffice-impress \
     && rm -rf /var/lib/apt/lists/*
 
@@ -29,10 +29,9 @@ COPY . .
 
 RUN mkdir -p /data
 
-ENV LKM_BLOG_REPO_DIR=/data/blog_repos \
-    LKM_FILES_STORE_DIR=/data/files_store
+ENV LKM_FILES_STORE_DIR=/data/files_store
 
-# 非 root 运行：进程只需要写 /data（blog 仓库、落盘文件）与 /tmp（上传/转换的临时目录），
+# 非 root 运行：进程只需要写 /data（存量落盘文件）与 /tmp（上传/转换的临时目录），
 # 代码与环境属于 root 且只读。此前以 root 跑意味着「上传一个文档 → LibreOffice 解析 →
 # 拿到进程全部凭据（DB/S3/JWT）」的爆炸半径是整个节点。
 RUN groupadd --gid 10001 lkm \
@@ -48,4 +47,4 @@ EXPOSE 8000
 # 多 worker：默认单 worker（语义不变），设 LKM_WEB_WORKERS=N 水平跑满 CPU。
 # 监听地址可用 LKM_BACKEND_HOST / LKM_BACKEND_PORT 覆盖；compose/k8s 的探针与映射需同步。
 # 启停：uvicorn 收 SIGTERM 通知各 worker，FastAPI lifespan yield 后清理。
-CMD ["sh", "-c", "exec uvicorn main:app --host ${LKM_BACKEND_HOST:-0.0.0.0} --port ${LKM_BACKEND_PORT:-8000} --workers ${LKM_WEB_WORKERS:-1}"]
+CMD ["sh", "-c", "exec uvicorn main:app --host ${LKM_BACKEND_HOST:-0.0.0.0} --port ${LKM_BACKEND_PORT:-8000} --workers ${LKM_WEB_WORKERS:-1} --timeout-graceful-shutdown ${LKM_WEB_SHUTDOWN_TIMEOUT:-30}"]

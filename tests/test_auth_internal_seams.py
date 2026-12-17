@@ -11,7 +11,7 @@ import uuid
 
 import pytest
 from auth.config import settings
-from auth.models import AuditLog, Profile, User
+from auth.models import AuditLog, Profile, RolePermission, User, UserRole
 from auth.security import hashpwd
 from auth.service_authz import grant_exam_unlock
 from sqlalchemy import select
@@ -321,7 +321,7 @@ async def test_verify_password_ok_and_mismatch(
     )
     good_body = good.json()
     assert good_body["ok"] is True
-    # 校验通过时一并回身份：blog git push 的属主判定需拿 id 与 series.owner_id 比对，
+    # 校验通过时一并回身份：内部社区账号登录需要返回已认证用户的稳定 id，
     # 而只读快照缝刻意不含凭证列、走不了那条路。
     assert good_body["user_id"] == str(uid)
     assert good_body["username"] == "erin"
@@ -378,3 +378,88 @@ async def test_internal_dev_code_mints_register_code(
     assert len(code) == 6
     # contact 归一化后与注册流程的 pending.email 一致，verify 才能消费
     assert await consume_email_code(db, "dev@example.com", code, "register") is True
+
+
+async def test_internal_authz_returns_session_permissions(
+    db: DB, auth_front_client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "auth_http_token", "internal-secret-xyz")
+    uid = await _mk_user(db, "perm_user", account_level="normal", role="member")
+    db.add(
+        RolePermission(
+            role_name="normal:member", permission="member.comment_create"
+        )
+    )
+    await db.flush()
+
+    resp = await auth_front_client.post(
+        "/api/v1/auth/internal/authz",
+        json={
+            "user_id": str(uid),
+            "expect_token_version": 0,
+            "iat_ts": None,
+        },
+        headers=_auth_headers(),
+    )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["ok"] is True
+    assert "member.comment_create" in body["permissions"]
+
+
+async def test_internal_authz_permissions_follow_selected_roles(
+    db: DB, auth_front_client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "auth_http_token", "internal-secret-xyz")
+    uid = await _mk_user(db, "selected_user", account_level="normal", role="member")
+    db.add_all(
+        [
+            UserRole(user_id=uid, role_name="normal:columnist"),
+            RolePermission(
+                role_name="normal:member", permission="member.comment_create"
+            ),
+            RolePermission(
+                role_name="normal:columnist", permission="columns.publish"
+            ),
+        ]
+    )
+    await db.flush()
+
+    resp = await auth_front_client.post(
+        "/api/v1/auth/internal/authz",
+        json={
+            "user_id": str(uid),
+            "expect_token_version": 0,
+            "iat_ts": None,
+            "selected_roles": ["normal:member"],
+        },
+        headers=_auth_headers(),
+    )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["permissions"] == ["member.comment_create"]
+
+
+async def test_internal_authz_failure_has_no_permissions(
+    db: DB, auth_front_client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "auth_http_token", "internal-secret-xyz")
+    uid = await _mk_user(db, "not_admin", account_level="normal", role="member")
+
+    resp = await auth_front_client.post(
+        "/api/v1/auth/internal/authz",
+        json={
+            "user_id": str(uid),
+            "expect_token_version": 0,
+            "iat_ts": None,
+            "require_admin": True,
+        },
+        headers=_auth_headers(),
+    )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["ok"] is False
+    assert "permissions" not in body

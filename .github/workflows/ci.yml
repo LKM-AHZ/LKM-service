@@ -4,7 +4,7 @@ on:
   push:
     branches: [master, main]
   pull_request:
-  # 手动触发：`deploy` job 只在此事件下运行（见该 job 的 if）。
+  # 手动触发仅重跑 CI；生产发布由根仓库 release 工作流统一执行。
   workflow_dispatch:
 
 # 最小权限：本工作流只读代码（不推代码、不建 release、不评论 PR）。
@@ -226,107 +226,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          build-contexts: |
-            lkm_auth=LKM-auth
           push: false
           tags: lkm-service:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-  deploy:
-    # 蓝图 §6.4 的 CI/CD 链路末段（…→ 构建镜像 → 部署）。**只在手动触发时运行**：
-    # 集群滚动更新的时机属人工决策，push/PR 绝不自动上线。
-    #
-    # 生产 environment 可配置人工审批；只允许默认发布分支手动上线。
-    # 清单在父仓库，集群需预先 apply；本 job 更新所有 lkm-service Deployment 的镜像。
-    name: deploy（手动：推镜像并滚动更新集群）
-    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
-    needs: [lint, typecheck, migrations, test, integration, image]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    environment: production
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # auth 在独立仓 LKM-auth：并排检出到 ./LKM-auth（PYTHONPATH 指向它）。
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: LKM-AHZ/LKM-auth
-          path: LKM-auth
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: 校验镜像仓配置
-        env:
-          REGISTRY_IMAGE: ${{ vars.REGISTRY_IMAGE }}
-        run: |
-          if [ -z "$REGISTRY_IMAGE" ]; then
-            echo "::error::未配置仓库变量 REGISTRY_IMAGE（如 ghcr.io/<owner>/lkm-service）。"
-            echo "deploy 需要它作为镜像名与推送目标；未配置即失败，避免「静默跳过」被误读成已部署。"
-            exit 1
-          fi
-      - name: 安装 kubectl
-        run: |
-          version=v1.31.0
-          curl --fail --silent --show-error --location \
-            "https://dl.k8s.io/release/${version}/bin/linux/amd64/kubectl" -o "$RUNNER_TEMP/kubectl"
-          curl --fail --silent --show-error --location \
-            "https://dl.k8s.io/release/${version}/bin/linux/amd64/kubectl.sha256" -o "$RUNNER_TEMP/kubectl.sha256"
-          expected=$(cat "$RUNNER_TEMP/kubectl.sha256")
-          echo "$expected  $RUNNER_TEMP/kubectl" | sha256sum --check --status
-          chmod +x "$RUNNER_TEMP/kubectl"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: 配置集群凭据
-        env:
-          KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG_B64 }}
-        run: |
-          if [ -z "$KUBE_CONFIG_B64" ]; then
-            echo '::error::production environment 缺少 KUBE_CONFIG_B64 secret'
-            exit 1
-          fi
-          umask 077
-          printf '%s' "$KUBE_CONFIG_B64" | base64 --decode > "$RUNNER_TEMP/kubeconfig"
-          echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
-          kubectl --kubeconfig "$RUNNER_TEMP/kubeconfig" config current-context
-      - name: 登录镜像仓
-        # 用 docker CLI 而非第三方 login action：本工作流其余动作都按 SHA 钉死，
-        # 不引入一个无法钉版本的新action（少一条供应链面）。
-        env:
-          REGISTRY_HOST: ${{ vars.REGISTRY_HOST }}
-          REGISTRY_USER: ${{ vars.REGISTRY_USER || github.actor }}
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN || secrets.GITHUB_TOKEN }}
-        run: |
-          echo "$REGISTRY_TOKEN" | docker login "${REGISTRY_HOST:-ghcr.io}" \
-            -u "$REGISTRY_USER" --password-stdin
-      - name: 构建并推送
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          build-contexts: |
-            lkm_auth=LKM-auth
-          push: true
-          # 双标签：不可变（commit SHA，回滚可定位）+ 可变（分支名，便于运维取最新）
-          tags: |
-            ${{ vars.REGISTRY_IMAGE }}:${{ github.sha }}
-            ${{ vars.REGISTRY_IMAGE }}:${{ github.ref_name }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: 滚动部署并等待就绪
-        env:
-          REGISTRY_IMAGE: ${{ vars.REGISTRY_IMAGE }}
-          KUBE_NAMESPACE: ${{ vars.KUBE_NAMESPACE || 'lkm' }}
-          IMAGE_SHA: ${{ github.sha }}
-        run: bash scripts/deploy_k8s.sh "${REGISTRY_IMAGE}:${IMAGE_SHA}" "$KUBE_NAMESPACE"
-      - name: 记录部署结果
-        env:
-          REGISTRY_IMAGE: ${{ vars.REGISTRY_IMAGE }}
-          KUBE_NAMESPACE: ${{ vars.KUBE_NAMESPACE || 'lkm' }}
-          IMAGE_SHA: ${{ github.sha }}
-        run: |
-          {
-            echo "### 已滚动部署至 ${KUBE_NAMESPACE}"
-            echo ""
-            echo '```'
-            echo "${REGISTRY_IMAGE}:${IMAGE_SHA}"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"

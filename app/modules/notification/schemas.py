@@ -56,7 +56,8 @@ class PreferencesIn(BaseModel):
 
 class TokenIn(BaseModel):
     token: str = Field(min_length=1, max_length=255)
-    platform: str = Field(default="web", min_length=1, max_length=20)
+    platform: str = Field(default="web", pattern=r"^(web|fcm|apns|huawei|android|ios)$")
+    device_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class TokenOut(BaseModel):

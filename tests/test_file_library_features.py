@@ -46,6 +46,8 @@ def _row(*, status: str = FileStatus.APPROVED, classification: str = "public"):
         tags='["科学"]',
         status=status,
         classification=classification,
+        expires_at=None,
+        chat_room_id=None,
         document_code="WL-SYBG-2024-001",
         version=2,
         extracted_text="量子模型",

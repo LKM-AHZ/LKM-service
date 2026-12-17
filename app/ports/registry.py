@@ -37,6 +37,7 @@ REQUIRED_PORTS: tuple[str, ...] = (
     "columns_api",
     "qa_read",
     "files_read",
+    "chat_access",
 )
 
 _impls: dict[str, Any] = {}

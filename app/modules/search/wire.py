@@ -16,8 +16,8 @@ import uuid
 
 import msgspec
 
-from app.modules.search.schemas import SearchHit
 from app.common import PageData
+from app.modules.search.schemas import SearchHit
 
 
 class SearchHitWire(msgspec.Struct):

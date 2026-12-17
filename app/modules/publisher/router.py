@@ -12,6 +12,8 @@ import uuid
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
 from app.modules.publisher import service
 from app.modules.publisher.models import Publisher
 from app.modules.publisher.schemas import (
@@ -40,8 +42,6 @@ from app.modules.publisher.schemas import (
     TagUpdate,
     VerifiedDomainOut,
 )
-from app.contracts import CurrentUser
-from app.db.session import get_read_session, get_session
 from app.ports.authz import get_current_user
 
 router = APIRouter(prefix="/sphere/publishers", tags=["publisher"])

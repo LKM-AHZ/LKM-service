@@ -17,9 +17,9 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError
 from app.modules.comment.errors import CommentErr
 from app.modules.comment.models import ContentComment
-from app.err import BizError
 
 
 @dataclass(frozen=True)

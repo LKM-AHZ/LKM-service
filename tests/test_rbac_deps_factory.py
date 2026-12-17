@@ -8,19 +8,21 @@ import uuid
 
 import pytest
 
-from app.modules.admin.models import RolePermission
+from app.contracts import CurrentUser
+from app.err import BizError, CommonErr
 from app.modules.rbac.deps import RequirePermission
 from app.modules.rbac.permissions import Permission
-from auth.deps import CurrentUser
-from app.err import BizError, CommonErr
 from tests.conftest import DB
 
 
-def _actor(user_id: uuid.UUID, level: str, role: str) -> CurrentUser:
+def _actor(
+    user_id: uuid.UUID, level: str, role: str, *permissions: str
+) -> CurrentUser:
     return CurrentUser(
         id=user_id,
         account_level=level,
         role=role,
+        permissions=tuple(permissions),
         email=None,
         phone=None,
     )
@@ -33,29 +35,24 @@ async def _check(db: DB, user: CurrentUser, perm: Permission) -> CurrentUser:
 
 
 async def test_granted_role_passes(db: DB) -> None:
-    db.add(
-        RolePermission(
-            role_name="normal:member", permission=Permission.content_create.value
-        )
+    actor = _actor(
+        uuid.uuid4(), "normal", "member", Permission.content_create.value
     )
-    await db.flush()
-    actor = _actor(uuid.uuid4(), "normal", "member")
     got = await _check(db, actor, Permission.content_create)
     assert got is not None
     assert got.id == actor.id
 
 
 async def test_ungranted_role_forbidden(db: DB) -> None:
-    db.add(
-        RolePermission(
-            role_name="normal:member", permission=Permission.content_create.value
-        )
-    )
-    await db.flush()
     with pytest.raises(BizError) as exc:
         await _check(
             db,
-            _actor(uuid.uuid4(), "normal", "member"),
+            _actor(
+                uuid.uuid4(),
+                "normal",
+                "member",
+                Permission.content_create.value,
+            ),
             Permission.article_owner_comment_delete,
         )
     assert exc.value.errcode == CommonErr.FORBIDDEN

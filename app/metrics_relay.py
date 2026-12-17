@@ -1,5 +1,6 @@
 """跨进程业务指标中继：非 API 进程经 Redis 由 API 进程代报。
-Redis 不可用两侧都 fail-open：写失败只记日志；读失败保留上次值并把 ``metrics_relay_up`` 置 0
+Redis 不可用不阻断业务：快照写失败只记日志，聚合侧停止选主并把 ``metrics_relay_up`` 置 0，
+保留上次指标。只有租约持有者可以施加远端指标增量。
 （"不知道远端状态"与"远端异常"对告警同解——宁可吵，不可沉默）。
 """
 
@@ -12,6 +13,7 @@ import os
 import socket
 from dataclasses import dataclass
 from typing import Any, Literal
+from uuid import uuid4
 
 from app import redis as redis_client
 from app.cache import make_key
@@ -268,8 +270,14 @@ def _apply_gauge(name: str, labels: tuple[str, ...], value: float) -> None:
         )
 
 
-async def collect_once(redis: Any | None = None) -> None:
-    """扫一遍全部实例快照并落到本地指标（API 进程调用）。"""
+async def collect_once(
+    redis: Any | None = None, *, seed_only: bool = False,
+    lease_client: Any | None = None, lease_token: str | None = None,
+) -> bool:
+    """扫一遍全部实例快照并落到本地指标（API 进程调用）。
+
+    ``seed_only=True``：只记录远端计数基线，不把当前总量当增量写入（leader 切换首轮）。
+    """
     # SCAN 的 pattern 落在 metrics:relay 前缀内 → 该前缀整体属于同一后端
     client = (
         redis
@@ -278,7 +286,7 @@ async def collect_once(redis: Any | None = None) -> None:
     )
     if client is None:
         metrics_relay_up.set(0)
-        return
+        return False
 
     counter_totals: dict[tuple[str, tuple[str, ...]], float] = {}
     gauge_values: dict[tuple[str, tuple[str, ...]], float] = {}
@@ -307,25 +315,91 @@ async def collect_once(redis: Any | None = None) -> None:
     except Exception:
         logger.warning("指标快照扫描失败（置 up=0）", exc_info=True)
         metrics_relay_up.set(0)
-        return
+        return False
+
+    # SCAN may take longer than the lease. Renew by token immediately before
+    # applying any metric or baseline; the following updates contain no awaits.
+    if lease_client is not None and not await lease_client.eval(
+        _RENEW, 1, _LEADER_KEY, lease_token, _LEADER_TTL_S
+    ):
+        metrics_relay_up.set(0)
+        return False
 
     for (name, labels), total in counter_totals.items():
-        _apply_counter(name, labels, total)
+        if seed_only:
+            _remote_totals[(name, labels)] = total
+        else:
+            _apply_counter(name, labels, total)
     for (name, labels), value in gauge_values.items():
         _apply_gauge(name, labels, value)
 
     metrics_relay_instances.set(float(instances))
     metrics_relay_up.set(1 if instances else 0)
+    return True
 
 
 _task: asyncio.Task[None] | None = None
+_LEADER_KEY = "lkm:metrics:relay:leader"
+_LEADER_TTL_S = 30
+_leader_token: str | None = None
+_was_leader = False
+# 续约必须原子比较 token：GET 与 EXPIRE 分开时，租约可能在两步之间过期并被别的
+# 副本抢走，本副本会把别人的租约续上并继续以 leader 身份累加指标。
+_RENEW = (
+    "if redis.call('get',KEYS[1])==ARGV[1] "
+    "then return redis.call('expire',KEYS[1],ARGV[2]) else return 0 end"
+)
+
+
+async def _acquire_leader(client: Any, *, token: str | None = None) -> bool:
+    """抢/续 Redis 租约；没有锁服务时不执行跨进程聚合。"""
+    global _leader_token
+    if client is None:
+        _leader_token = None
+        return False
+    token = token or _leader_token or uuid4().hex
+    renewed = await client.eval(_RENEW, 1, _LEADER_KEY, token, _LEADER_TTL_S)
+    if renewed:
+        _leader_token = token
+        return True
+    current = await client.get(_LEADER_KEY)
+    if current is not None:
+        if _leader_token == token:
+            _leader_token = None
+        return False
+    acquired = await client.set(_LEADER_KEY, token, nx=True, ex=_LEADER_TTL_S)
+    if acquired:
+        _leader_token = token
+        return True
+    return False
+
+
+async def _report_once() -> None:
+    global _was_leader, _leader_token
+    try:
+        client = await redis_client.get_redis(_LEADER_KEY)
+        if not await _acquire_leader(client):
+            _was_leader = False
+            metrics_relay_up.set(0)
+            return
+        # 新 leader 第一轮只建立远端计数基线，不重复施加历史总量。
+        collected = await collect_once(
+            seed_only=not _was_leader,
+            lease_client=client, lease_token=_leader_token,
+        )
+        _was_leader = collected
+    except BaseException:
+        _was_leader = False
+        _leader_token = None
+        metrics_relay_up.set(0)
+        raise
 
 
 async def _run_reporter() -> None:
     period = max(settings.metrics_relay_interval_s, 1.0)
     while True:
         try:
-            await collect_once()
+            await _report_once()
         except Exception:
             logger.exception("指标中继上报轮次异常，跳过本轮")
         await asyncio.sleep(period)

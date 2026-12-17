@@ -70,10 +70,10 @@ async def _mk_admin(
 async def _grant_bot_panel(db: DB) -> None:
     """给 ``admin:super_admin`` 授予 bot 面板能力点。
 
-    生产由启动期 ``seed_rbac`` 写入 ``DEFAULT_GRANTS``；测试库是每测克隆的模板库，未跑 seed，
+    生产由 auth 启动期种子写入默认授权；测试库是每测克隆的模板库，未跑种子，
     故显式补一行——顺带证明这条授权**真的来自 role_permissions 表**，而不是代码里的等级判断。
     """
-    from app.modules.admin.models import RolePermission
+    from auth.models import RolePermission
 
     db.add(RolePermission(role_name="admin:super_admin", permission="admin.bot_panel"))
     await db.commit()
@@ -99,7 +99,9 @@ async def test_mint_ticket_claims_and_ttl() -> None:
     claims 取自模块常量（不是字面量）：常量若被误改，这里与消费侧断言会一起红。
     """
     uid = uuid.uuid4()
-    ticket, expires_in = mint_ticket(sub=str(uid), account_level=BOT_SSO_ACCOUNT_LEVEL)
+    ticket, expires_in = mint_ticket(
+        sub=str(uid), username="sso_admin", account_level=BOT_SSO_ACCOUNT_LEVEL
+    )
     assert expires_in == BOT_SSO_TTL_SECONDS
     payload = _decode_ticket(ticket)
     assert payload["aud"] == BOT_SSO_AUD
@@ -107,6 +109,7 @@ async def test_mint_ticket_claims_and_ttl() -> None:
     assert payload["type"] == BOT_SSO_TYPE
     assert payload["account_level"] == BOT_SSO_ACCOUNT_LEVEL
     assert payload["sub"] == str(uid)
+    assert payload["username"] == "sso_admin"
     assert payload["jti"]
     assert int(payload["exp"]) - int(payload["iat"]) == BOT_SSO_TTL_SECONDS
 
@@ -174,9 +177,11 @@ def test_protocol_values_follow_settings() -> None:
 
         # 覆盖后的校验路径同样成立：非覆盖值被拒、覆盖值签发成功
         with pytest.raises(ValueError):
-            reloaded.mint_ticket(sub=str(uuid.uuid4()), account_level="admin")
+            reloaded.mint_ticket(
+                sub=str(uuid.uuid4()), username="admin", account_level="admin"
+            )
         ticket, ttl = reloaded.mint_ticket(
-            sub=str(uuid.uuid4()), account_level="superadmin"
+            sub=str(uuid.uuid4()), username="admin", account_level="superadmin"
         )
         assert ttl == 30
         payload = _decode_ticket(ticket, audience="lkm:bot-x")
@@ -214,12 +219,14 @@ def test_ttl_is_clamped_to_upper_bound() -> None:
 async def test_mint_ticket_rejects_non_admin() -> None:
     """非 admin 铸票直接拒（本票据只用于换 bot 面板管理员会话）。"""
     with pytest.raises(ValueError):
-        mint_ticket(sub=str(uuid.uuid4()), account_level="normal")
+        mint_ticket(
+            sub=str(uuid.uuid4()), username="admin", account_level="normal"
+        )
 
 
 async def test_mint_ticket_rejects_empty_subject() -> None:
     with pytest.raises(ValueError):
-        mint_ticket(sub="  ", account_level="admin")
+        mint_ticket(sub="  ", username="admin", account_level="admin")
 
 
 # ─────────────────────── auth 内部端点 ───────────────────────
@@ -238,19 +245,20 @@ async def test_internal_ticket_fail_closed_without_token(
 
 
 async def test_internal_ticket_issues_for_admin(
-    auth_front_client: Client, monkeypatch: pytest.MonkeyPatch
+    auth_front_client: Client, auth_db: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """配齐内部 token + admin → 200，返回可验签的一次性票据。"""
     monkeypatch.setattr(settings, "auth_http_token", "internal-secret-xyz")
-    uid = uuid.uuid4()
+    admin = await _mk_admin(auth_db, "internal_ticket_admin")
     resp = await auth_front_client.post(
         _INTERNAL_PATH,
-        json={"user_id": str(uid), "account_level": "admin"},
+        json={"user_id": str(admin.id), "account_level": "admin"},
         headers=_internal_headers("internal-secret-xyz"),
     )
     assert resp.status_code == 200
     payload = _decode_ticket(resp.json()["ticket"])
-    assert payload["sub"] == str(uid)
+    assert payload["sub"] == str(admin.id)
+    assert payload["username"] == "internal_ticket_admin"
     assert resp.json()["expires_in"] == BOT_SSO_TTL_SECONDS
 
 
@@ -287,7 +295,7 @@ async def test_admin_endpoint_issues_ticket_for_admin(
 ) -> None:
     """seam 开 + admin cookie → 200，票据 aud/type/sub 正确（可直接喂给 bot 面板）。"""
     admin = await _mk_admin(auth_db, "bot_ticket_admin")
-    await _grant_bot_panel(db)
+    await _grant_bot_panel(auth_db)
     _set_admin_cookie(client, admin)
 
     resp = await client.post(_ADMIN_PATH)
@@ -317,7 +325,7 @@ async def test_admin_endpoint_reports_unavailable_on_seam_failure(
 
     # service 侧铸票经 auth HTTP 端口（不是 auth.user_http）。
     monkeypatch.setattr(_UsersImpl, "mint_bot_sso_ticket", _boom)
-    await _grant_bot_panel(db)
+    await _grant_bot_panel(auth_db)
     _set_admin_cookie(client, await _mk_admin(auth_db, "bot_ticket_broken"))
 
     resp = await client.post(_ADMIN_PATH)

@@ -4,6 +4,13 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common import (
+    ApiResp,
+)
+from app.contracts import CurrentUser
+from app.db.session import get_session
+from app.err import BizError, CommonErr, respond
+
 # 内容域子路由：版块挂到 /content 前缀下（问答/评论/专栏/博客已是独立模块）。
 from app.modules.content.boards.router import router as _boards_router
 from app.modules.content.models import ContentItem, ContentType
@@ -23,12 +30,6 @@ from app.modules.content.service import (
 from app.modules.rbac.deps import RequirePermission
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.service import check_owner, check_owner_id, user_has_permission
-from app.common import (
-    ApiResp,
-)
-from app.contracts import CurrentUser
-from app.db.session import get_session
-from app.err import BizError, CommonErr, respond
 from app.ports import columns as columns_port
 from app.ports.authz import get_current_user
 

@@ -1,17 +1,25 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common import ApiResp, ListData
+from app.contracts import CurrentUser
 from app.contracts.content import ContentItemInfo
+from app.db.session import get_read_session, get_session
+from app.err import respond
 from app.modules.blog.schemas import (
     BlogCommentCreate,
     BlogCommentInfo,
+    BlogFileInfo,
+    BlogRevisionDetail,
+    BlogRevisionInfo,
     BlogSeriesCreate,
     BlogSeriesInfo,
     BlogSeriesUpdate,
     BlogStarStatus,
+    SeriesFileRestore,
     SeriesFileWrite,
     SeriesPublish,
 )
@@ -20,16 +28,16 @@ from app.modules.blog.service import (
     create_series,
     delete_comment,
     delete_series,
+    get_file_revision,
+    get_owned_file,
     list_comments,
+    list_file_revisions,
     publish_series_file,
+    restore_file_revision,
     toggle_star,
     update_series,
     write_series_file,
 )
-from app.common import ApiResp, ListData
-from app.contracts import CurrentUser
-from app.db.session import get_read_session, get_session
-from app.err import respond
 from app.ports import content as content_port
 from app.ports.authz import get_current_user
 
@@ -76,7 +84,7 @@ async def delete_blog_series(
 
 @router.put(
     "/series/{series_id}/files/{filepath:path}",
-    response_model=ApiResp[None],
+    response_model=ApiResp[BlogFileInfo],
 )
 @respond
 async def put_blog_file(
@@ -85,9 +93,72 @@ async def put_blog_file(
     body: SeriesFileWrite,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
-) -> None:
-    await write_series_file(db, series_id, cur.id, filepath, body.content, body.message)
-    return None
+) -> BlogFileInfo:
+    return await write_series_file(
+        db, series_id, cur.id, filepath, body.content, body.message,
+        base_version=body.base_version,
+    )
+
+
+@router.get(
+    "/series/{series_id}/files/{filepath:path}",
+    response_model=ApiResp[BlogFileInfo],
+)
+@respond
+async def read_owned_blog_file(
+    series_id: uuid.UUID,
+    filepath: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> BlogFileInfo:
+    return await get_owned_file(db, series_id, cur.id, filepath)
+
+
+@router.get(
+    "/series/{series_id}/revisions", response_model=ApiResp[ListData[BlogRevisionInfo]]
+)
+@respond
+async def blog_file_revisions(
+    series_id: uuid.UUID,
+    filepath: str = Query(min_length=1, max_length=500),
+    before_version: int | None = Query(default=None, ge=1),
+    limit: int = Query(default=20, ge=1, le=100),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    return {"items": await list_file_revisions(
+        db, series_id, cur.id, filepath, before=before_version, limit=limit
+    )}
+
+
+@router.get(
+    "/series/{series_id}/revisions/{version}",
+    response_model=ApiResp[BlogRevisionDetail],
+)
+@respond
+async def blog_file_revision(
+    series_id: uuid.UUID,
+    version: int,
+    filepath: str = Query(min_length=1, max_length=500),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> BlogRevisionDetail:
+    return await get_file_revision(db, series_id, cur.id, filepath, version)
+
+
+@router.post(
+    "/series/{series_id}/restore", response_model=ApiResp[BlogFileInfo]
+)
+@respond
+async def restore_blog_file(
+    series_id: uuid.UUID,
+    body: SeriesFileRestore,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> BlogFileInfo:
+    return await restore_file_revision(
+        db, series_id, cur.id, body.filepath, body.version, body.base_version
+    )
 
 
 @router.post("/series/{series_id}/publish", response_model=ApiResp[ContentItemInfo])
@@ -99,7 +170,8 @@ async def publish_series_file_endpoint(
     db: AsyncSession = Depends(get_session),
 ) -> ContentItemInfo:
     content_id = await publish_series_file(
-        db, series_id, cur.id, body.filepath, body.override
+        db, series_id, cur.id, body.filepath, body.override,
+        base_version=body.base_version,
     )
     return await content_port.get_item_info(db, content_id)
 

@@ -11,14 +11,14 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import Response
 
-from app.modules.feed.schemas import FeedResponse
-from app.modules.feed.service import get_timeline
-from app.modules.feed.wire import to_wire
 from app.common import ApiResp
 from app.config import settings
 from app.contracts import CurrentUser
 from app.db.session import get_read_session
 from app.err import respond
+from app.modules.feed.schemas import FeedResponse
+from app.modules.feed.service import get_timeline
+from app.modules.feed.wire import to_wire
 from app.ports.authz import get_optional_user
 from app.wire import msgspec_ok
 

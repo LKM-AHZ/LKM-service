@@ -11,14 +11,14 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import Response
 
-from app.modules.search.schemas import SearchHit
-from app.modules.search.service import search_items
-from app.modules.search.wire import to_wire
 from app.common import ApiResp, ModuleStatus, PageData, PaginateDep, PaginateParams
 from app.config import settings
 from app.contracts import CurrentUser
 from app.db.session import get_read_session
 from app.err import respond
+from app.modules.search.schemas import SearchHit
+from app.modules.search.service import search_items
+from app.modules.search.wire import to_wire
 from app.ports.authz import get_optional_user
 from app.wire import msgspec_ok
 

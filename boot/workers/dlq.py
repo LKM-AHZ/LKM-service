@@ -4,8 +4,7 @@
 故入口留在 boot，core 不再提供 ``__main__``。
 """
 
-import asyncio
-
+from app.worker_runtime import run_worker
 from boot.assemble import assemble
 
 assemble()
@@ -18,4 +17,4 @@ async def _main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(_main())
+    run_worker(_main)

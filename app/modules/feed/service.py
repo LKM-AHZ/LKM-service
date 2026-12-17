@@ -19,11 +19,11 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from app.db.repository import DbSession
 from app.modules.feed import fanout
 from app.modules.feed import feed as feed_src
 from app.modules.feed.repository import FeedItemMaterializedRepository
 from app.modules.feed.schemas import FeedItem, FeedResponse
-from app.db.repository import DbSession
 from app.ports import interaction as interaction_port
 from app.ports import moderation as moderation_port
 from app.ports.moderation import ModerationResult

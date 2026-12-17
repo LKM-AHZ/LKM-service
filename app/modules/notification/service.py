@@ -16,6 +16,10 @@ import uuid
 from enum import StrEnum
 from typing import Any
 
+from app.common import PageData, paginate_offset, paginate_pages
+from app.config import settings
+from app.db.repository import DbSession
+from app.err import BizError, CommonErr
 from app.modules.notification.errors import NotificationErr
 from app.modules.notification.models import (
     Notification,
@@ -32,10 +36,6 @@ from app.modules.notification.schemas import (
     PreferenceOut,
     TokenOut,
 )
-from app.common import PageData, paginate_offset, paginate_pages
-from app.config import settings
-from app.db.repository import DbSession
-from app.err import BizError, CommonErr
 from app.ports import interaction as interaction_port
 
 
@@ -210,20 +210,23 @@ async def is_type_enabled(db: DbSession, user_id: uuid.UUID, type: str) -> bool:
 
 
 async def register_token(
-    db: DbSession, user_id: uuid.UUID, token: str, platform: str = "web"
+    db: DbSession, user_id: uuid.UUID, token: str, platform: str = "web",
+    device_id: str | None = None
 ) -> TokenOut:
     """注册推送 token：同 (user_id, token) 幂等（刷新 platform）。"""
     if platform == "huawei" and not settings.huawei_push_enabled:
         raise BizError(CommonErr.UNAVAILABLE, "Huawei Push is not configured")
     now = datetime.datetime.now(datetime.UTC)
     repo = NotificationTokenRepository(db)
-    if platform == "huawei":
-        await repo.claim_huawei_token(user_id, token)
+    await repo.claim_token(user_id, token)
     await repo.upsert(user_id=user_id, token=token, platform=platform, now=now)
     row = await repo.get_one(
         NotificationToken.user_id == user_id,
         NotificationToken.token == token,
     )
+    if row is not None:
+        row.device_id = device_id
+        await db.flush()
     return TokenOut.model_validate(row)
 
 

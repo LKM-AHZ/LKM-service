@@ -596,11 +596,11 @@ class _ChatIdentityImpl:
         )
         return _chat_rows(payload)
 
-    async def profiles_by_tinode_uids(self, db: Any, tinode_uids: list[str]) -> Any:
+    async def profiles_by_chat_uids(self, db: Any, chat_uids: list[str]) -> Any:
         payload = await _http.get(
-            _P["chat_by_tinode_uids"],
-            label="chat.profiles_by_tinode_uids",
-            params={"uids": tinode_uids},
+            _P["chat_by_chat_uids"],
+            label="chat.profiles_by_chat_uids",
+            params={"uids": chat_uids},
         )
         return _chat_rows(payload)
 

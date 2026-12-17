@@ -14,6 +14,8 @@ from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.common import tag_names_sequence
+from app.db.repository import AsyncRepository
 from app.modules.content.articles.models import (
     Article,
     ArticleCategory,
@@ -22,8 +24,6 @@ from app.modules.content.articles.models import (
     ArticleTag,
     Tag,
 )
-from app.common import tag_names_sequence
-from app.db.repository import AsyncRepository
 
 # bump_count 允许改写的计数列（对应 Article 的四个 Integer 计数列）
 CounterColumn = Literal["views", "likes", "comments", "bookmarks"]

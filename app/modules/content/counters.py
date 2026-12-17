@@ -45,12 +45,12 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
-from app.modules.content.errors import ContentErr
-from app.modules.content.models import ContentItem, ContentLike
 from app import counters
 from app.config import settings
 from app.err import BizError
 from app.metrics import counts_reconcile_repeated_total
+from app.modules.content.errors import ContentErr
+from app.modules.content.models import ContentItem, ContentLike
 from app.ports import comment as comment_port
 from app.ports import interaction as interaction_port
 

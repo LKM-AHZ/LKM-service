@@ -12,6 +12,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import BizError, CommonErr
 from app.modules.activity import service
 from app.modules.activity.schemas import (
     BangumiPatch,
@@ -25,9 +28,6 @@ from app.modules.activity.schemas import (
     ReviewIn,
     ScrobblesIn,
 )
-from app.contracts import CurrentUser
-from app.db.session import get_read_session, get_session
-from app.err import BizError, CommonErr
 from app.ports.authz import get_current_user
 
 router = APIRouter(prefix="/pulsar", tags=["activity"])

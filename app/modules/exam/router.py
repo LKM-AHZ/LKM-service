@@ -5,6 +5,23 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cache import (
+    bump_collection_version,
+    cached_read,
+    collection_version,
+    make_key,
+)
+from app.common import (
+    ApiResp,
+    ListData,
+    ModuleStatus,
+    PageData,
+    PaginateDep,
+    PaginateParams,
+)
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import respond
 from app.modules.exam import bank_service
 from app.modules.exam.schemas import (
     AdminAttemptOut,
@@ -59,23 +76,6 @@ from app.modules.exam.service import (
     start_trial,
     submit_attempt,
 )
-from app.cache import (
-    bump_collection_version,
-    cached_read,
-    collection_version,
-    make_key,
-)
-from app.common import (
-    ApiResp,
-    ListData,
-    ModuleStatus,
-    PageData,
-    PaginateDep,
-    PaginateParams,
-)
-from app.contracts import CurrentUser
-from app.db.session import get_read_session, get_session
-from app.err import respond
 from app.ports.authz import RequireLevel, get_current_user
 
 

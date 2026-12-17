@@ -4,10 +4,9 @@
 （Meilisearch / OpenSearch，引擎由 ``LKM_SEARCH_ENGINE`` 择一）。
 """
 
-import asyncio
-
-from boot.assemble import assemble
 from app.worker import run_content_index_worker
+from app.worker_runtime import run_worker
+from boot.assemble import assemble
 
 assemble()
 
@@ -17,4 +16,4 @@ async def _main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(_main())
+    run_worker(_main)

@@ -8,9 +8,11 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.base import now_iso
+from app.err import BizError, CommonErr
 from app.modules.e2ee.models import (
     E2eeDevice,
     E2eeEnvelope,
@@ -29,8 +31,6 @@ from app.modules.e2ee.schemas import (
     ReshareIn,
     WelcomeFanoutIn,
 )
-from app.db.base import now_iso
-from app.err import BizError, CommonErr
 
 _MIN_KEY_PACKAGES = 3
 
@@ -39,12 +39,21 @@ async def _push_e2ee_event(
     account_ids: set[uuid.UUID], event: str, group_id: str
 ) -> None:
     """把 MLS 控制面事件推给受影响账号（fail-open，Redis 缺失时静默）。"""
-    from app.ws.broker import publish_notification
+    from app.ws.broker import publish_notification_bulk
 
-    for account_id in account_ids:
-        await publish_notification(
-            account_id, {"event": event, "group_id": group_id}
-        )
+    await publish_notification_bulk(
+        account_ids, {"event": event, "group_id": group_id}
+    )
+
+
+async def _insert_envelopes(
+    db: AsyncSession, rows: list[dict[str, Any]]
+) -> None:
+    """多行一次插入（每行一台目标设备）；空批次直接返回。"""
+    if not rows:
+        return
+    await db.execute(insert(E2eeEnvelope).values(rows))
+    await db.flush()
 
 
 async def _get_or_create_device(
@@ -271,19 +280,24 @@ async def welcome_fanout(
         await _get_or_create_device(
             db, payload.recipient_account_id, item.recipient_device_id
         )
-        db.add(
-            E2eeEnvelope(
-                group_id=group_id,
-                recipient_account_id=payload.recipient_account_id,
-                recipient_device_id=item.recipient_device_id,
-                type=5,
-                ciphertext=item.ciphertext,
-                header=item.header,
-                meta=item.meta,
-                client_message_id=item.client_message_id,
-            )
-        )
-    await db.flush()
+    # One multi-row INSERT for the whole welcome batch; the per-row add loop
+    # issued one statement per recipient device.
+    await _insert_envelopes(
+        db,
+        [
+            {
+                "group_id": group_id,
+                "recipient_account_id": payload.recipient_account_id,
+                "recipient_device_id": item.recipient_device_id,
+                "type": 5,
+                "ciphertext": item.ciphertext,
+                "header": item.header,
+                "meta": item.meta,
+                "client_message_id": item.client_message_id,
+            }
+            for item in payload.payloads
+        ],
+    )
     await _push_e2ee_event(
         {payload.recipient_account_id}, "e2ee.envelope", group_id
     )
@@ -314,20 +328,22 @@ async def commit_fanout(
     recipients = await _group_recipients(db, group_id, sender_device_id)
     meta = dict(payload.meta or {})
     meta.setdefault("epoch", payload.epoch)
-    for recipient in recipients:
-        db.add(
-            E2eeEnvelope(
-                group_id=group_id,
-                recipient_account_id=recipient.account_id,
-                recipient_device_id=recipient.device_id,
-                type=4,
-                ciphertext=payload.ciphertext,
-                header=payload.header,
-                meta=meta,
-                client_message_id=payload.client_message_id,
-            )
-        )
-    await db.flush()
+    await _insert_envelopes(
+        db,
+        [
+            {
+                "group_id": group_id,
+                "recipient_account_id": recipient.account_id,
+                "recipient_device_id": recipient.device_id,
+                "type": 4,
+                "ciphertext": payload.ciphertext,
+                "header": payload.header,
+                "meta": meta,
+                "client_message_id": payload.client_message_id,
+            }
+            for recipient in recipients
+        ],
+    )
     await _push_e2ee_event(
         {recipient.account_id for recipient in recipients},
         "e2ee.envelope",

@@ -13,6 +13,9 @@ from typing import Any
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts import UserSnapshot
+from app.db.base import now_iso
+from app.err import BizError, CommonErr
 from app.modules.activity.models import (
     ActivityBangumiConnection,
     ActivityCatalogItem,
@@ -33,9 +36,6 @@ from app.modules.activity.schemas import (
     ReviewIn,
     ScrobbleIn,
 )
-from app.contracts import UserSnapshot
-from app.db.base import now_iso
-from app.err import BizError, CommonErr
 from app.ports import snapshot as snapshot_port
 
 

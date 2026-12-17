@@ -110,6 +110,7 @@ async def test_seam_on_settles_auth_not_local_db(db: DB, monkeypatch) -> None:
                 "account_level": "admin",
                 "role": "author",
                 "active_roles": ["admin:author"],
+                "permissions": [],
             },
         )
 
@@ -191,6 +192,7 @@ async def test_admin_seam_ok(db: DB, monkeypatch) -> None:
                 "account_level": "admin",
                 "role": "superadmin",
                 "active_roles": ["admin:superadmin"],
+                "permissions": [],
             },
         )
 

@@ -4,6 +4,11 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common import ApiResp, PageData, PaginateDep, PaginateParams
+from app.contracts import CurrentUser
+from app.db.repository import VersionConflictError
+from app.db.session import get_read_session, get_session
+from app.err import ErrCode, respond
 from app.modules.content.articles.models import ArticleComment
 from app.modules.content.articles.schemas import (
     ArticleCommentCreate,
@@ -34,11 +39,6 @@ from app.modules.content.articles.service import (
 from app.modules.rbac.deps import RequirePermission
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.service import check_owner
-from app.common import ApiResp, PageData, PaginateDep, PaginateParams
-from app.contracts import CurrentUser
-from app.db.repository import VersionConflictError
-from app.db.session import get_read_session, get_session
-from app.err import ErrCode, respond
 from app.ports.authz import get_current_user
 
 router = APIRouter(prefix="/articles", tags=["articles"])

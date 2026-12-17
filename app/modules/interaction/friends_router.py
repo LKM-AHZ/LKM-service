@@ -12,6 +12,8 @@ import uuid
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
 from app.modules.interaction import friends_service
 from app.modules.interaction.schemas import (
     RelationshipAliasUpdate,
@@ -21,8 +23,6 @@ from app.modules.interaction.schemas import (
     StargateFriendOverviewOut,
     StargateRelationshipOut,
 )
-from app.contracts import CurrentUser
-from app.db.session import get_read_session, get_session
 from app.ports.authz import get_current_user
 
 router = APIRouter(prefix="/stargate", tags=["stargate-friends"])

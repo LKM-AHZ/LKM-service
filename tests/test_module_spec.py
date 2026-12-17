@@ -91,16 +91,13 @@ _LEGACY_MODEL_MODULES = (
     "app.modules.publisher.models",
     # 步骤 9 切片 1：问答模型迁出 content（表名不变，无需迁移）
     "app.modules.qa.models",
-    # 步骤 7：RolePermission 从 admin.models 迁入 rbac 域（表名不变，无需迁移）；
-    # rbac 目录名排在 projects 与 search 之间，故此处按清单顺序插入。
-    "app.modules.rbac.models",
     "app.modules.stickers.models",
     "app.modules.surveys.models",
 )
 
 _LEGACY_TASK_MODULES = (
     "app.modules.admin.tasks",
-    "app.modules.blog.tasks",
+    "app.modules.chat.tasks",
     "app.modules.content.tasks",
     "app.modules.exam.tasks",
     "app.modules.feed.tasks",

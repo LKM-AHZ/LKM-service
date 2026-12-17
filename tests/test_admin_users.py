@@ -1,7 +1,7 @@
 """后台用户管理端点 /admin/users 与 /admin/stats(/trend) 的专项测试（模块9 测试补盲）。
 
 S5-A2 Step2 版本：users/profiles 真值迁 auth 库后，本文件一律经 **auth realm**(auth_db)
-造 user + admin，权限点 RolePermission 落 **biz realm**(db)。monolith seam(``auth_seam_realm``)
+造 user + admin，权限点 RolePermission 也落 **auth realm**(auth_db)。monolith seam(``auth_seam_realm``)
 把鉴权缝指到 auth_db 真值；admin reader(user 列表/数/趋势) 经 biz 端点注入的 auth 只读会话
 (conftest client 覆盖 get_admin_auth_read_session→auth_db) 读到 auth authoritative。
 不触发后台 HTTP login：直接以 create_admin_access_token 在 client jar 置后台 cookie（同源）。
@@ -11,16 +11,15 @@ from __future__ import annotations
 
 import uuid
 
+from auth.models import RolePermission, User
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
-from app.modules.admin.models import RolePermission
 from app.modules.content.models import Board, ContentItem, ContentType
 from app.modules.files.models import LibraryFile
 from app.modules.rbac.permissions import Permission
-from auth.models import User
 from tests.conftest import auth_user_uid  # type: ignore[attr-defined]
 
 
@@ -93,7 +92,7 @@ class TestAdminUsersList:
         root = await _mk_admin(auth_db, "root")
         await _mk_auth_user(auth_db, "alice", email="a@priv.io")
         await _grant_super_admin(
-            db, Permission.admin_users_manage, Permission.admin_dashboard
+            auth_db, Permission.admin_users_manage, Permission.admin_dashboard
         )
         _set_admin_cookie(client, root)
 
@@ -116,7 +115,7 @@ class TestAdminUsersList:
     ) -> None:
         root = await _mk_admin(auth_db, "root")
         await _mk_auth_user(auth_db, "bob", email="bob@priv.io")
-        await _grant_super_admin(db, Permission.admin_users_manage)
+        await _grant_super_admin(auth_db, Permission.admin_users_manage)
         _set_admin_cookie(client, root)
 
         resp = await client.get("/api/v1/admin/users", params={"include_pii": "true"})
@@ -134,7 +133,7 @@ class TestAdminUsersList:
         root = await _mk_admin(auth_db, "root")
         await _mk_auth_user(auth_db, "zhangsan")
         await _mk_auth_user(auth_db, "lisi")
-        await _grant_super_admin(db, Permission.admin_users_manage)
+        await _grant_super_admin(auth_db, Permission.admin_users_manage)
         _set_admin_cookie(client, root)
 
         resp = await client.get("/api/v1/admin/users", params={"keyword": "zhang"})
@@ -192,7 +191,7 @@ class TestAdminStats:
         auth_seam_realm: None,
     ) -> None:
         root = await _seed_stats(db, auth_db)  # root+u0..u2 共4用户(auth) 1帖1文件(biz)
-        await _grant_super_admin(db, Permission.admin_dashboard)
+        await _grant_super_admin(auth_db, Permission.admin_dashboard)
         _set_admin_cookie(client, root)
 
         resp = await client.get("/api/v1/admin/stats")
@@ -211,7 +210,7 @@ class TestAdminStats:
         auth_seam_realm: None,
     ) -> None:
         root = await _mk_admin(auth_db, "root")
-        await _grant_super_admin(db, Permission.admin_dashboard)
+        await _grant_super_admin(auth_db, Permission.admin_dashboard)
         _set_admin_cookie(client, root)
         resp = await client.get("/api/v1/admin/stats")
         assert resp.status_code == 200
@@ -235,7 +234,7 @@ class TestAdminTrend:
         auth_seam_realm: None,
     ) -> None:
         root = await _seed_stats(db, auth_db)  # root+u0..u2 共4用户(auth)，1帖(biz)
-        await _grant_super_admin(db, Permission.admin_dashboard)
+        await _grant_super_admin(auth_db, Permission.admin_dashboard)
         _set_admin_cookie(client, root)
 
         resp = await client.get("/api/v1/admin/stats/trend", params={"days": 7})

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.chat.models import ChatMember, ChatMessage, ChatRoom
 from tests.conftest import AuthUser, Client, auth_user_uid
 
 
@@ -13,6 +14,32 @@ async def _user(auth_db: AsyncSession, name: str) -> AuthUser:
 
 def _h(user: AuthUser) -> dict[str, str]:
     return {"Authorization": f"Bearer {user.token}"}
+
+
+async def _room_with_messages(
+    db: AsyncSession, room: str, user: AuthUser, *message_ids: str
+) -> None:
+    """建房间、成员与消息行。
+
+    索引上报要求调用者是房间成员，且只收录**真实存在且未撤回**的消息。
+    """
+    uid = f"usr{user.id.hex}"
+    db.add(ChatRoom(id=room, type="group", owner_id=uid, public={}))
+    await db.flush()
+    db.add(ChatMember(room_id=room, account_id=uid, user_id=user.id, role="owner"))
+    for seq, message_id in enumerate(message_ids, start=1):
+        db.add(
+            ChatMessage(
+                id=message_id,
+                room_id=room,
+                sender_id=uid,
+                seq=seq,
+                kind="message",
+                payload={"txt": "hi"},
+                client_msg_id=f"{room}-c{seq}",
+            )
+        )
+    await db.flush()
 
 
 def _msg(room: str, mid: str, content: str, sent_at: str) -> dict:
@@ -32,9 +59,11 @@ def _msg(room: str, mid: str, content: str, sent_at: str) -> dict:
 
 
 async def test_index_and_search_messages(
-    client: Client, auth_db: AsyncSession, auth_seam_realm: None
+    client: Client, db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
     alice = await _user(auth_db, "alice")
+    await _room_with_messages(db, "room1", alice, "m1", "m3")
+    await _room_with_messages(db, "room2", alice, "m2")
     payload = {
         "messages": [
             _msg("room1", "m1", "hello world", "2026-01-01T00:00:00Z"),
@@ -82,10 +111,11 @@ async def test_index_and_search_messages(
 
 
 async def test_search_is_account_scoped(
-    client: Client, auth_db: AsyncSession, auth_seam_realm: None
+    client: Client, db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
     alice = await _user(auth_db, "alice")
     bob = await _user(auth_db, "bob")
+    await _room_with_messages(db, "room1", alice, "m1")
     await client.post(
         "/api/v1/chat/messages/index",
         headers=_h(alice),

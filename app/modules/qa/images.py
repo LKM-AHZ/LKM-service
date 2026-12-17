@@ -12,11 +12,11 @@ from fastapi import UploadFile
 from fastapi.responses import StreamingResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from app.modules.qa.errors import QaErr
-from app.modules.qa.repository import QAQuestionRepository
 from app.config import settings
 from app.db.repository import DbSession
 from app.err import BizError, CommonErr
+from app.modules.qa.errors import QaErr
+from app.modules.qa.repository import QAQuestionRepository
 from app.storage.factory import get_storage
 
 MAX_IMAGE_BYTES = settings.qa_image_max_bytes

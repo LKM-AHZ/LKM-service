@@ -21,6 +21,7 @@
 import json
 import logging
 import uuid
+from collections.abc import Iterable
 from typing import Any
 
 from app.redis import get_redis
@@ -129,3 +130,35 @@ async def publish_notification(
 ) -> None:
     """把通知 payload 发布到该用户的 notify 通道（M6.8 生产侧入口）。"""
     await publish(user_id, CHANNEL_NOTIFY, payload, event_id=event_id, version=version)
+
+
+async def publish_notification_bulk(
+    user_ids: Iterable[uuid.UUID], payload: dict[str, Any]
+) -> None:
+    """把同一份 notify payload 发布给多个用户（一次 pipeline 往返）。
+
+    大群扇出用：逐个 ``publish_notification`` 会退化成 N 次 Redis 往返。
+    语义与单发一致——fail-open，Redis 缺失或异常时静默 no-op。
+    """
+    ids = list(dict.fromkeys(user_ids))
+    if not ids:
+        return
+    redis = await get_redis()
+    if redis is None:
+        return
+    body = dict(payload)
+    body.setdefault("event_id", str(uuid.uuid4()))
+    body.setdefault("version", 0)
+    try:
+        data = json.dumps(body, ensure_ascii=False)
+    except (TypeError, ValueError):
+        logger.warning("ws bulk publish payload 不可序列化", exc_info=True)
+        raise
+    try:
+        async with redis.pipeline(transaction=False) as pipe:
+            for user_id in ids:
+                pipe.publish(ws_channel(user_id, CHANNEL_NOTIFY), data)
+            await pipe.execute()
+    except Exception:
+        logger.warning("ws bulk publish failed: recipients=%d", len(ids), exc_info=True)
+        return

@@ -6,7 +6,7 @@
   取其稳定 uuid ``.id`` / ``.token`` 作为登录身份。
 - relevant 涉及 HTTP 鉴权 / 展示读的用例注入 ``auth_db`` + ``auth_seam_realm`` fixture：
   seam(替身直读本测 auth_db)裁决 current user 权威 account_level/role——业务端绝不摸
-  users。RBAC 权限点 RolePermission 仍落在业务 realm(Base, 符合生产) 由 db 直插。
+  users。RBAC 权限点 RolePermission 与用户同在 auth realm，由 auth_db 直插。
 - 纯“(无身份)拒绝”用例可仅 db/client(seam 无关)。
 
 真双 PG(lkm / lkm_auth)各建 schema 可跑。
@@ -14,12 +14,11 @@
 
 import io
 
+from auth.models import RolePermission, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
-from app.modules.admin.models import RolePermission
-from auth.models import User
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 
@@ -80,13 +79,13 @@ async def _mk_file(
     from app.config import settings
 
     monkeypatch.setattr(settings, "files_store_dir", str(tmp_path))
-    await _grant(db, "normal:member", "files.upload")
+    await _grant(auth_db, "normal:member", "files.upload")
     r = await _upload(client, _h(uploader))
     assert r.status_code == 200, r.text
     fid = r.json()["data"]["id"]
     if approved:
         sa = await _mk_au(auth_db, "sa_review", level="admin", role="super_admin")
-        await _grant(db, "admin:super_admin", "files.review")
+        await _grant(auth_db, "admin:super_admin", "files.review")
         tok = create_admin_access_token(
             (await auth_db.execute(select(User).where(User.id == sa.id))).scalar_one(),
             mfa_verified=True,
@@ -141,7 +140,7 @@ async def test_member_with_upload_perm_can_upload(
     from app.config import settings
 
     monkeypatch.setattr(settings, "files_store_dir", str(tmp_path))
-    await _grant(db, "normal:member", "files.upload")
+    await _grant(auth_db, "normal:member", "files.upload")
     u = await _mk_au(auth_db, "u_ok", level="normal", role="member")
     r = await _upload(client, _h(u))
     assert r.status_code == 200
@@ -187,7 +186,7 @@ async def test_download_with_perm_is_200(
     fid = await _mk_file(
         db, client, auth_db, tmp_path, monkeypatch, uploader, approved=True
     )
-    await _grant(db, "normal:member", "files.download")
+    await _grant(auth_db, "normal:member", "files.download")
     actor = await _mk_au(auth_db, "dl2_ok", level="normal", role="member")
     r = await client.post(f"/api/v1/files/{fid}/download", headers=_h(actor))
     assert r.status_code == 200
@@ -247,7 +246,7 @@ async def test_super_admin_can_delete_others_file(
     fid = await _mk_file(db, client, auth_db, tmp_path, monkeypatch, owner)
     sa = await _mk_au(auth_db, "del_sa", level="admin", role="super_admin")
     # super_admin 授 file.owner_delete → check_owner 凭 owner 权限点代管放行
-    await _grant(db, "admin:super_admin", "file.owner_delete")
+    await _grant(auth_db, "admin:super_admin", "file.owner_delete")
     r = await client.post(f"/api/v1/files/{fid}/delete", headers=_h(sa))
     assert r.status_code == 200
     assert r.json()["data"]["status"] == "deleted"

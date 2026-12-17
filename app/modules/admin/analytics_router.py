@@ -20,7 +20,6 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.rbac.permissions import Permission
 from app import clickhouse
 from app.clickhouse import (
     ClickHouseClient,
@@ -33,6 +32,7 @@ from app.config import settings
 from app.contracts import CurrentUser
 from app.db.session import get_read_session
 from app.err import BizError, CommonErr, respond
+from app.modules.rbac.permissions import Permission
 
 from .deps import require_admin
 from .permissions import require_permission

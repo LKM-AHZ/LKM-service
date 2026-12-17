@@ -21,7 +21,6 @@ from typing import Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.content.models import ContentItem, ContentStatus
 from app.config import settings
 from app.db.outbox import enqueue_outbox
 from app.messaging import (
@@ -29,6 +28,7 @@ from app.messaging import (
     RKEY_CONTENT_PUBLISHED,
     RKEY_CONTENT_UPDATED,
 )
+from app.modules.content.models import ContentItem, ContentStatus
 
 CONTENT_ACTION_PUBLISHED: Final = "published"
 CONTENT_ACTION_UPDATED: Final = "updated"

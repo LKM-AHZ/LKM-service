@@ -3,20 +3,20 @@
 覆盖：非 admin 拒绝、admin(经 seam→auth authoritative)列表返回、按 status 过滤、空列表。
 
 S5-A2 Step2：users/profiles 真值在 auth 库；后台鉴权 seam(``auth_seam_realm``) 指 auth_db
-裁决 admin；权限点 RolePermission 落 biz ``db``。举报(Report)本在 biz ``db`` 造。后台 cookie
+裁决 admin；权限点 RolePermission 也落 auth ``auth_db``。举报(Report)本在 biz ``db`` 造。后台 cookie
 以 create_admin_access_token 直接置入 client jar（不触发后台 login HTTP）。
 """
 
 from __future__ import annotations
 
+from auth.models import RolePermission, User
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
-from app.modules.admin.models import Report, RolePermission
+from app.modules.admin.models import Report
 from app.modules.rbac.permissions import Permission
-from auth.models import User
 from tests.conftest import auth_user_uid  # type: ignore[attr-defined]
 
 
@@ -109,7 +109,7 @@ class TestAdminReports:
     ) -> None:
         root = await _mk_admin(auth_db, "root")
         await _seed_reports(db)
-        await _grant(db, Permission.admin_reports_view)
+        await _grant(auth_db, Permission.admin_reports_view)
         _set_admin_cookie(client, root)
 
         resp = await client.get("/api/v1/admin/reports")
@@ -138,7 +138,7 @@ class TestAdminReports:
     ) -> None:
         root = await _mk_admin(auth_db, "root")
         await _seed_reports(db)
-        await _grant(db, Permission.admin_reports_view)
+        await _grant(auth_db, Permission.admin_reports_view)
         _set_admin_cookie(client, root)
 
         resp = await client.get("/api/v1/admin/reports", params={"status": "pending"})
@@ -155,7 +155,7 @@ class TestAdminReports:
         auth_seam_realm: None,
     ) -> None:
         root = await _mk_admin(auth_db, "root")
-        await _grant(db, Permission.admin_reports_view)
+        await _grant(auth_db, Permission.admin_reports_view)
         _set_admin_cookie(client, root)
 
         resp = await client.get("/api/v1/admin/reports")

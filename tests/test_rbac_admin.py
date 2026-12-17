@@ -11,13 +11,12 @@ admin_content_review 仅 super_admin 持有；未授权即拒绝（403）。
 import uuid
 
 import pytest
+from auth.models import Profile, RolePermission, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
-from app.modules.admin.models import RolePermission
-from auth.models import Profile, User
 from app.db.dlq import DlqMessage
+from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
 from tests.conftest import DB, Client
 
 # 不存在的后台内容条目 id（uuid7 形态），用于越过 2FA 后落到 service 未命中路径。
@@ -26,7 +25,7 @@ _MISSING_ITEM_ID = uuid.UUID("00000000-0000-7000-8000-000000000999")
 
 @pytest.fixture
 async def db(fused_db_session: AsyncSession) -> AsyncSession:
-    """admin+RBAC 用例需 auth(users/profile)+biz(role_permissions) 单 schema（融合装配）。"""
+    """admin+RBAC 用例需 auth(users/profiles/role_permissions)+biz 单 schema（融合装配）。"""
     return fused_db_session
 
 

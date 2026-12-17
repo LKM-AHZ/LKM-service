@@ -8,6 +8,18 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import Response
 
+from app.common import (
+    ApiResp,
+    ModuleStatus,
+    PageData,
+    PaginateDep,
+    PaginateParams,
+    parse_tags,
+)
+from app.config import settings
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import BizError, CommonErr, respond
 from app.modules.files.models import FileClassification, FileStatus, LibraryFile
 from app.modules.files.schemas import (
     BatchReviewIn,
@@ -29,6 +41,7 @@ from app.modules.files.service import (
     list_versions,
     review_file,
     serve_content,
+    share_chat_file_to_library,
     upload_init,
     upload_projects,
 )
@@ -39,18 +52,6 @@ from app.modules.files.wire import to_wire
 from app.modules.rbac.deps import RequirePermission
 from app.modules.rbac.permissions import Permission
 from app.modules.rbac.service import check_owner, user_has_permission
-from app.common import (
-    ApiResp,
-    ModuleStatus,
-    PageData,
-    PaginateDep,
-    PaginateParams,
-    parse_tags,
-)
-from app.config import settings
-from app.contracts import CurrentUser
-from app.db.session import get_read_session, get_session
-from app.err import BizError, CommonErr, respond
 from app.ports import admin_guard as admin_guard_port
 from app.ports.authz import get_current_user, get_optional_user
 from app.wire import msgspec_ok
@@ -77,6 +78,8 @@ async def get_files(
     category_id: str | None = Query(default=None, max_length=50),
     status: str | None = Query(default=None, max_length=20),
     sort: str = Query(default="newest"),
+    keyword: str | None = Query(default=None, max_length=200),
+    mime_prefix: str | None = Query(default=None, max_length=100),
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> PageData[FileInfo] | Response:
@@ -89,6 +92,8 @@ async def get_files(
         sort=sort,
         viewer=cur,
         enforce_visibility=True,
+        keyword=keyword,
+        mime_prefix=mime_prefix,
     )
     if settings.read_msgspec_enabled:
         return msgspec_ok(to_wire(page), headers={"X-Total": str(page.total)})
@@ -107,6 +112,7 @@ async def upload_file(
     tags: str = Form(default="[]"),
     classification: FileClassification = Form(default=FileClassification.PUBLIC),
     project_id: uuid.UUID | None = Form(default=None),
+    chat_room_id: str | None = Form(default=None, min_length=1, max_length=64),
     cur: CurrentUser = RequirePermission(Permission.files_upload),
     db: AsyncSession = Depends(get_session),
 ) -> FileInfo:
@@ -123,6 +129,7 @@ async def upload_file(
             tags=tags_list,
             classification=classification,
             project_id=project_id,
+            chat_room_id=chat_room_id,
         )
     except ValidationError as exc:
         raise BizError(CommonErr.INVALID_INPUT, str(exc)) from exc
@@ -192,14 +199,27 @@ async def upload_file_version(
     cur: CurrentUser = RequirePermission(Permission.files_upload),
     db: AsyncSession = Depends(get_session),
 ) -> FileInfo:
-    info = FileCreate(
-        original_name=file.filename or "untitled",
-        mime_type=file.content_type or "application/octet-stream",
-        description=description,
-        tags=parse_tags(tags),
-        version_of=file_id,
-    )
+    try:
+        info = FileCreate(
+            original_name=file.filename or "untitled",
+            mime_type=file.content_type or "application/octet-stream",
+            description=description,
+            tags=parse_tags(tags),
+            version_of=file_id,
+        )
+    except ValidationError as exc:
+        raise BizError(CommonErr.INVALID_INPUT, str(exc)) from exc
     return await create_file_service(db, cur.id, info, file.file)
+
+
+@router.post("/{file_id}/share-to-library", response_model=ApiResp[FileInfo])
+@respond
+async def share_to_library(
+    file_id: uuid.UUID,
+    cur: CurrentUser = RequirePermission(Permission.files_upload),
+    db: AsyncSession = Depends(get_session),
+) -> FileInfo:
+    return await share_chat_file_to_library(db, file_id, cur)
 
 
 @router.post("/{file_id}/download", response_model=ApiResp[dict[str, Any]])

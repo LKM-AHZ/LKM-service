@@ -2,13 +2,12 @@
 
 import httpx
 import pytest
+from auth.models import Profile, RolePermission, User
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.modules.admin.bot_admin_router as bot_admin_router
-from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
-from app.modules.admin.models import RolePermission
-from auth.models import Profile, User
 from app.config import settings
+from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
 from tests.conftest import DB, Client
 
 _PERM = "admin.bot_panel"

@@ -11,26 +11,25 @@ HTTP 端 auth 设置复用 test_admin_users.py 的既定模式：admin+super_adm
 """
 
 import pytest
-from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.modules.admin.models import RolePermission
-from app.modules.rbac.permissions import Permission
-from auth.models import Profile, User
+from auth.models import Profile, RolePermission, User
 from auth.security import hashpwd
 from auth.snapshot import (
     UserManagementItem,
     UserSnapshot,
     list_user_snapshots,
 )
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.rbac.permissions import Permission
 
 PERM = Permission.admin_users_manage
 
 
 @pytest.fixture
 async def db(fused_db_session: AsyncSession) -> AsyncSession:
-    """admin 读 user PII 用例需 auth(user/profile)+biz(role_permissions) 单 schema。"""
+    """admin 读 user PII 用例需 auth(users/profiles/role_permissions)+biz 单 schema。"""
     return fused_db_session
 
 
@@ -94,12 +93,13 @@ async def _login_admin(
 ) -> None:
     # S5-A2 后 monolith 不再 serve /admin/auth/login（迁 AUTH 进程）；admin 首见会话 cookie
     # 直接按 fused db(或 auth) 里的 admin 用户 mint，等价该写面产出的会话。
+    from auth.models import User
+
     from app.modules.admin.deps import (
         COOKIE_NAME,
         COOKIE_PATH,
         create_admin_access_token,
     )
-    from auth.models import User
 
     u = (await db.execute(select(User).where(User.username == username))).scalar_one()
     tok = create_admin_access_token(u)

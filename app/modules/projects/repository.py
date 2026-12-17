@@ -14,6 +14,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
+from app.db.repository import AsyncRepository
+from app.err import BizError, ErrCode
 from app.modules.projects.models import (
     Project,
     ProjectApplication,
@@ -22,8 +24,6 @@ from app.modules.projects.models import (
     ProjectMember,
     ProjectUpdate,
 )
-from app.db.repository import AsyncRepository
-from app.err import BizError, ErrCode
 
 
 def _project_options() -> tuple[Any, ...]:

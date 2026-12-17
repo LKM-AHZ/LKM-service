@@ -8,6 +8,17 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import Response
 
+from app.common import (
+    ApiResp,
+    ModuleStatus,
+    PageData,
+    PaginateDep,
+    PaginateParams,
+)
+from app.config import settings
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import respond
 from app.modules.notification.schemas import (
     MarkReadIn,
     MarkReadOut,
@@ -30,17 +41,6 @@ from app.modules.notification.service import (
 from app.modules.notification.wire import to_wire
 from app.modules.rbac.deps import RequirePermission
 from app.modules.rbac.permissions import Permission
-from app.common import (
-    ApiResp,
-    ModuleStatus,
-    PageData,
-    PaginateDep,
-    PaginateParams,
-)
-from app.config import settings
-from app.contracts import CurrentUser
-from app.db.session import get_read_session, get_session
-from app.err import respond
 from app.wire import msgspec_ok
 
 router = APIRouter(prefix="/notification", tags=["notification"])
@@ -122,7 +122,7 @@ async def register_my_token(
     cur: CurrentUser = RequirePermission(Permission.notification_manage),
     db: AsyncSession = Depends(get_session),
 ) -> TokenOut:
-    return await register_token(db, cur.id, body.token, body.platform)
+    return await register_token(db, cur.id, body.token, body.platform, body.device_id)
 
 
 @router.delete("/me/tokens", response_model=ApiResp[MarkReadOut])

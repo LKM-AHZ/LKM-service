@@ -17,7 +17,7 @@ from app.modules.files.models import FileStatus, LibraryFile
 
 async def count_files(db: AsyncSession, status: str | None = None) -> int:
     """文件总数；给 ``status`` 时只计该状态。"""
-    stmt = select(func.count(LibraryFile.id))
+    stmt = select(func.count(LibraryFile.id)).where(LibraryFile.chat_room_id.is_(None))
     if status is not None:
         stmt = stmt.where(LibraryFile.status == status)
     return int(await db.scalar(stmt) or 0)
@@ -46,9 +46,7 @@ async def pending_files(
     return int(row[0]), row[1]
 
 
-async def file_refs(
-    db: AsyncSession, file_ids: Any
-) -> dict[str, dict[str, Any]]:
+async def file_refs(db: AsyncSession, file_ids: Any) -> dict[str, dict[str, Any]]:
     """按 id 批量取 ``SnCloudFileReference`` 形状的只读元数据。
 
     兼容面（``/sphere/posts``、``/stargate/accounts``）必须回帖子附件/图标需要的
@@ -63,9 +61,7 @@ async def file_refs(
             continue
     if not ids:
         return {}
-    rows = (
-        await db.scalars(select(LibraryFile).where(LibraryFile.id.in_(ids)))
-    ).all()
+    rows = (await db.scalars(select(LibraryFile).where(LibraryFile.id.in_(ids)))).all()
     out: dict[str, dict[str, Any]] = {}
     for row in rows:
         out[str(row.id)] = {

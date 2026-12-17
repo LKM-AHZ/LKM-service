@@ -14,6 +14,9 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts import CurrentUser
+from app.db.session import get_read_session, get_session
+from app.err import BizError, CommonErr
 from app.modules.publisher.service import get_publisher
 from app.modules.stickers import service
 from app.modules.stickers.schemas import (
@@ -24,9 +27,6 @@ from app.modules.stickers.schemas import (
     StickerCreate,
     StickerUpdate,
 )
-from app.contracts import CurrentUser
-from app.db.session import get_read_session, get_session
-from app.err import BizError, CommonErr
 from app.ports.authz import get_current_user
 
 router = APIRouter(prefix="/sphere/stickers", tags=["stickers"])

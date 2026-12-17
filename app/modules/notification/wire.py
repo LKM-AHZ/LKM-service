@@ -12,8 +12,8 @@ from typing import Any
 
 import msgspec
 
-from app.modules.notification.schemas import NotificationOut
 from app.common import PageData
+from app.modules.notification.schemas import NotificationOut
 
 
 class NotificationWire(msgspec.Struct):

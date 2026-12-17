@@ -187,7 +187,6 @@ class Settings(BaseSettings):
     rp_name: str = "LKM Service"
     origin: str = "http://localhost:5173"
 
-    blog_repo_dir: str = "blog_repos"
     files_store_dir: str = "files_store"
     max_upload_bytes: int = 100 * 1024 * 1024  # 单文件上传上限 100MB
     files_clamav_address: str = ""  # host:port；配置后扫描不可用则拒绝上传
@@ -205,6 +204,13 @@ class Settings(BaseSettings):
     redis_url: SecretStr = SecretStr(
         ""  # 空串 = 未启用 Redis
     )
+    # Sentinel 发现：hosts 非空时优先于 redis_url 连接主节点。
+    redis_sentinel_hosts: str = ""  # "host:port,host:port"
+    redis_sentinel_master: str = ""
+    redis_sentinel_password: SecretStr = SecretStr("")
+    redis_sentinel_hosts_secondary: str = ""
+    redis_sentinel_master_secondary: str = ""
+    redis_sentinel_password_secondary: SecretStr = SecretStr("")
 
     # 第二后端 URL（如 Dragonfly）
     redis_url_secondary: SecretStr = SecretStr("")
@@ -250,6 +256,9 @@ class Settings(BaseSettings):
     pulsar_probe_cache_s: float = 5.0
     # Pulsar 客户端操作超时（秒）
     pulsar_operation_timeout_s: float = 30.0
+    # Accepted deliveries may finish on TERM before broker/pool teardown.
+    # Pod terminationGracePeriodSeconds must also include cleanup time.
+    worker_shutdown_timeout_s: float = Field(default=120.0, gt=0)
 
     # outbox relay（app/core/outbox_relay.py run_outbox_loop）
     outbox_relay_interval_s: float = 2.0  # relay 轮询周期
@@ -404,12 +413,20 @@ class Settings(BaseSettings):
     # 一次泄漏同时打穿「读面板」与「写存储」两侧。
     # 未配置 → ``/api/v1/internal/*`` 全部 fail-closed 401，该面不会退化成公网可写存储桶。
     bot_internal_token: SecretStr = SecretStr("")
-    # Tinode REST 认证桥（auth 进程）：Tinode 以 query token 回调
-    # ``/api/v1/auth/internal/tinode/*``，未配置 → 该面 fail-closed 401。
-    # 网关已拦截 ``/api/v1/auth/internal/``，这是内网第二道。
-    tinode_auth_token: SecretStr = SecretStr("")
     # LiveKit 通话：``/chat/realtime/*`` 需要签发房间 token 并调用 RoomService。
     # 未配置 → 通话接口 fail-closed 503，不静默假装成功。
+    centrifugo_url: str = "http://centrifugo:8000"
+    centrifugo_api_key: SecretStr = SecretStr("")
+    centrifugo_token_secret: SecretStr = SecretStr("")
+    centrifugo_subscription_secret: SecretStr = SecretStr("")
+    centrifugo_webhook_secret: SecretStr = SecretStr("")
+    chat_presence_ttl_s: int = 60
+    fcm_service_account_file: str = ""
+    apns_private_key_file: str = ""
+    apns_key_id: str = ""
+    apns_team_id: str = ""
+    apns_bundle_id: str = ""
+    apns_sandbox: bool = False
     livekit_url: str = ""
     # 下发给客户端的 WebSocket 地址（ws:// 或 wss://）。容器内地址通常无法被客户端
     # 解析，故与 livekit_url 分开；留空则回落到 livekit_url。
@@ -447,8 +464,9 @@ class Settings(BaseSettings):
     auth_db_pool_pre_ping: bool = True
 
     # False 使用 create_all；True 执行 Alembic 迁移。
-
     use_alembic: bool = False
+    # 多副本部署置 false：进程只校验 schema 版本，迁移由独立 Job 执行。
+    migrate_on_start: bool = True
 
     sentry_dsn: SecretStr = SecretStr("")
     # Sentry 性能采样率（0~1）；仅 DSN 非空时才生效。
@@ -458,6 +476,8 @@ class Settings(BaseSettings):
     metrics_enabled: bool = True
     # /metrics 暴露根路径（不经 api_prefix，供 Prometheus 探抓）
     metrics_endpoint: str = "/metrics"
+    # Dedicated internal scrape listener; zero keeps the existing HTTP endpoint only.
+    metrics_port: int = Field(default=0, ge=0, le=65535)
     # 跨进程指标中继周期（秒）：非 API 进程多久把本进程指标快照写进一次 Redis
     metrics_relay_interval_s: float = 15.0
 
@@ -564,10 +584,6 @@ class Settings(BaseSettings):
         bot_token = reveal(self.bot_internal_token)
         if bot_token and (len(bot_token) < 32 or _bad(bot_token)):
             insecure.append("bot_internal_token(too short or placeholder)")
-        # Tinode 认证桥同为身份签发面：启用即必须强令牌。
-        tinode_token = reveal(self.tinode_auth_token)
-        if tinode_token and (len(tinode_token) < 32 or _bad(tinode_token)):
-            insecure.append("tinode_auth_token(too short or placeholder)")
         # LiveKit 签名密钥：启用通话即必须达到 HS256 推荐强度。
         livekit_secret = reveal(self.livekit_api_secret)
         if livekit_secret and (

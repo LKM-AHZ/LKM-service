@@ -52,6 +52,9 @@ FILES_TABLE_PLAN = {
         "extracted_text",
         "archive_state",
         "backed_up_at",
+        "chat_room_id",
+        "expires_at",
+        "library_file_id",
     ],
 }
 
@@ -82,6 +85,13 @@ class LibraryFile(UUIDPrimaryKeyMixin, Base):
     )
 
     uploader_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)  # auth user_id
+    chat_room_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    expires_at: Mapped[datetime.datetime | None] = mapped_column(
+        UTCDateTime, nullable=True, index=True
+    )
+    library_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("library_files.id"), nullable=True
+    )
     original_name: Mapped[str] = mapped_column(String(255), nullable=False)
     stored_name: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
     # 内容寻址哈希（SHA3-256，16 进制 64 字符）

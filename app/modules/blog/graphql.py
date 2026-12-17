@@ -1,4 +1,4 @@
-"""blog(博客 Series/Git 文件) 只读 GraphQL。复用 service;首版不引入用户态,is_starred 走 None。"""
+"""blog(博客 系列与数据库正文) 只读 GraphQL。复用 service;首版不引入用户态,is_starred 走 None。"""
 
 import uuid
 from typing import Any
@@ -7,6 +7,8 @@ import strawberry
 from sqlalchemy.ext.asyncio import AsyncSession
 from strawberry.types.info import Info
 
+from app.contracts import ProfileInfo
+from app.err import BizError
 from app.modules.blog.errors import BlogErr
 from app.modules.blog.schemas import (
     BlogCommentInfo,
@@ -19,8 +21,6 @@ from app.modules.blog.service import (
     list_comments,
     list_series,
 )
-from app.contracts import ProfileInfo
-from app.err import BizError
 
 # GraphQL 分页边界（同 content/columns 与 articles/graphql 口径）：pageSize 缺省时 service
 # 会「不限量」整表拉取（公开字段，易被 DoS），page<=0 会产生负 offset 报错。夹紧后再下传。
@@ -73,7 +73,7 @@ class GraphBlogSeries:
     title: str
     description: str | None
     coverUrl: str | None
-    repoName: str
+    slug: str
     status: str
     starCount: int
     isStarred: bool
@@ -96,6 +96,7 @@ class GraphSeriesPage:
 class GraphFileContent:
     filepath: str
     content: str
+    version: int
 
 
 def _map_series(s: BlogSeriesInfo | BlogSeriesDetail) -> GraphBlogSeries:
@@ -105,7 +106,7 @@ def _map_series(s: BlogSeriesInfo | BlogSeriesDetail) -> GraphBlogSeries:
         title=s.title,
         description=s.description,
         coverUrl=s.cover_url,
-        repoName=s.repo_name,
+        slug=s.slug,
         status=str(s.status.value) if hasattr(s.status, "value") else s.status,
         starCount=s.star_count,
         isStarred=s.is_starred,
@@ -198,7 +199,7 @@ class BlogQuery:
             title=base.title,
             description=base.description,
             coverUrl=base.coverUrl,
-            repoName=base.repoName,
+            slug=base.slug,
             status=base.status,
             starCount=base.starCount,
             isStarred=base.isStarred,
@@ -227,7 +228,9 @@ class BlogQuery:
         try:
             d = await get_file_content(db, uuid.UUID(str(seriesId)), filepath)
         except BizError as e:
-            if e.errcode != BlogErr.SERIES_NOT_FOUND:
+            if e.errcode not in {BlogErr.SERIES_NOT_FOUND, BlogErr.FILE_NOT_FOUND}:
                 raise
             return None
-        return GraphFileContent(filepath=d["filepath"], content=d["content"])
+        return GraphFileContent(
+            filepath=d["filepath"], content=d["content"], version=d["version"]
+        )

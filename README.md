@@ -27,7 +27,7 @@ cp .env.example .env
 - 认证独立服务（M3/S5 拆库 + 源码层拆包 + 独立仓）：`users/profiles` 物理迁出业务库，AUTH 独立 ASGI 进程（`auth/main.py`）独立部署；`auth/` 位于独立仓 **LKM-auth**（该仓已无独立 `core/` 包，底座并入 `auth/`），由 `PYTHONPATH` 装入本仓进程；业务域仅经 `app.ports` / `app.contracts` 和 `user:snap` 缓存读身份，auth 实现由 `boot.assemble` 绑定，边界由 import-linter 跨包契约强制。
 - 内容域（content 聚合根）：社区帖子/评论/点赞（同事务维护冗余计数）、分科板块（负责人/禁言/准入）、专栏（申请/审核/文章）、问答、官方文章；只读 GraphQL 聚合。
 - 信息流域（feed）：物化时间线与 fanout；关注用户/板块归属 interaction 域。
-- 其他业务域：博客（Git 托管/星标/评论/Git HTTP）、文件库（上传/审核/下载）、积分/成就/排行榜（事件规则引擎）、考试认证、项目广场。
+- 其他业务域：博客（PG 正文与版本/星标/评论）、文件库（上传/审核/下载）、积分/成就/排行榜（事件规则引擎）、考试认证、项目广场。
 - 消息与一致性（M1/M4）：可选 Pulsar / RabbitMQ 的消息总线、事务发件箱（outbox）+ relay、按 `event_id` 幂等消费、死信（`system/dlq`）+ 重投、订阅 lag 上报；points 三订阅扇出隔离。装配时校验订阅与 routing key 的精确 topic 映射；非法 envelope 会进入死信，原始字节以 base64 留存供修正重投。
 - 缓存与报表：`user:snap` 双级缓存（L1 进程内有界 TTL/LRU，支持批量读取和失效期间回填校验；L2 Redis 负责版本 CAS + epoch 防复活，singleflight 合并请求，L1 失效经 pub/sub 广播）；`cached_read` 热点缓存按前缀路由，显式失效用短期代次阻止在途旧值回填，跨进程锁关闭时仍正常缓存，锁命令失败立即降级；AUTH 变更事件失效；`user_dim` 离线宽表 ETL 供后台/运营报表（与在线读隔离）。
 - 读热序列化（M5 §6.5.2）：timeline、search、files、notification、interaction 列表在 Pydantic v2 校验后经 msgspec 出端口（`LKM_READ_MSGSPEC_ENABLED`，关闭回退旧路径）；基准 `loadtest/bench_read_serialize.py`。
@@ -136,7 +136,6 @@ GET  /api/v1/boards/status          # 分科板块模块状态
 | Follow | `/users` | 关注用户（板块关注见 Boards） |
 | Files | `/files` | 文件库上传（pending 待审核）、列表筛选排序、详情浏览计数、下载计数 |
 | Blog | `/blog` | 博客系列 CRUD、Git 文件读取、星标、评论 |
-| Blog Git | `/blog/git` | Git HTTP 后端（仓库读写，Basic Auth 认证） |
 | Files Notify | `/notify` | 文件对象事件回调（对象存储 Webhook） |
 | Exam | `/exam` | 考试认证（解锁板块） |
 | Projects | `/projects` | 项目广场 CRUD / 审核 |
@@ -160,7 +159,7 @@ GET  /api/v1/boards/status          # 分科板块模块状态
 ### RBAC0 / RBAC1 / RBAC2 / RBAC3 角色与权限
 
 - AUTH 库的 `profiles.role` 与 `users.account_level` 派生兼容旧账号的基础角色；`user_roles` 保存附加角色。一个用户可有多个角色，角色名格式为 `等级:角色`。
-- RBAC1 的角色层级在 `app/rbac_roles.py` 定义：`normal:author → normal:columnist → normal:member` 与 `admin:super_admin → admin:org_member → admin:incubated_member`。高级角色继承低级角色的权限；继承只在同一账号等级内，启动时拒绝未知角色、跨等级边和循环。`role_permissions` 仍是权限映射的实时事实源；禁用直接授权不会被 seed 恢复，但其他激活角色或低级角色的同一权限仍可能授权。
+- RBAC1 的角色层级在 `app/rbac_roles.py` 定义：`normal:author → normal:columnist → normal:member` 与 `admin:super_admin → admin:org_member → admin:incubated_member`。高级角色继承低级角色的权限；继承只在同一账号等级内，启动时拒绝未知角色、跨等级边和循环。auth 库的 `role_permissions` 是权限映射的唯一实时事实源（业务库旧表已删）；禁用直接授权不会被种子恢复，但其他激活角色或低级角色的同一权限仍可能授权。
 - RBAC2 支持按角色集合和最大数量配置静态职责分离（SSD）与动态职责分离（DSD）。SSD 在角色分配、身份升级及鉴权时检查用户的已授权角色闭包；DSD 在每次鉴权时检查本会话的激活角色闭包。配置分别为 `LKM_RBAC_SSD_CONSTRAINTS`、`LKM_RBAC_DSD_CONSTRAINTS`，JSON 格式如 `[{"roles":["admin:content_reviewer","admin:content_publisher"],"max_roles":1}]`。两项默认 `[]`，因为现有业务没有指定实际互斥职责；配置非法时服务拒绝启动。新增 `admin:content_reviewer` 与 `admin:content_publisher` 细分角色分别授予文章审核、发布权限，可用于实际策略。
 - 无冲突时，旧令牌默认激活当前等级下的全部已分配角色。有 DSD 冲突时，默认选择一个符合约束的确定性子集。前台 `POST /api/v1/auth/roles/activate` 传 `{"roles":[...],"refresh_token":"..."}`，返回限定角色的 `access_token`；后台 `POST /api/v1/admin/auth/roles/activate` 传 `{"roles":[...]}` 并更新管理员 cookie。所选角色必须是已分配或继承的授权角色且符合 DSD；选择写入对应刷新会话，刷新轮换和 2FA 升阶保留。空数组可创建不激活任何 RBAC 角色的会话。
 - 每枚 access token 代表一个独立的激活会话；切换会签发新令牌，先前令牌仍可用至过期或撤销。DSD 限制的是单个会话中的并发角色；需要同一用户跨会话也不能持有两项职责时应配置 SSD。
@@ -177,7 +176,8 @@ GET  /api/v1/boards/status          # 分科板块模块状态
 > auth 库读源（User/Profile），再写业务库 `user_dim`——ETL 为跨 realm 双会话
 > （`user_dim_sync` 入口接收 `(source_db, target_db)`），不可单会话跨库 join。
 
-Git HTTP 端点（`/blog/git`）使用 HTTP Basic Auth（用户名+密码）。
+博客正文与历史版本统一存于 PostgreSQL；编辑、恢复和发布必须携带基准版本号。
+旧部署升级步骤见根仓库 [博客 PG 存储迁移](../docs/BLOG_POSTGRES.md)。
 
 ## 响应结构
 
@@ -216,7 +216,7 @@ Git HTTP 端点（`/blog/git`）使用 HTTP Basic Auth（用户名+密码）。
 
 - 业务库：开发环境启动执行 `Base.metadata.create_all(bind=engine)` 自动建表（对已存在的表另做 `_sync_additive_schema` **加性补列/补索引**，只增不改）；新库设 `LKM_USE_ALEMBIC=true` 走 `alembic/` 基线与增量迁移。**TimescaleDB**：`outbox_events`/`outbox_archived` 装配为 **hypertable**（按 `created_at` 分区，已投递事件由 relay 归档后在冷表压缩；热表不按时间删除待投递事件），全局 `event_id` 由普通表 `outbox_event_keys` 唯一约束；`points_ledger` 亦转 hypertable 以承载 continuous aggregate `points_daily`；独立 auth 库的 `audit_logs` 也按 `created_at` 分区。扩展不可用时各表保留普通 PG 读写能力。详见父仓库 [部署手册](../docs/DEPLOYMENT.md)。
 
-两条链各只有**一条自包含基线**：业务库 `0001_initial`、auth 库 `0001_auth_baseline`（2026-11-21 压平基线，`versions/` 下不再有增量）。已应用旧版 revision 的数据库**不能**直接重跑基线（会撞 `relation already exists`）：先核对表结构补齐，再 `alembic stamp 0001_initial`（auth 库 `alembic -c alembic.auth.ini stamp 0001_auth_baseline`）；新库直接 `upgrade head` 即可。
+两条链各只有**一条自包含基线**：业务库 `0001_initial`、auth 库 `0001_auth_baseline`（2026-12-12 压平，`versions/` 下不再有增量）。已应用旧版 revision 的数据库**不能**直接重跑基线（会撞 `relation already exists`）：先核对表结构补齐，再 `alembic stamp 0001_initial`（auth 库 `alembic -c alembic.auth.ini stamp 0001_auth_baseline`）；新库直接 `upgrade head` 即可。
 - AUTH 独立库：模型在 `auth/models.py`，使用 `auth/db/base.py` 的 AuthBase；迁移入口 `alembic/`（`alembic.auth.ini`）。建库脚本位于父仓库的 `deploy/initdb/01-auth-db.sh`。schema 由 **auth 进程启动时**按 `LKM_USE_ALEMBIC` 自持初始化（`auth.db.init.init_auth_db`：非 Alembic 走 `AuthBase.create_all` 并执行加性同步，否则走认证迁移链）——auth 表独立于业务 `Base.metadata`。
 
 大表（`content_items`、`content_comments`、outbox、浏览日志、积分流水）超过 64 MiB
@@ -227,18 +227,13 @@ Git HTTP 端点（`/blog/git`）使用 HTTP Basic Auth（用户名+密码）。
 
 ## CI 生产部署
 
-GitHub Actions 的 `deploy` 仅在 `master`/`main` 手动触发，在 `production`
-environment 中推送带 commit SHA 的镜像，并更新已有集群的 14 个后端
-Deployment，等待 rollout 成功。先在父仓库部署 Kubernetes 清单，再于本仓库设置：
+生产发布由父仓库 `LKM-Website/.github/workflows/release.yml` 统一执行。本仓 CI 保留
+源码门禁和不推送的镜像构建；不再直接将单一 service 镜像写入 auth 等 Deployment。
+父仓从固定 gitlink 分别构建 service/auth，记录两份 digest，在两条迁移 Job 成功后滚动。
+完整变量、集群权限与操作说明见父仓 `deploy/k8s/README.md` 的“双镜像发布清单与 CI”。
 
-- 仓库变量 `REGISTRY_IMAGE`（如 `ghcr.io/lkm-ahz/lkm-service`）；可选
-  `REGISTRY_HOST`、`REGISTRY_USER`、`KUBE_NAMESPACE`。
-- `production` environment secret `KUBE_CONFIG_B64`：专用 kubeconfig 文件的
-  base64 编码，身份需有目标 namespace 的 Deployment `get`、`patch`、`watch` 权限。
-- 使用非 GHCR 镜像仓时，另设 `production` environment secret `REGISTRY_TOKEN`。
-  私有镜像仓还须在集群预置 imagePullSecret。
-
-`prefect-worker` 每次启动会注册/更新 cron 和 flow deployments，滚动更新会同步调度定义。
+`scripts/deploy_k8s.sh ROOT_CHECKOUT OVERLAY RELEASE_BUNDLE [--apply]` 仅桥接父仓入口，
+默认预览；旧 `IMAGE [NAMESPACE]` 调用会失败，不再绕过迁移门禁。
 
 ## 运行
 

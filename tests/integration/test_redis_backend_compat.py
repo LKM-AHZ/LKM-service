@@ -215,7 +215,7 @@ class TestLua:
         # 重载分支才可能触发；若静默成功，限流会走 fail-open 悄悄失效。
         # 只断言「抛 ResponseError」而不匹配文本——消息体各后端/各 redis-py 版本不同
         # （Redis 7 实测为 "No matching script. Please use EVAL."，不含 NOSCRIPT 码）。
-        # 「重载后能否自愈」由 test_redis_limiter_integration 的 flush 用例把关。
+        # 「重载后能否自愈」由 LKM-auth 的 test_redis_limiter_integration 的 flush 用例把关。
         await real_redis.script_flush()
         with pytest.raises(ResponseError):
             await real_redis.evalsha(sha, 1, k)

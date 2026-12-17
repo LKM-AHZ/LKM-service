@@ -12,6 +12,8 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,3 +44,33 @@ async def create(
         actor_id=actor_id,
         target_id=target_id,
     )
+
+
+@dataclass(frozen=True)
+class PushDevice:
+    id: uuid.UUID
+    device_id: str | None
+
+
+async def list_push_devices(db: AsyncSession, user_id: uuid.UUID) -> list[PushDevice]:
+    return await get("notification_writer").list_push_devices(db, user_id)
+
+
+async def list_push_devices_for_users(
+    db: AsyncSession, user_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[PushDevice]]:
+    """多个用户的设备表（一次查询，按用户分组）。"""
+    return await get("notification_writer").list_push_devices_for_users(db, user_ids)
+
+
+async def send_chat_push_many(
+    db: AsyncSession,
+    devices: Sequence[tuple[uuid.UUID, uuid.UUID]],
+    payload: dict[str, Any],
+) -> set[uuid.UUID]:
+    """Push one payload to many ``(user_id, device_id)`` pairs; returns dispatched ids.
+
+    Grouped by platform so a large room does not pay a provider round trip and a
+    credential read per device.
+    """
+    return await get("notification_writer").send_chat_push_many(db, devices, payload)

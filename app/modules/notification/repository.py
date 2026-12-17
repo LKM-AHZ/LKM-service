@@ -13,12 +13,12 @@ import uuid
 
 from sqlalchemy import func, select
 
+from app.db.repository import AsyncRepository
 from app.modules.notification.models import (
     Notification,
     NotificationPreference,
     NotificationToken,
 )
-from app.db.repository import AsyncRepository
 
 
 class NotificationRepository(AsyncRepository[Notification]):
@@ -107,6 +107,13 @@ class NotificationTokenRepository(AsyncRepository[NotificationToken]):
             NotificationToken.platform == "huawei",
             NotificationToken.user_id != user_id,
         )
+
+    async def claim_token(self, user_id: uuid.UUID, token: str) -> None:
+        """A provider token can only deliver to its currently signed-in owner."""
+        await self.db.execute(select(func.pg_advisory_xact_lock(
+            func.hashtextextended(f"push-token:{token}", 0))))
+        await self.hard_delete_where(NotificationToken.token == token,
+            NotificationToken.user_id != user_id)
 
     async def upsert(
         self,

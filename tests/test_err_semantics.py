@@ -159,9 +159,9 @@ class TestUniqueViolationErrcode:
         )
         assert unique_violation_errcode(exc) == ProjectErr.DUPLICATE_APPLICATION
 
-    def should_map_blog_repo_name(self) -> None:
-        exc = _ie(_SqlalchemyAsyncpgWrapper(_AsyncpgUniqueViolation("repo_name")))
-        assert unique_violation_errcode(exc) == BlogErr.REPO_NAME_TAKEN
+    def should_map_blog_slug(self) -> None:
+        exc = _ie(_SqlalchemyAsyncpgWrapper(_AsyncpgUniqueViolation("uq_blog_series_slug")))
+        assert unique_violation_errcode(exc) == BlogErr.SLUG_TAKEN
 
     def should_fall_back_to_neutral_conflict(self) -> None:
         """未登记的业务约束回落**中性** 409，而不是 auth 域的「用户名或邮箱已注册」。"""

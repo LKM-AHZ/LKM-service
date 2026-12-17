@@ -10,8 +10,8 @@ import uuid
 
 from sqlalchemy import case, func, select
 
-from app.modules.qa.models import QAAnswer, QAQuestion, QAQuestionImage
 from app.db.repository import AsyncRepository
+from app.modules.qa.models import QAAnswer, QAQuestion, QAQuestionImage
 
 
 class QAQuestionRepository(AsyncRepository[QAQuestion]):

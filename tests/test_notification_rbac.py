@@ -1,15 +1,15 @@
 """notification 域 HTTP/RBAC 级验证（M6.8）。
 
-权限点落业务库 ``role_permissions``（生产口径），鉴权走 ``auth_db``+``auth_seam_realm``。
+权限点落 auth 库 ``role_permissions``，鉴权走 ``auth_db``+``auth_seam_realm``。
 """
 
+from auth.models import RolePermission
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.admin.models import RolePermission
+from app.err import CommonErr
 from app.modules.notification.models import Notification
 from app.modules.notification.service import NotificationType, create_notification
-from app.err import CommonErr
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 
@@ -48,7 +48,6 @@ async def _seed_normal(db: DB) -> None:
     await _seed_perm(db, "normal:member", "notification.read")
     await _seed_perm(db, "normal:member", "notification.manage")
 
-
 async def test_anonymous_rejected(client: Client, auth_seam_realm: None) -> None:
     r = await client.get("/api/v1/notification/me")
 
@@ -59,7 +58,7 @@ async def test_anonymous_rejected(client: Client, auth_seam_realm: None) -> None
 async def test_local_without_permission_rejected(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_normal(db)
+    await _seed_normal(auth_db)
     local = await _mk_au(auth_db, "nlocal", account_level="local")
 
     r = await client.get("/api/v1/notification/me", headers=_h(local))
@@ -70,7 +69,7 @@ async def test_local_without_permission_rejected(
 async def test_list_and_unread_count(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_normal(db)
+    await _seed_normal(auth_db)
     user = await _mk_au(auth_db, "nlist")
     other = await _mk_au(auth_db, "nlist_other")
     await create_notification(
@@ -90,7 +89,7 @@ async def test_list_and_unread_count(
 async def test_mark_read_all(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_normal(db)
+    await _seed_normal(auth_db)
     user = await _mk_au(auth_db, "nread")
     await create_notification(db, user_id=user.id, type=NotificationType.CONTENT_LIKED)
 
@@ -107,7 +106,7 @@ async def test_mark_read_all(
 async def test_preferences_roundtrip(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_normal(db)
+    await _seed_normal(auth_db)
     user = await _mk_au(auth_db, "npref")
 
     before = await client.get("/api/v1/notification/me/preferences", headers=_h(user))
@@ -131,7 +130,7 @@ async def test_preferences_roundtrip(
 async def test_unknown_preference_type_rejected(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_normal(db)
+    await _seed_normal(auth_db)
     user = await _mk_au(auth_db, "npref_bad")
 
     r = await client.put(
@@ -146,7 +145,7 @@ async def test_unknown_preference_type_rejected(
 async def test_token_register_and_delete(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
-    await _seed_normal(db)
+    await _seed_normal(auth_db)
     user = await _mk_au(auth_db, "ntok")
 
     created = await client.post(
@@ -172,7 +171,7 @@ async def test_manage_permission_required_for_writes(
     db: DB, client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
     # 只有 read 权限（无 manage）→ 列表可读、写操作被拒
-    await _seed_perm(db, "normal:member", "notification.read")
+    await _seed_perm(auth_db, "normal:member", "notification.read")
     user = await _mk_au(auth_db, "nro")
 
     listed = await client.get("/api/v1/notification/me", headers=_h(user))

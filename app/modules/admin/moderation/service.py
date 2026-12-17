@@ -2,6 +2,9 @@
 
 import uuid
 
+from app.cache import bump_collection_version
+from app.db.repository import DbSession
+from app.err import BizError
 from app.modules.admin.moderation import engine as mod_engine
 from app.modules.admin.moderation.errors import ModerationErr
 from app.modules.admin.moderation.repository import ModerationRuleRepository
@@ -14,9 +17,6 @@ from app.modules.admin.moderation.schemas import (
     RuleTestResult,
     RuleUpdate,
 )
-from app.cache import bump_collection_version
-from app.db.repository import DbSession
-from app.err import BizError
 
 # 合法取值的事实源在 schemas 的 Literal（RULE_ACTIONS/RULE_SCOPES 由其 get_args 派生）：
 # request schema 已在边界拒绝非法值，service 侧仍复校一次，兜住绕过 schema 的直呼（测试/内部）

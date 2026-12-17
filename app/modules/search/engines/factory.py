@@ -11,10 +11,10 @@ from __future__ import annotations
 import logging
 from functools import lru_cache
 
+from app.config import settings
 from app.modules.search.engines.base import SearchEngine
 from app.modules.search.engines.meili import MeiliSearchEngine
 from app.modules.search.engines.opensearch import OpenSearchEngine
-from app.config import settings
 from app.secrets import reveal
 
 logger = logging.getLogger(__name__)

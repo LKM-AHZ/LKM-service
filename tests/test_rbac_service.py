@@ -1,35 +1,25 @@
-"""user_has_permission：按复合角色在 role_permissions 表查权限。"""
+"""RBAC service reads the auth verdict."""
 
-from app.modules.admin.models import RolePermission
+import uuid
+
+from app.contracts import CurrentUser
 from app.modules.rbac.permissions import Permission
-from app.modules.rbac.service import role_has_permission, set_role_permission
-from tests.conftest import DB
+from app.modules.rbac.service import user_has_permission, user_permissions
 
 
-async def seed_permission(db: DB, role: str, perm: str) -> None:
-    db.add(RolePermission(role_name=role, permission=perm))
-    await db.flush()
-
-
-async def test_role_has_granted(db: DB) -> None:
-    await seed_permission(db, "normal:member", "content.create")
-    assert await role_has_permission(db, "normal:member", Permission.content_create)
-    assert not await role_has_permission(
-        db, "normal:member", Permission.articles_review
+def _cur(*permissions: str) -> CurrentUser:
+    return CurrentUser(
+        id=uuid.uuid4(),
+        account_level="normal",
+        role="member",
+        active_roles=("normal:member",),
+        permissions=permissions,
     )
 
 
-async def test_role_missing_row(db: DB) -> None:
-    assert not await role_has_permission(db, "normal:member", Permission.files_review)
+async def test_user_checks_read_the_verdict_permissions() -> None:
+    cur = _cur("content.create")
 
-
-async def test_permission_can_be_revoked_and_restored(db: DB) -> None:
-    role = "normal:member"
-    permission = Permission.content_create
-    await seed_permission(db, role, permission.value)
-
-    assert await set_role_permission(db, role, permission, enabled=False)
-    assert not await role_has_permission(db, role, permission)
-    assert not await set_role_permission(db, role, permission, enabled=False)
-    assert await set_role_permission(db, role, permission, enabled=True)
-    assert await role_has_permission(db, role, permission)
+    assert await user_has_permission(None, cur, Permission.content_create)
+    assert not await user_has_permission(None, cur, Permission.files_review)
+    assert await user_permissions(None, cur) == ("content.create",)

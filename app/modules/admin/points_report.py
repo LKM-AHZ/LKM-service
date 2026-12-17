@@ -1,7 +1,7 @@
 """admin 离线报表读口：积分度量/行为报表（读 continuous aggregate ``points_daily``）。
 
 蓝图目标篇「PG 连续聚合视图（度量/行为报表）」的消费面。``points_daily`` 由
-``app/db/init_db.py``（create_all 通道）或 ``alembic/versions/0004_*``（迁移通道）装配在
+``app/db/init_db.py``（create_all 通道）或 ``alembic/versions/0001_initial``（迁移通道）装配在
 hypertable ``points_ledger`` 之上，按 **日桶 × reason** 预聚合积分发放量（``reason`` 即行为
 类型）。本模块是该视图的**唯一 intended 读口**。
 

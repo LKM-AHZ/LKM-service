@@ -7,13 +7,21 @@ import tempfile
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import IO, Any, Literal, NoReturn
 from urllib.parse import quote
 
 from fastapi.responses import StreamingResponse
 
+from app.common import PageData, paginate_offset, paginate_pages, parse_tags
+from app.config import settings
+from app.contracts import CurrentUser
+from app.db.outbox import enqueue_outbox
+from app.db.repo import get_or_raise
+from app.db.repository import DbSession
+from app.err import BizError
+from app.messaging import RKEY_FILE_CHANGED
 from app.modules.files.errors import FileErr
 from app.modules.files.models import FILES_TABLE_PLAN, FileStatus, LibraryFile
 from app.modules.files.processing import is_office, process_upload
@@ -33,14 +41,7 @@ from app.modules.files.schemas import (
     FileInfo,
     UploadInitResp,
 )
-from app.common import PageData, paginate_offset, paginate_pages, parse_tags
-from app.config import settings
-from app.contracts import CurrentUser
-from app.db.outbox import enqueue_outbox
-from app.db.repo import get_or_raise
-from app.db.repository import DbSession
-from app.err import BizError
-from app.messaging import RKEY_FILE_CHANGED
+from app.ports import chat_access
 from app.ports import points as points_port
 from app.ports import projects as projects_port
 from app.ports.audit import record_audit
@@ -92,6 +93,8 @@ async def list_files(
     sort: str = "newest",
     viewer: CurrentUser | None = None,
     enforce_visibility: bool = False,
+    keyword: str | None = None,
+    mime_prefix: str | None = None,
 ) -> PageData[FileInfo]:
     repo = LibraryFileRepository(db)
     total = await repo.count_page(
@@ -99,6 +102,8 @@ async def list_files(
         status=status,
         viewer=viewer,
         enforce_visibility=enforce_visibility,
+        keyword=keyword,
+        mime_prefix=mime_prefix,
     )
     files = await repo.list_page(
         category_id=category_id,
@@ -108,6 +113,8 @@ async def list_files(
         limit=limit,
         viewer=viewer,
         enforce_visibility=enforce_visibility,
+        keyword=keyword,
+        mime_prefix=mime_prefix,
     )
 
     names = await _uploader_map(db, [f.uploader_id for f in files])
@@ -249,6 +256,10 @@ async def _identity_for_upload(
     info: FileCreate,
 ) -> tuple[str, int, uuid.UUID | None, str, uuid.UUID | None]:
     """验证项目归属及版本链，并在事务锁下分配编号/版次。"""
+    if info.chat_room_id:
+        if not await chat_access.is_member(db, info.chat_room_id, uploader_id):
+            raise BizError(FileErr.NOT_FOUND)
+        return "", 1, None, "confidential", None
     if info.version_of is not None:
         parent = await get_or_raise(
             db, LibraryFile, FileErr.NOT_FOUND, LibraryFile.id == info.version_of
@@ -356,7 +367,7 @@ async def create_file(
         mime_type=info.mime_type,
         size=total,
         category_id=info.category_id,
-        document_code=code,
+        document_code=code or None,
         version=version,
         root_file_id=root_id,
         classification=classification,
@@ -364,6 +375,7 @@ async def create_file(
         extracted_text=extracted_text,
         description=info.description,
         tags=json.dumps(info.tags, ensure_ascii=False),
+        **_chat_fields(info),
     )
     # 数据库失败时保留内容寻址对象供重试复用。此处可能已处于 failed transaction，
     # 再查询引用数并删除 blob 会覆盖原异常，也可能误删其他条目仍引用的对象。
@@ -377,13 +389,90 @@ async def create_file(
     return _file_to_schema(f, names.get(f.uploader_id, ""))
 
 
+async def share_chat_file_to_library(
+    db: DbSession, file_id: uuid.UUID, cur: CurrentUser
+) -> FileInfo:
+    """Opt-in: retain the chat reference and submit a separate library review row."""
+    repo = LibraryFileRepository(db)
+    f = await get_or_raise(
+        db, LibraryFile, FileErr.NOT_FOUND, LibraryFile.id == file_id
+    )
+    await _require_visible(db, f, cur)
+    if f.uploader_id != cur.id or not f.chat_room_id:
+        raise BizError(FileErr.NOT_OWNER)
+    info = FileCreate(
+        original_name=f.original_name,
+        mime_type=f.mime_type,
+        category_id=f.category_id,
+        description=f.description,
+        tags=parse_tags(f.tags),
+    )
+    code, version, _, classification, _ = await _identity_for_upload(
+        db, repo, cur.id, info
+    )
+    if f.sha3_hash:
+        await repo.lock_hash(f.sha3_hash)
+    f = await repo.get_locked(file_id)
+    if f is None:
+        raise BizError(FileErr.NOT_FOUND)
+    await _require_visible(db, f, cur)
+    if f.library_file_id:
+        existing = await get_or_raise(
+            db, LibraryFile, FileErr.NOT_FOUND, LibraryFile.id == f.library_file_id
+        )
+        return _file_to_schema(existing, "")
+    library = LibraryFile(
+        uploader_id=cur.id,
+        original_name=f.original_name,
+        stored_name=_make_stored_name(f.original_name),
+        sha3_hash=f.sha3_hash,
+        storage_path=f.storage_path,
+        mime_type=f.mime_type,
+        size=f.size,
+        category_id=f.category_id,
+        document_code=code,
+        version=version,
+        classification=classification,
+        description=f.description,
+        tags=f.tags,
+        extracted_text=f.extracted_text,
+        status=FileStatus.PENDING,
+    )
+    await repo.add(library)
+    await repo.flush()
+    library.root_file_id = library.id
+    f.library_file_id, f.expires_at = library.id, None
+    await repo.flush()
+    if f.sha3_hash:
+        await repo.sync_ref_count(f.sha3_hash)
+    return _file_to_schema(library, "")
+
+
 async def bump_download(db: DbSession, file_id: uuid.UUID) -> int:
     return await LibraryFileRepository(db).increment_download(file_id)
+
+
+def _chat_fields(info: FileCreate) -> dict[str, Any]:
+    if not info.chat_room_id:
+        return {}
+    return {
+        "chat_room_id": info.chat_room_id,
+        "expires_at": datetime.now(UTC) + timedelta(days=7),
+        "status": FileStatus.APPROVED,
+    }
 
 
 async def _require_visible(
     db: DbSession, f: LibraryFile, viewer: CurrentUser | None
 ) -> None:
+    if f.status == FileStatus.DELETED or (
+        f.expires_at is not None and f.expires_at <= datetime.now(UTC)
+    ):
+        raise BizError(FileErr.NOT_FOUND)
+    if f.chat_room_id:
+        if viewer and await chat_access.is_member(db, f.chat_room_id, viewer.id):
+            return
+        raise BizError(FileErr.NOT_FOUND)
     if viewer is not None and (
         viewer.account_level == "admin" or f.uploader_id == viewer.id
     ):
@@ -505,6 +594,7 @@ async def delete_file(
     file_id: uuid.UUID,
     actor_id: uuid.UUID,
     is_admin: bool = False,
+    only_if_expired: bool = False,
 ) -> FileInfo:
     """软删除文件：管理员或文件所有者可操作，物理文件引用归零时清理磁盘。"""
     repo = LibraryFileRepository(db)
@@ -516,6 +606,8 @@ async def delete_file(
     f = await repo.get_locked(file_id)
     if f is None:
         raise BizError(FileErr.NOT_FOUND)
+    if only_if_expired and (f.expires_at is None or f.expires_at > datetime.now(UTC)):
+        return _file_to_schema(f, "")
     if not is_admin and f.uploader_id != actor_id:
         raise BizError(FileErr.STORE_ERROR, detail="Not the owner of this file")
 
@@ -579,8 +671,13 @@ async def download_url(
     if settings.storage_backend == "s3" and (
         not f.sha3_hash or not await archive_exists(f.sha3_hash)
     ):
-        url = storage.presign_download(key, expires=60)
-        return DownloadUrlInfo(kind="presigned", url=url, expires_in=60)
+        ttl = 60
+        if f.expires_at is not None:
+            ttl = max(
+                1, min(ttl, int((f.expires_at - datetime.now(UTC)).total_seconds()))
+            )
+        url = storage.presign_download(key, expires=ttl)
+        return DownloadUrlInfo(kind="presigned", url=url, expires_in=ttl)
     return DownloadUrlInfo(kind="backend", url=f"/api/v1/files/{file_id}/content")
 
 
@@ -698,6 +795,10 @@ async def upload_init(
     **元数据落 DB 而非 Redis**：原先存无 TTL 的 Redis 键，关掉 Redis 持久化后重启会让在途
     会话蒸发、``up/<uid>`` 孤儿对象无从回收。落表后确认与清扫都不再依赖 Redis 存活。
     """
+    if info.chat_room_id and not await chat_access.is_member(
+        db, info.chat_room_id, cur.id
+    ):
+        raise BizError(FileErr.NOT_FOUND)
     if settings.storage_backend != "s3":
         return UploadInitResp(mode="sync")
     uid = uuid.uuid4().hex
@@ -717,6 +818,7 @@ async def upload_init(
             "classification": info.classification,
             "project_id": str(info.project_id) if info.project_id else None,
             "version_of": str(info.version_of) if info.version_of else None,
+            "chat_room_id": info.chat_room_id,
             "created_at": datetime.now(UTC).isoformat(),
         },
         ensure_ascii=False,
@@ -801,6 +903,7 @@ async def _register_from_upload(
         classification=meta.get("classification", "public"),
         project_id=meta.get("project_id"),
         version_of=meta.get("version_of"),
+        chat_room_id=meta.get("chat_room_id"),
     )
     code, version, root_id, classification, project_id = await _identity_for_upload(
         db, repo, uploader_id, info
@@ -832,7 +935,7 @@ async def _register_from_upload(
         mime_type=meta["mime_type"],
         size=total,
         category_id=info.category_id,
-        document_code=code,
+        document_code=code or None,
         version=version,
         root_file_id=root_id,
         classification=classification,
@@ -840,7 +943,7 @@ async def _register_from_upload(
         extracted_text=extracted_text,
         description=info.description,
         tags=json.dumps(info.tags, ensure_ascii=False),
-        status=FileStatus.PENDING,
+        **({"status": FileStatus.PENDING} | _chat_fields(info)),
     )
     await repo.add(f)
     await repo.flush()

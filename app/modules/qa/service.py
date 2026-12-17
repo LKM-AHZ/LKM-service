@@ -17,16 +17,6 @@ import re
 import uuid
 from typing import Any
 
-from app.modules.qa.errors import QaErr
-from app.modules.qa.models import QAAnswer, QAQuestion
-from app.modules.qa.repository import QAAnswerRepository, QAQuestionRepository
-from app.modules.qa.schemas import (
-    AnswerCreate,
-    AnswerOut,
-    QuestionCreate,
-    QuestionDetail,
-    QuestionOut,
-)
 from app.cache import (
     bump_collection_version,
     cached_read,
@@ -37,6 +27,16 @@ from app.common import PageData, paginate_offset, paginate_pages
 from app.db.base import now_iso
 from app.db.repository import DbSession
 from app.err import BizError
+from app.modules.qa.errors import QaErr
+from app.modules.qa.models import QAAnswer, QAQuestion
+from app.modules.qa.repository import QAAnswerRepository, QAQuestionRepository
+from app.modules.qa.schemas import (
+    AnswerCreate,
+    AnswerOut,
+    QuestionCreate,
+    QuestionDetail,
+    QuestionOut,
+)
 from app.ports import content as content_port
 from app.ports import points as points_port
 from app.ports.snapshot import get_user_display_names as _author_map

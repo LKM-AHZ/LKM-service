@@ -1,24 +1,24 @@
 """
 数据库初始化 —— Alembic 为 schema 唯一权威。
 多 worker安全：每个 uvicorn worker 的 lifespan 都会调 init_db()。
-首次建库时并发 upgrade 会有竞态（重复建表/版本锁冲突），故用 Redis 分布式锁串行化；
-Redis 不可用（未配置/宕机，fail-open）则不设锁直接跑（dev 单 worker 本无并发）。
+Redis 租约协调启动；在线 Alembic 在执行 DDL 的连接上持有数据库 advisory lock。
+取消时先等同步迁移线程结束，再释放启动租约，避免后台仍在执行而外层已退出。
 **auth 独立库**的 schema 初始化（``init_auth_db``）按「进程=库边界」由 auth 进程自持，
 已归 ``auth.db.init``；本模块只负责业务库，不触达 auth 库。
-两条迁移链的锁按库分 key，通用实现在 ``core.db.migration_lock``。
+两条迁移链各自在所属仓库持有锁实现，按库分 key。
 """
 
-import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, ProgrammingError
 
 from app.db.migration_lock import (
     acquire_migration_lock,
     release_migration_lock,
 )
+from app.db.migration_runner import run_upgrade
 from app.db.shared_objects import ensure_shared_objects
 
 logger = logging.getLogger("lkm.init_db")
@@ -38,7 +38,7 @@ _ONLINE_DDL_TABLES = frozenset(
 _ONLINE_DDL_MIN_BYTES = 64 * 1024 * 1024
 
 #: schema 就绪后需执行的幂等 seed 步骤（``async (db) -> int``，返回插入行数）。
-#: 由各顶层包 bootstrap 登记（如 ``app.bootstrap`` 登记 seed_rbac）——core 因而不知道
+#: 由各顶层包 bootstrap 登记——core 因而不知道
 #: 任何业务 seed 模块名。
 _SEED_STEPS: list[Callable[[Any], Awaitable[int]]] = []
 
@@ -73,6 +73,58 @@ def _run_upgrade() -> None:
     # 迁移沿用 env.py 的 sqlalchemy.url（来自 settings），不在此覆盖。
     cfg = Config(str(repo_root / "alembic.ini"))
     command.upgrade(cfg, "head")
+
+
+def _alembic_head() -> str | None:
+    """返回业务迁移链的当前 head（找不到 alembic.ini 时返回 None）。"""
+    from pathlib import Path
+
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    candidates = (Path.cwd(), Path(__file__).resolve().parent.parent.parent)
+    repo_root = next((p for p in candidates if (p / "alembic.ini").is_file()), None)
+    if repo_root is None:
+        return None
+    return ScriptDirectory.from_config(
+        Config(str(repo_root / "alembic.ini"))
+    ).get_current_head()
+
+
+async def _schema_revision() -> str | None:
+    """读取库里的 alembic_version；表不存在视为未迁移。"""
+    from sqlalchemy import text
+
+    from app.db.session import get_async_engine
+
+    engine = get_async_engine()
+    if engine is None:
+        return None
+    async with engine.connect() as conn:
+        try:
+            result = await conn.execute(text("SELECT version_num FROM alembic_version"))
+        except ProgrammingError as exc:
+            sqlstate = getattr(getattr(exc, "orig", None), "sqlstate", None)
+            if sqlstate == "42P01":
+                return None
+            raise
+        return result.scalar_one_or_none()
+
+
+async def _verify_schema_ready() -> None:
+    """多副本模式：只确认 schema 已由迁移 Job 推进到 head，不执行任何 DDL/seed。"""
+    from app.config import settings
+
+    if not settings.use_alembic:
+        raise RuntimeError(
+            "LKM_MIGRATE_ON_START=false requires LKM_USE_ALEMBIC=true"
+        )
+    revision = await _schema_revision()
+    head = _alembic_head()
+    if revision is None or head is None or revision != head:
+        raise RuntimeError(
+            f"database schema revision {revision!r} != head {head!r}; run the migrate Job"
+        )
 
 
 def _sync_additive_schema(conn: Any) -> list[str]:
@@ -132,6 +184,12 @@ def _sync_additive_schema(conn: Any) -> list[str]:
         for col in table.columns:
             if col.name in have_cols:
                 continue
+            required = table.info.get("required_migration_columns", {})
+            if col.name in required:
+                raise RuntimeError(
+                    f"{table.name}.{col.name} requires explicit migration "
+                    f"{required[col.name]}; run the migrate CLI before startup"
+                )
             if large_existing:
                 raise RuntimeError(
                     f"大表 {table.name} 缺少列 {col.name}；请先用 "
@@ -504,6 +562,10 @@ async def _init_db_schema() -> None:
     """:func:`init_db` 的实际建表/迁移体；成败由 init_db 记录进 ``_db_initialized``。"""
     from app.config import settings
 
+    if not settings.migrate_on_start:
+        await _verify_schema_ready()
+        return
+
     if not settings.use_alembic:
         if settings.is_production:
             # 生产走 create_all 是**刻意的默认**（新库零维护），但必须让日志说清楚：
@@ -522,7 +584,7 @@ async def _init_db_schema() -> None:
         return
     held = await acquire_migration_lock(_MIGRATION_LOCK_KEY)
     try:
-        await asyncio.to_thread(_run_upgrade)
+        await run_upgrade(_run_upgrade)
         # cagg 在迁移事务内建不了（0004 docstring），迁移跑完后在此补装配
         await _ensure_caggs_after_migration()
         await _seed_base_data()

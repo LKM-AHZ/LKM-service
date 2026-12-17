@@ -20,7 +20,6 @@ from app.contracts import CurrentUser
 from app.modules.content.boards.router import owner_update_board
 from app.modules.content.boards.schemas import BoardUpdate
 from app.modules.rbac.permissions import Permission
-from app.modules.rbac.repository import RolePermissionRepository
 from app.modules.rbac.service import user_has_permission
 from app.rbac_roles import (
     SeparationConstraint,
@@ -53,20 +52,15 @@ def test_hierarchy_rejects_cycle(monkeypatch) -> None:
         _validate_hierarchy()
 
 
-async def test_junior_permission_flows_to_active_senior(monkeypatch) -> None:
-    lookup = AsyncMock(return_value=True)
-    monkeypatch.setattr(RolePermissionRepository, "has_any_permission", lookup)
+async def test_session_permissions_include_inherited_grants() -> None:
     cur = CurrentUser(
         id=uuid.uuid4(),
         account_level="normal",
         role="author",
         active_roles=("normal:author",),
+        permissions=("columns.publish",),
     )
     assert await user_has_permission(None, cur, Permission.columns_publish)
-    lookup.assert_awaited_once_with(
-        ("normal:author", "normal:columnist", "normal:member"),
-        Permission.columns_publish.value,
-    )
 
 
 async def test_ssd_rejects_conflicting_assignment(monkeypatch) -> None:

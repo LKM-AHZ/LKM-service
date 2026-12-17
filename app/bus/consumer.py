@@ -178,6 +178,12 @@ def _receive_loop(
                         sub.name,
                     )
                     break
+                if stop.is_set():
+                    # receive can complete after TERM. Leave that delivery for
+                    # another replica instead of starting new application work.
+                    with suppress(Exception):
+                        consumer.negative_acknowledge(msg)
+                    break
                 _handle_message(consumer, msg, handler, loop, sub.name)
         finally:
             with suppress(Exception):
@@ -185,6 +191,28 @@ def _receive_loop(
             logger.info("pulsar 订阅已停止 subscription=%s", sub.name)
         if stop.wait(_CONSUMER_RETRY_S):
             return
+
+
+async def _stop_receiver(
+    thread: threading.Thread,
+    stop: threading.Event,
+    active: set[asyncio.Task[Any]],
+) -> None:
+    stop.set()
+    await asyncio.to_thread(thread.join, settings.worker_shutdown_timeout_s)
+    # A bridge Future may have timed out before its async handler's finally
+    # blocks finished. Wait for those too before the worker disposes its pools.
+    pending = tuple(active)
+    if pending:
+        logger.warning("Pulsar receiver stopped; cancelling unfinished handlers")
+        for task in pending:
+            if not task.cancelling():
+                task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+    if thread.is_alive():
+        await asyncio.to_thread(thread.join, 5.0)
+        if thread.is_alive():
+            logger.warning("Pulsar receiver still closing after handler drain")
 
 
 async def run_subscription(
@@ -210,9 +238,22 @@ async def run_subscription(
         return
     loop = asyncio.get_running_loop()
     stop = threading.Event()
+    active: set[asyncio.Task[Any]] = set()
+
+    async def tracked_handler(payload: dict[str, Any], meta: MessageMeta) -> None:
+        if stop.is_set():
+            raise asyncio.CancelledError
+        task = asyncio.current_task()
+        assert task is not None
+        active.add(task)
+        try:
+            await handler(payload, meta)
+        finally:
+            active.discard(task)
+
     thread = threading.Thread(
         target=_receive_loop,
-        args=(sub, handler, loop, stop),
+        args=(sub, tracked_handler, loop, stop),
         name=f"pulsar-{name}",
         daemon=True,
     )
@@ -223,4 +264,11 @@ async def run_subscription(
         raise
     finally:
         stop.set()
-        await asyncio.to_thread(thread.join, 5.0)
+        cleanup = asyncio.create_task(_stop_receiver(thread, stop, active))
+        while True:
+            try:
+                await asyncio.shield(cleanup)
+                break
+            except asyncio.CancelledError:
+                if cleanup.done():
+                    raise

@@ -8,6 +8,7 @@ feed ↔ interaction 本就是双向依赖，走端口后双方都只依赖 core
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -81,6 +82,18 @@ async def is_muted(
 ) -> bool:
     """``user_id`` 是否静音了 ``target_id``。"""
     return await get("interaction_read").is_muted(db, user_id, target_id)
+
+
+async def list_ids_hiding_actor(
+    db: AsyncSession, *, actor_id: uuid.UUID, candidate_ids: Sequence[uuid.UUID]
+) -> set[uuid.UUID]:
+    """``candidate_ids`` 中不该收到 ``actor_id`` 内容的 id（block 双向 ∪ 候选者 mute）。
+
+    等价于对每个候选者调用 ``is_blocked_either_direction`` ∪ ``is_muted``，但只查一次。
+    """
+    return await get("interaction_read").list_ids_hiding_actor(
+        db, actor_id=actor_id, candidate_ids=candidate_ids
+    )
 
 
 async def list_subscription_user_ids(

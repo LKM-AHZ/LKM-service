@@ -24,16 +24,16 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.modules.columns.column_models import (
-    ColumnApplicationStatus,
-    ColumnPostStatus,
-    ColumnStatus,
-)
 from app.db.base import (  # 注意是 db.base 不是 db.models
     Base,
     UTCDateTime,
     UUIDPrimaryKeyMixin,
     now_iso,
+)
+from app.modules.columns.column_models import (
+    ColumnApplicationStatus,
+    ColumnPostStatus,
+    ColumnStatus,
 )
 
 

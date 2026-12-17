@@ -251,7 +251,7 @@ async def test_cors_not_mounted_in_production(monkeypatch: pytest.MonkeyPatch) -
     app = _make_app()
     installed = {cls for cls, _args, _kw in app.user_middleware}
     assert middleware.CORSMiddleware not in installed
-    assert middleware.TrustedHostMiddleware in installed
+    assert middleware.MetricsPathTrustedHostMiddleware in installed
     assert middleware.SecurityHeadersMiddleware in installed
 
     # 即便显式配了来源，生产也不应回任何 CORS 头
@@ -306,7 +306,7 @@ def test_monolith_and_auth_apps_install_security_middleware() -> None:
     for application, mw in ((app.main.app, app_mw), (auth.main.app, auth_mw)):
         installed = {cls for cls, _args, _kw in application.user_middleware}
         # 拆仓后两侧各持一份中间件类，不能跨包比对类对象。
-        assert mw.TrustedHostMiddleware in installed
+        assert mw.MetricsPathTrustedHostMiddleware in installed
         assert mw.SecurityHeadersMiddleware in installed
         assert (mw.CORSMiddleware in installed) is (not settings.is_production)
 

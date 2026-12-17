@@ -10,8 +10,8 @@ from pydantic import (
     model_validator,
 )
 
-from app.modules.files.models import FileClassification
 from app.common import parse_tags
+from app.modules.files.models import FileClassification
 
 
 class FileCreate(BaseModel):
@@ -23,11 +23,20 @@ class FileCreate(BaseModel):
     classification: FileClassification = FileClassification.PUBLIC
     project_id: uuid.UUID | None = None
     version_of: uuid.UUID | None = None
+    chat_room_id: str | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("tags", mode="before")
     @classmethod
     def _normalize_tags(cls, v: object) -> list[str]:
         return parse_tags(v)
+
+    @model_validator(mode="after")
+    def _chat_upload(self) -> "FileCreate":
+        if self.chat_room_id and (self.version_of or self.project_id):
+            raise ValueError(
+                "Chat attachments cannot be library versions/project files"
+            )
+        return self
 
 
 class FileInfo(BaseModel):
@@ -55,6 +64,9 @@ class FileInfo(BaseModel):
     root_file_id: uuid.UUID | None = None
     archive_state: str = "active"
     backed_up_at: datetime.datetime | None = None
+    chat_room_id: str | None = None
+    expires_at: datetime.datetime | None = None
+    library_file_id: uuid.UUID | None = None
 
     @field_validator("tags", mode="before")
     @classmethod

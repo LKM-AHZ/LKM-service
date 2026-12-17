@@ -293,7 +293,7 @@ async def test_article_comment_subtree_soft_deleted(db: DB) -> None:
 
 
 async def test_blog_comment_subtree_soft_deleted(db: DB) -> None:
-    series = BlogSeries(owner_id=uuid.uuid4(), repo_name="r", title="t")
+    series = BlogSeries(owner_id=uuid.uuid4(), slug="r", title="t")
     db.add(series)
     await db.flush()
 

@@ -82,6 +82,7 @@ class NotificationToken(UUIDPrimaryKeyMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     token: Mapped[str] = mapped_column(String(255), nullable=False)
     platform: Mapped[str] = mapped_column(String(20), nullable=False, default="web")
+    device_id: Mapped[str | None] = mapped_column(String(128))
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )

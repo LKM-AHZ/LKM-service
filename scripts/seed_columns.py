@@ -12,11 +12,11 @@ from typing import TypedDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.base import now_iso
+from app.db.session import new_worker_session as new_session
 from app.modules.columns.column_models import ColumnPostStatus, ColumnStatus
 from app.modules.columns.models import Column, ColumnApplication, ColumnPost
 from app.modules.content.models import Board
-from app.db.base import now_iso
-from app.db.session import new_worker_session as new_session
 from app.ports.users import ensure_demo_user
 
 _SEED_AUTHOR_USERNAME = "column_seed_author"

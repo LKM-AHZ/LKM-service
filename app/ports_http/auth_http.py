@@ -54,7 +54,7 @@ _P = {
     "snapshot_count_active": "/auth/internal/users/count-active",
     "snapshot_count_by_day": "/auth/internal/users/count-by-day",
     "chat_search": "/auth/internal/chat/users/search",
-    "chat_by_tinode_uids": "/auth/internal/chat/profiles/by-tinode-uids",
+    "chat_by_chat_uids": "/auth/internal/chat/profiles/by-chat-uids",
     "chat_by_user_ids": "/auth/internal/chat/profiles/by-user-ids",
     "chat_resolve_uids": "/auth/internal/chat/resolve-uids",
     "chat_ban_get": "/auth/internal/chat/bans/{user_id}",

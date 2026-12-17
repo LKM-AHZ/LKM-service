@@ -11,6 +11,7 @@ from sqlalchemy import engine_from_config, pool
 
 from alembic import context
 from app.config import settings
+from app.db.advisory_lock import MIGRATION_KEY, migration_guard
 
 # Alembic Config object
 config = context.config
@@ -107,7 +108,7 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
 
-    with connectable.connect() as connection:
+    with connectable.connect() as connection, migration_guard(connection, key=MIGRATION_KEY):
         context.configure(
             connection=connection,
             target_metadata=target_metadata,

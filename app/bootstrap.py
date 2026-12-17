@@ -142,7 +142,19 @@ class _ReportsWriterImpl:
 
 
 class _NotificationWriterImpl:
-    """``core.ports.notification`` 的实现：转发到 notification 域。"""
+    """Notification writes and opaque push-device dispatch."""
+
+    async def list_push_devices(self, db: Any, user_id: uuid.UUID) -> Any:
+        from app.modules.notification.push_service import list_push_devices
+        return await list_push_devices(db, user_id)
+
+    async def list_push_devices_for_users(self, db: Any, user_ids: Any) -> Any:
+        from app.modules.notification.push_service import list_push_devices_for_users
+        return await list_push_devices_for_users(db, user_ids)
+
+    async def send_chat_push_many(self, db: Any, devices: Any, payload: dict[str, Any]) -> Any:
+        from app.modules.notification.push_service import send_chat_push_many
+        return await send_chat_push_many(db, devices, payload)
 
     def type_value(self, name: str) -> str:
         from app.modules.notification.service import NotificationType
@@ -429,6 +441,15 @@ class _InteractionReadImpl:
         from app.modules.interaction.read_api import is_muted
 
         return await is_muted(db, user_id, target_id)
+
+    async def list_ids_hiding_actor(
+        self, db: AsyncSession, *, actor_id: uuid.UUID, candidate_ids: Any
+    ) -> Any:
+        from app.modules.interaction.read_api import list_ids_hiding_actor
+
+        return await list_ids_hiding_actor(
+            db, actor_id=actor_id, candidate_ids=candidate_ids
+        )
 
     async def list_subscription_user_ids(
         self, db: AsyncSession, targets: list[tuple[str, str]]
@@ -871,7 +892,7 @@ def register() -> None:
         return
 
     from app import ports, task_registry
-    from app.db import init_db, model_registry
+    from app.db import model_registry
 
     for path in APP_MODEL_MODULES:
         model_registry.register_module(path)
@@ -882,11 +903,6 @@ def register() -> None:
     from app.modules import registry as _modules
 
     _modules.load_errors()
-
-    # schema 就绪后种 RBAC 默认权限（原 core.db.init_db 直连业务 seed，改为登记）
-    from app.modules.rbac.seed import seed_rbac
-
-    init_db.register_seed_step(seed_rbac)  # type: ignore[arg-type]
 
     ports.install("content_stats", _ContentStatsImpl())
     ports.install("reports_writer", _ReportsWriterImpl())
@@ -904,6 +920,9 @@ def register() -> None:
     ports.install("blog_api", _BlogApiImpl())
     ports.install("columns_api", _ColumnsApiImpl())
     ports.install("qa_read", _QaReadImpl())
+    from app.modules.chat import read_api as chat_read_api
+
+    ports.install("chat_access", chat_read_api)
     ports.install("files_read", _FilesReadImpl())
     ports.install("points_writer", _PointsWriterImpl())
     ports.install("points_reader", _PointsReaderImpl())
