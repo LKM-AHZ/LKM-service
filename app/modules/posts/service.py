@@ -14,6 +14,7 @@ from typing import Any
 
 import httpx
 from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +27,7 @@ from app.modules.posts.models import (
     SUB_KIND_CATEGORY,
     SUB_KIND_COLLECTION,
     SUB_KIND_TAG,
+    VISIBILITY_PUBLIC,
     DiscoverySignal,
     Post,
     PostBookmark,
@@ -36,10 +38,12 @@ from app.modules.posts.models import (
     PostFeatured,
     PostReaction,
     PostSubscription,
+    PostWatchPreference,
 )
 from app.modules.posts.schemas import (
     BatchVisibility,
     ReplyCreate,
+    WatchUpdate,
 )
 from app.modules.publisher.models import (
     ROLE_OWNER,
@@ -54,6 +58,7 @@ from app.modules.publisher.service import (
     require_role,
 )
 from app.ports import files as files_port
+from app.ports import notification as notification_port
 from app.ports.snapshot import get_user_snapshot_batch
 from app.secrets import reveal
 
@@ -870,6 +875,7 @@ async def create_post(
     db.add(row)
     await db.flush()
     await attach_collections(db, publisher, row, payload.collection_ids)
+    await _notify_post_links(db, row, account_id)
     await db.commit()
     return row
 
@@ -884,14 +890,13 @@ async def update_post(
     await require_author(db, post, account_id)
     _apply_payload(post, payload, creating=False)
     post.edited_at = now_iso()
-    if post.drafted_at is not None and post.published_at is None:
-        pass
     await attach_collections(
         db,
         await get_publisher(db, str(post.publisher_id)),
         post,
         getattr(payload, "collection_ids", None),
     )
+    await notify_watchers(db, post, account_id, "edits")
     await db.commit()
     return post
 
@@ -904,12 +909,11 @@ async def delete_post(
     await db.commit()
 
 
-async def publish_post(
-    db: AsyncSession, *, account_id: uuid.UUID, post: Post
-) -> Post:
+async def publish_post(db: AsyncSession, *, account_id: uuid.UUID, post: Post) -> Post:
     await require_author(db, post, account_id)
     post.drafted_at = None
     post.published_at = now_iso()
+    await _notify_post_links(db, post, account_id)
     await db.commit()
     return post
 
@@ -960,6 +964,7 @@ async def reply_to_post(
     )
     db.add(row)
     await db.flush()
+    await _notify_post_links(db, row, account_id)
     await db.commit()
     return row
 
@@ -1171,6 +1176,7 @@ async def add_reaction(
             PostReaction.symbol == symbol,
         )
     )
+    inserted = False
     if row is None:
         row = PostReaction(
             post_id=post.id,
@@ -1181,6 +1187,7 @@ async def add_reaction(
         db.add(row)
         try:
             await db.flush()
+            inserted = True
         except IntegrityError:
             await db.rollback()
             row = await db.scalar(
@@ -1192,6 +1199,8 @@ async def add_reaction(
             )
             if row is None:
                 raise
+    if inserted:
+        await notify_watchers(db, post, account_id, "reactions")
     await db.commit()
     return row
 
@@ -1994,19 +2003,130 @@ async def my_drafts(db: AsyncSession, account_id: uuid.UUID) -> list[Post]:
     return list(rows)
 
 
-def default_watch_preferences() -> list[dict[str, Any]]:
-    """帖子关注偏好在 LKM 侧尚无通知来源，返回默认值（desktop 设置页可读）。"""
+WATCH_SOURCES = ("bookmark", "reaction", "reply")
+WATCH_EVENTS = ("reactions", "replies", "chains", "forwards", "edits")
+
+
+async def watch_preferences(
+    db: AsyncSession, account_id: uuid.UUID
+) -> list[dict[str, Any]]:
+    rows = (
+        await db.scalars(
+            select(PostWatchPreference).where(
+                PostWatchPreference.account_id == account_id
+            ).execution_options(populate_existing=True)
+        )
+    ).all()
+    by_source = {row.source: row for row in rows}
     return [
         {
             "source": source,
-            "notify_reactions": True,
-            "notify_replies": True,
-            "notify_chains": True,
-            "notify_forwards": True,
-            "notify_edits": True,
+            **{
+                f"notify_{event}": getattr(
+                    by_source.get(source), f"notify_{event}", True
+                )
+                for event in WATCH_EVENTS
+            },
         }
-        for source in ("bookmarks", "reactions", "replies")
+        for source in WATCH_SOURCES
     ]
+
+
+async def update_watch_preferences(
+    db: AsyncSession, account_id: uuid.UUID, payload: WatchUpdate
+) -> list[dict[str, Any]]:
+    for source in WATCH_SOURCES:
+        filters = getattr(payload, source)
+        if filters is None:
+            continue
+        values = {f"notify_{key}": value for key, value in filters.model_dump().items()}
+        stmt = insert(PostWatchPreference).values(
+            account_id=account_id, source=source, **values
+        )
+        await db.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[
+                    PostWatchPreference.account_id,
+                    PostWatchPreference.source,
+                ],
+                set_=values,
+            )
+        )
+    await db.commit()
+    return await watch_preferences(db, account_id)
+
+
+async def notify_watchers(
+    db: AsyncSession, post: Post, actor_id: uuid.UUID, event: str
+) -> None:
+    """每个命中的来源独立授权；任一开启即通知一次，排除操作者和不可见帖子。"""
+    if (
+        post.deleted_at is not None
+        or post.drafted_at is not None
+        or post.published_at is None
+        or post.visibility != VISIBILITY_PUBLIC
+        or post.published_at > now_iso()
+    ):
+        return
+    sources = {
+        "bookmark": select(PostBookmark.account_id).where(
+            PostBookmark.post_id == post.id
+        ),
+        "reaction": select(PostReaction.account_id).where(
+            PostReaction.post_id == post.id
+        ),
+        "reply": select(Post.account_id).where(
+            Post.replied_post_id == post.id,
+            Post.deleted_at.is_(None),
+            Post.drafted_at.is_(None),
+            Post.published_at.is_not(None),
+        ),
+    }
+    recipients: set[uuid.UUID] = set()
+    flag = getattr(PostWatchPreference, f"notify_{event}")
+    for source, stmt in sources.items():
+        candidates = stmt.subquery()
+        rows = await db.scalars(
+            select(candidates.c.account_id)
+            .outerjoin(
+                PostWatchPreference,
+                (PostWatchPreference.account_id == candidates.c.account_id)
+                & (PostWatchPreference.source == source),
+            )
+            .where(or_(flag.is_(None), flag.is_(True)))
+        )
+        recipients.update(rows)
+    recipients.discard(actor_id)
+    for user_id in sorted(recipients):
+        await notification_port.create_and_dispatch(
+            db,
+            user_id=user_id,
+            type=notification_port.type_value("POST_WATCH_ACTIVITY"),
+            actor_id=actor_id,
+            target_id=post.id,
+            payload={
+                "post_id": str(post.id),
+                "actor_id": str(actor_id),
+                "url": f"/posts/{post.id}",
+                "title": post.title or "帖子有新动态",
+                "event": event,
+            },
+        )
+
+
+async def _notify_post_links(db: AsyncSession, post: Post, actor_id: uuid.UUID) -> None:
+    if (post.drafted_at is not None or post.published_at is None
+        or post.visibility != VISIBILITY_PUBLIC or post.published_at > now_iso()):
+        return
+    for parent_id, event in (
+        (post.replied_post_id, "replies"),
+        (post.chained_post_id, "chains"),
+        (post.forwarded_post_id, "forwards"),
+    ):
+        if parent_id is not None:
+            parent = await db.get(Post, parent_id)
+            if parent is not None:
+                await notify_watchers(db, parent, actor_id, event)
 
 
 async def publisher_subscription_post_stats(

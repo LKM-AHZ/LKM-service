@@ -335,3 +335,43 @@ async def test_domains_and_tags(
         headers=_h(alice),
     )
     assert released.json()["owner_publisher_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_subscription_read_status_tracks_published_posts(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    import datetime
+
+    from app.db.base import now_iso
+
+    alice = await _user(auth_db, "alice")
+    bob = await _user(auth_db, "bob")
+    publisher = await _create_publisher(client, alice)
+    path = "/api/v1/sphere/publishers/alicepub/subscription/read-status"
+    assert (await client.get(path, headers=_h(bob))).status_code == 404
+    await client.post("/api/v1/sphere/publishers/alicepub/subscribe", headers=_h(bob))
+    empty = (await client.get(path, headers=_h(bob))).json()
+    assert empty["latest_content_at"] is None
+    assert empty["has_new_content"] is False
+    published_at = now_iso() - datetime.timedelta(minutes=1)
+    db.add_all([
+        Post(publisher_id=uuid.UUID(publisher["id"]), account_id=alice.id,
+             content="published", published_at=published_at),
+        Post(publisher_id=uuid.UUID(publisher["id"]), account_id=alice.id,
+             content="draft", drafted_at=now_iso()),
+        Post(publisher_id=uuid.UUID(publisher["id"]), account_id=alice.id,
+             content="deleted", published_at=now_iso(), deleted_at=now_iso()),
+    ])
+    await db.flush()
+    unread = (await client.get(path, headers=_h(bob))).json()
+    assert unread["has_new_content"] is True
+    assert datetime.datetime.fromisoformat(unread["latest_content_at"]) == published_at
+    read = await client.put(path, headers=_h(bob), json={})
+    assert read.status_code == 200, read.text
+    assert read.json()["has_new_content"] is False
+    assert (await client.get(path, headers=_h(bob))).json()["has_new_content"] is False
+    old = (published_at - datetime.timedelta(minutes=1)).isoformat()
+    assert (await client.put(path, headers=_h(bob), json={"last_read_at": old})).json()["has_new_content"] is True
+    await client.post("/api/v1/sphere/publishers/alicepub/unsubscribe", headers=_h(bob))
+    assert (await client.get(path, headers=_h(bob))).status_code == 404

@@ -142,6 +142,12 @@ EVENT_CONTRACTS: dict[str, EventContract] = {
         ),
         # ---- 业务事件 ----
         EventContract(
+            "deliver_notification",
+            (RKEY_NOTIFY,),
+            (Arg("notification_id", "str"),),
+            note="已落库站内信 → notify worker 实时投递",
+        ),
+        EventContract(
             "notify_upload",
             (RKEY_NOTIFY,),
             (Arg("upload_id", "str"),),

@@ -322,3 +322,12 @@ class DevelopApp(UUIDPrimaryKeyMixin, Base):
     updated_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=_created, onupdate=_created
     )
+
+
+class LandingAsset(UUIDPrimaryKeyMixin, Base):
+    """运营配置的启动素材，配置内容只经 LandingAssetIn 验证写入。"""
+
+    __tablename__ = "landing_assets"
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

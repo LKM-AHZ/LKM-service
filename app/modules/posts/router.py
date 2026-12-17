@@ -152,19 +152,18 @@ async def bookmarked_posts(
 @router.get("/posts/watch")
 async def get_watch(
     cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    del cur
-    return service.default_watch_preferences()
+    return await service.watch_preferences(db, cur.id)
 
 
 @router.put("/posts/watch")
 async def put_watch(
     payload: WatchUpdate,
     cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
 ) -> list[dict[str, Any]]:
-    """通知偏好暂无后端事件来源：接受写入并返回当前默认值。"""
-    del payload, cur
-    return service.default_watch_preferences()
+    return await service.update_watch_preferences(db, cur.id, payload)
 
 
 @router.post("/posts/batch/delete")

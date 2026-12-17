@@ -753,8 +753,7 @@ async def scan_tag(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    del cur
-    return await service.scan_tag(db, tag_id, str(request.base_url))
+    return await service.scan_tag(db, tag_id, str(request.base_url), cur.id)
 
 
 @router.patch("/stargate/nfc/tags/{tag_id}")
@@ -795,11 +794,10 @@ async def scan_by_params(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    del cur
     value = uid or tag
     if not value:
         raise BizError(CommonErr.INVALID_INPUT, "uid required")
-    return await service.scan_by_uid(db, value, str(request.base_url))
+    return await service.scan_by_uid(db, value, str(request.base_url), cur.id)
 
 
 @router.post("/stargate/admin/nfc/tags")

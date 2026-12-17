@@ -156,6 +156,11 @@ class _NotificationWriterImpl:
         from app.modules.notification.push_service import send_chat_push_many
         return await send_chat_push_many(db, devices, payload)
 
+    async def create_and_dispatch(self, db: AsyncSession, **kwargs: Any) -> Any:
+        from app.modules.notification.service import create_and_dispatch
+
+        return await create_and_dispatch(db, **kwargs)
+
     def type_value(self, name: str) -> str:
         from app.modules.notification.service import NotificationType
 
@@ -406,6 +411,11 @@ class _InteractionReadImpl:
         from app.modules.interaction.service import list_board_follower_ids
 
         return await list_board_follower_ids(db, board_id, limit=limit)
+
+    async def list_friends(self, db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
+        from app.modules.interaction.friends_service import list_friends
+
+        return await list_friends(db, user_id)
 
     async def get_blocked_ids(
         self, db: AsyncSession, user_id: uuid.UUID

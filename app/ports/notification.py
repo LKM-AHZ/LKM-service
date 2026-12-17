@@ -1,11 +1,10 @@
 """
 站内信写入口（端口）。
 
-目前唯一跨域消费者是 admin 的每日待办摘要：它要给每个管理员落一条 ``review_digest``
-通知。通知类型是**落库值**（写进 DB、被偏好接口白名单消费），因此类型枚举的单一事实源
-必须留在 notification 域——admin 只按名字取值，不复制字面量。
+业务域通过此端口创建站内信，或将实时推送与站内信放入同一事务。
+通知类型是落库值，也被偏好接口白名单使用，因此类型枚举由 notification 域维护。
 
-为什么不让 admin 直接写 ``notifications`` 表：聚合去重（同 actor+target 窗口内合并）、
+业务域不直接写 ``notifications`` 表：聚合去重（同 actor+target 窗口内合并）、
 偏好开关、负载结构都由 notification 域持有，跨域复制这些规则必然漂移。
 """
 
@@ -74,3 +73,8 @@ async def send_chat_push_many(
     credential read per device.
     """
     return await get("notification_writer").send_chat_push_many(db, devices, payload)
+
+
+async def create_and_dispatch(db: AsyncSession, **kwargs: Any) -> Any:
+    """站内信与实时投递 outbox 在调用方同一事务落库。"""
+    return await get("notification_writer").create_and_dispatch(db, **kwargs)

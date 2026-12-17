@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.contracts import CurrentUser, UserSnapshot
+from app.ports import interaction as interaction_port
 from app.db.base import now_iso
 from app.err import BizError, CommonErr
 from app.modules.accounts.models import (
@@ -1031,7 +1032,7 @@ async def _tag_by_id(db: AsyncSession, tag_id: str) -> AccountNfcTag | None:
 
 
 async def scan_result(
-    db: AsyncSession, tag: AccountNfcTag, base_url: str
+    db: AsyncSession, tag: AccountNfcTag, base_url: str, viewer_id: uuid.UUID | None = None
 ) -> dict[str, Any]:
     tag.last_seen_at = now_iso()
     await db.flush()
@@ -1048,25 +1049,26 @@ async def scan_result(
     return {
         "id": str(tag.id),
         "account": account,
-        "is_friend": False,
+        "is_friend": tag.owner_id in await interaction_port.list_friends(db, viewer_id)
+        if viewer_id is not None and tag.owner_id is not None else False,
         "is_claimed": tag.owner_id is not None,
         "actions": [] if tag.owner_id is not None else ["claim"],
     }
 
 
 async def scan_tag(
-    db: AsyncSession, tag_id: str, base_url: str
+    db: AsyncSession, tag_id: str, base_url: str, viewer_id: uuid.UUID | None = None
 ) -> dict[str, Any]:
     row = await _tag_by_id(db, tag_id)
     if row is None:
         raise BizError(CommonErr.NOT_FOUND, "tag not found")
     if not row.is_active:
         raise BizError(CommonErr.INVALID_INPUT, "tag inactive")
-    return await scan_result(db, row, base_url)
+    return await scan_result(db, row, base_url, viewer_id)
 
 
 async def scan_by_uid(
-    db: AsyncSession, uid: str, base_url: str
+    db: AsyncSession, uid: str, base_url: str, viewer_id: uuid.UUID | None = None
 ) -> dict[str, Any]:
     row = await db.scalar(
         select(AccountNfcTag).where(
@@ -1075,7 +1077,7 @@ async def scan_by_uid(
     )
     if row is None:
         raise BizError(CommonErr.NOT_FOUND, "tag not found")
-    return await scan_result(db, row, base_url)
+    return await scan_result(db, row, base_url, viewer_id)
 
 
 async def register_tag(

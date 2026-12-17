@@ -112,6 +112,10 @@ def should_publish_no_host_ports_for_bot() -> None:
     assert not svc.get("expose")
 
 
+def should_prevent_bot_from_gaining_new_privileges() -> None:
+    assert "no-new-privileges:true" in _services()["lkmbot"]["security_opt"]
+
+
 def should_never_mount_docker_sock_into_bot() -> None:
     """docker.sock 只给 shipyard；bot 本体拿到了就等于把宿主 root 交给模型插件。"""
     mounts = [str(m) for m in _services()["lkmbot"]["volumes"]]

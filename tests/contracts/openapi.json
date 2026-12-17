@@ -1411,6 +1411,19 @@
         "title": "AffiliationResultIn",
         "type": "object"
       },
+      "AnnouncementIn": {
+        "description": "群公告；空串等同撤下。长度上限由服务端再校验一次。",
+        "properties": {
+          "announcement": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Announcement",
+            "type": "string"
+          }
+        },
+        "title": "AnnouncementIn",
+        "type": "object"
+      },
       "AnswerCreate": {
         "properties": {
           "content": {
@@ -7708,6 +7721,19 @@
             "title": "Category Id",
             "type": "string"
           },
+          "chat_room_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Room Id"
+          },
           "classification": {
             "$ref": "#/components/schemas/FileClassification",
             "default": "public"
@@ -11677,6 +11703,19 @@
             "title": "Category Id",
             "type": "string"
           },
+          "chat_room_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Room Id"
+          },
           "classification": {
             "$ref": "#/components/schemas/FileClassification",
             "default": "public"
@@ -11765,6 +11804,17 @@
             "title": "Category Name",
             "type": "string"
           },
+          "chat_room_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Room Id"
+          },
           "classification": {
             "$ref": "#/components/schemas/FileClassification",
             "default": "public"
@@ -11793,10 +11843,34 @@
             "title": "Download Count",
             "type": "integer"
           },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "library_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library File Id"
           },
           "mime_type": {
             "title": "Mime Type",
@@ -13281,6 +13355,21 @@
         "title": "MemberOut",
         "type": "object"
       },
+      "MemberRoleIn": {
+        "description": "升降级管理员；群主只能经转让产生，不在可直接任命的取值里。",
+        "properties": {
+          "role": {
+            "pattern": "^(admin|member)$",
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "MemberRoleIn",
+        "type": "object"
+      },
       "MemberRoleUpdate": {
         "properties": {
           "role": {
@@ -13411,6 +13500,20 @@
           "next_steps"
         ],
         "title": "ModuleStatus",
+        "type": "object"
+      },
+      "MuteAllIn": {
+        "description": "全员禁言开关。",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "MuteAllIn",
         "type": "object"
       },
       "MuteToggle": {
@@ -28305,6 +28408,87 @@
         ]
       }
     },
+    "/api/v1/chat/rooms/search": {
+      "get": {
+        "operationId": "search_rooms_api_v1_chat_rooms_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Take",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Rooms",
+        "tags": [
+          "chat-messages"
+        ]
+      }
+    },
     "/api/v1/chat/rooms/{room_id}": {
       "delete": {
         "operationId": "delete_room_api_v1_chat_rooms__room_id__delete",
@@ -28496,6 +28680,72 @@
           }
         },
         "summary": "Patch Room",
+        "tags": [
+          "chat-messages"
+        ]
+      }
+    },
+    "/api/v1/chat/rooms/{room_id}/announcement": {
+      "put": {
+        "operationId": "set_announcement_api_v1_chat_rooms__room_id__announcement_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnouncementIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Announcement",
         "tags": [
           "chat-messages"
         ]
@@ -28851,6 +29101,29 @@
             }
           },
           {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Take",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "Authorization",
             "required": false,
@@ -29178,6 +29451,81 @@
         ]
       }
     },
+    "/api/v1/chat/rooms/{room_id}/members/{account_id}/role": {
+      "patch": {
+        "operationId": "set_member_role_api_v1_chat_rooms__room_id__members__account_id__role_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberRoleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Member Role",
+        "tags": [
+          "chat-messages"
+        ]
+      }
+    },
     "/api/v1/chat/rooms/{room_id}/members/{account_id}/state": {
       "patch": {
         "operationId": "patch_member_state_api_v1_chat_rooms__room_id__members__account_id__state_patch",
@@ -29400,6 +29748,83 @@
         "summary": "Set Timeout",
         "tags": [
           "chat"
+        ]
+      }
+    },
+    "/api/v1/chat/rooms/{room_id}/members/{account_id}/transfer": {
+      "post": {
+        "operationId": "transfer_ownership_api_v1_chat_rooms__room_id__members__account_id__transfer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transfer Ownership",
+        "tags": [
+          "chat-messages"
         ]
       }
     },
@@ -29690,6 +30115,72 @@
         "summary": "Enable Mls",
         "tags": [
           "chat"
+        ]
+      }
+    },
+    "/api/v1/chat/rooms/{room_id}/mute-all": {
+      "put": {
+        "operationId": "set_mute_all_api_v1_chat_rooms__room_id__mute_all_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MuteAllIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Mute All",
+        "tags": [
+          "chat-messages"
         ]
       }
     },
@@ -35775,6 +36266,40 @@
           },
           {
             "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mime_prefix",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mime Prefix"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -36497,6 +37022,77 @@
           }
         },
         "summary": "Review Uploaded File",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/api/v1/files/{file_id}/share-to-library": {
+      "post": {
+        "operationId": "share_to_library_api_v1_files__file_id__share_to_library_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_FileInfo_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Share To Library",
         "tags": [
           "files"
         ]
@@ -44986,7 +45582,6 @@
         ]
       },
       "put": {
-        "description": "通知偏好暂无后端事件来源：接受写入并返回当前默认值。",
         "operationId": "put_watch_api_v1_sphere_posts_watch_put",
         "parameters": [
           {

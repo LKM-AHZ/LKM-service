@@ -4,7 +4,6 @@
 - ``posts_created``：该发布者**成员账号**已发布、未软删的内容条目数；
 - ``upvote_received``：这些内容的 ``like_count`` 之和；
 - ``downvote_received``：成员账号名下帖子的点踩表情（``PostReaction.attitude == 2``）数；
-- 贴纸/问卷暂不在 LKM 后端，固定为 0；
 - 评级分数 = 收到的点赞总数，排名按分数降序，百分位为 ``(N-rank+1)/N``。
 """
 
@@ -1072,12 +1071,14 @@ async def get_read_status(
     db: AsyncSession, publisher: Publisher, account_id: uuid.UUID
 ) -> dict:
     row = await _get_subscription(db, publisher.id, account_id)
-    if row is None:
+    if row is None or row.state != SUB_ACCEPTED or row.ended_at is not None:
         raise BizError(CommonErr.NOT_FOUND, "未订阅该发布者")
+    latest = (await _latest_post_stats(db, [publisher.id])).get(publisher.id)
     return {
         "subscription": _subscription_out(row).model_dump(mode="json"),
-        "latest_content_at": None,
-        "has_new_content": False,
+        "latest_content_at": latest,
+        "has_new_content": latest is not None
+        and (row.last_read_at is None or latest > row.last_read_at),
     }
 
 
@@ -1088,15 +1089,14 @@ async def update_read_status(
     last_read_at: datetime.datetime | None,
 ) -> dict:
     row = await _get_subscription(db, publisher.id, account_id)
-    if row is None:
+    if row is None or row.state != SUB_ACCEPTED or row.ended_at is not None:
         raise BizError(CommonErr.NOT_FOUND, "未订阅该发布者")
-    row.last_read_at = last_read_at or now_iso()
+    read_at = last_read_at or now_iso()
+    row.last_read_at = (
+        read_at.replace(tzinfo=datetime.UTC) if read_at.tzinfo is None else read_at
+    )
     await db.flush()
-    return {
-        "subscription": _subscription_out(row).model_dump(mode="json"),
-        "latest_content_at": None,
-        "has_new_content": False,
-    }
+    return await get_read_status(db, publisher, account_id)
 
 
 async def mark_all_read(db: AsyncSession, account_id: uuid.UUID) -> dict:

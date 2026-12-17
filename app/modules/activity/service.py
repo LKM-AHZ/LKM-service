@@ -415,6 +415,12 @@ async def stats(
             .limit(5)
         )
     ).all()
+    creator = func.trim(ActivityScrobble.subtitle)
+    creators = (await db.execute(select(
+        creator, func.count(ActivityScrobble.id),
+        func.coalesce(func.sum(ActivityScrobble.listened_seconds), 0),
+    ).where(base, creator.is_not(None), creator != "").group_by(creator)
+      .order_by(func.count(ActivityScrobble.id).desc(), creator).limit(5))).all()
     days = await db.scalar(
         select(
             func.count(
@@ -431,7 +437,10 @@ async def stats(
             {"name": title or "", "count": int(count), "seconds": int(sec)}
             for title, count, sec in top
         ],
-        "top_creators": [],
+        "top_creators": [
+            {"name": name, "count": int(count), "seconds": int(seconds)}
+            for name, count, seconds in creators
+        ],
         "domain_breakdown": {
             name: int(count) for name, count in breakdown if count
         },

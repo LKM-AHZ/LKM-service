@@ -235,3 +235,16 @@ async def delete_token(db: DbSession, user_id: uuid.UUID, token: str) -> int:
     return await NotificationTokenRepository(db).hard_delete_where(
         NotificationToken.user_id == user_id, NotificationToken.token == token
     )
+
+
+async def create_and_dispatch(db: DbSession, **kwargs: Any) -> Notification | None:
+    """落库后由 notify worker 推送；全局类型偏好仍只控制实时推送。"""
+    from app.db.outbox import enqueue_outbox
+    from app.messaging import RKEY_NOTIFY
+
+    row = await create_notification(db, **kwargs)
+    if row is not None:
+        await enqueue_outbox(
+            db, RKEY_NOTIFY, {"fn": "deliver_notification", "args": [str(row.id)]}
+        )
+    return row

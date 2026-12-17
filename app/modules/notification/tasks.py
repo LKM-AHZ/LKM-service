@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db.session import new_worker_session as new_session
-from app.messaging import SUB_NOTIFICATION
+from app.messaging import SUB_NOTIFICATION, SUB_NOTIFY
 from app.modules.notification.huawei import push_to_user
 from app.modules.notification.service import (
     NotificationType,
@@ -286,3 +286,33 @@ async def notify_from_point_event(
 
 
 register_task(SUB_NOTIFICATION.name, "apply_point_event", notify_from_point_event)
+
+
+async def deliver_notification(notification_id: str) -> None:
+    """投递已提交的站内信，重试使用稳定 event_id。"""
+    from app.modules.notification.models import Notification
+
+    db = await new_session()
+    try:
+        row = await db.get(Notification, uuid.UUID(notification_id))
+        if row is None or not await is_type_enabled(db, row.user_id, row.type):
+            return
+        user_id, nid, kind, payload = row.user_id, row.id, row.type, dict(row.payload)
+    finally:
+        await db.close()
+    count = int(payload.get("count", 1) or 1)
+    await publish_notification(
+        user_id,
+        {
+            "event": "notification_created",
+            "notification_id": str(nid),
+            "type": kind,
+            "payload": payload,
+        },
+        event_id=f"notification:{nid}:{count}",
+        version=nid.int,
+    )
+    await push_to_user(user_id, payload)
+
+
+register_task(SUB_NOTIFY.name, "deliver_notification", deliver_notification)

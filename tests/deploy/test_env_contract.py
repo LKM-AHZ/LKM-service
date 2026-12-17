@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from auth.config import Settings as AuthSettings
 
 from app.config import Settings
 
@@ -43,6 +44,8 @@ _ENV_EXAMPLE = _ROOT / ".env.example"
 _SETTINGS_ENV: frozenset[str] = frozenset(
     "LKM_" + name.upper() for name in Settings.model_fields
 )
+
+_AUTH_SETTINGS_ENV = frozenset("LKM_" + name.upper() for name in AuthSettings.model_fields)
 
 #: 传给 backend/auth、但**不经 Settings** 的变量。每一项都必须写明消费方，
 #: 否则后来者会把"加进这个集合"当作让测试变绿的手段，而这些变量就成了新的静默面。
@@ -120,11 +123,12 @@ def test_settings_actually_reads_the_lkm_prefix() -> None:
 
 def test_services_receive_only_known_variables() -> None:
     """A. 传给应用服务的 LKM_* 必须是 Settings 字段（否则静默 no-op）。"""
-    for service in ("backend", "auth", "worker-notification"):
+    for service in ("backend", "auth", "worker-notification", "worker-send"):
+        fields = _AUTH_SETTINGS_ENV if service == "auth" else _SETTINGS_ENV
         unknown = sorted(
             name
             for name in _settings_consumer_env(service)
-            if name not in _SETTINGS_ENV and name not in _NON_SETTINGS_ENV
+            if name not in fields and name not in _NON_SETTINGS_ENV
         )
         assert not unknown, (
             f"{service} 服务收到了 Settings 不认识的变量：{unknown}\n"
@@ -210,3 +214,12 @@ def test_env_example_has_no_dead_variables() -> None:
     assert not dead, (
         f".env.example 里这些变量没有任何消费者（Settings 与 compose 都不读）：{dead}"
     )
+
+
+def test_auth_message_configuration_reaches_consumers() -> None:
+    expected = {
+        "LKM_" + name.upper() for name in AuthSettings.model_fields
+        if name.startswith(("smtp_", "sms_")) or name == "email_provider"
+    }
+    assert expected <= _settings_consumer_env("auth")
+    assert {"LKM_AUTH_HTTP_URL", "LKM_AUTH_HTTP_TOKEN", "LKM_AUTH_HTTP_TIMEOUT_S"} <= _settings_consumer_env("worker-send")
