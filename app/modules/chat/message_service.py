@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import uuid
@@ -64,7 +65,7 @@ def message_json(row: ChatMessage, account_id: str | None = None) -> dict[str, A
 
 async def send_message(
     db: AsyncSession, *, room_id: str, sender_id: str, client_msg_id: str,
-    payload: dict[str, Any], kind: str = "message",
+    payload: dict[str, Any], kind: str = "message", notify: bool = True,
 ) -> ChatMessage:
     room, member = await require_member(db, room_id, sender_id, lock=True)
     old = await db.scalar(select(ChatMessage).where(
@@ -110,6 +111,16 @@ async def send_message(
             )
         if event_type in owned_mutations and target.sender_id != sender_id and member.role not in {"owner", "admin"}:
             raise BizError(CommonErr.FORBIDDEN)
+        if event_type == "messages.sync.finalize" and str(target.payload.get("x_type", "text")) == "placeholder":
+            # finalize 把占位行改写成正式消息：历史回放看到的是一条干净的
+            # 消息行，而不是占位行 + 影子事件行。
+            body = {k: v for k, v in target.payload.items() if k != "x_meta"}
+            body["x_type"] = "text"
+            if payload.get("txt"):
+                body["txt"] = payload.get("txt")
+            if payload.get("x_attachments"):
+                body["x_attachments"] = payload.get("x_attachments")
+            target.payload = body
         if event_type in pin_mutations and member.role not in {"owner", "admin"}:
             raise BizError(CommonErr.FORBIDDEN)
         if event_type in {"messages.delete", "delete"}:
@@ -140,12 +151,61 @@ async def send_message(
     await db.flush()
     # Re-read message on delivery so a queued pre-recall event cannot expose its body.
     await enqueue_realtime(db, room_id=room_id, event="message", payload={"message_id": row.id})
-    if kind == "message":
+    if kind == "message" and notify:
         from app.bus.topics import RKEY_CHAT_PUSH
         from app.db.outbox import enqueue_outbox
         await enqueue_outbox(db, RKEY_CHAT_PUSH,
             {"fn": "push_chat_message", "args": [row.id]})
     return row
+
+
+PLACEHOLDER_KINDS = {"uploading", "streaming"}
+PLACEHOLDER_TTL = datetime.timedelta(hours=1)
+
+
+async def create_placeholder(
+    db: AsyncSession, *, room_id: str, sender_id: str, kind: str,
+) -> ChatMessage:
+    """创建上传占位行，稍后由发送者经 ``messages.sync.finalize`` 事件行 finalize。
+
+    占位行实时广播给房间（客户端渲染“上传中”气泡），但**不发离线推送**。
+    """
+    if kind not in PLACEHOLDER_KINDS:
+        raise BizError(CommonErr.INVALID_INPUT, "Unknown placeholder kind")
+    expires_at = now_iso() + PLACEHOLDER_TTL
+    return await send_message(
+        db, room_id=room_id, sender_id=sender_id,
+        client_msg_id="placeholder:" + uuid.uuid4().hex,
+        kind="message", notify=False,
+        payload={
+            "x_type": "placeholder",
+            "txt": "",
+            "x_meta": {
+                "placeholder_kind": kind,
+                "placeholder_expires_at": int(expires_at.timestamp() * 1000),
+            },
+        },
+    )
+
+
+async def expire_stale_placeholders(
+    db: AsyncSession, *, older_than: datetime.timedelta = PLACEHOLDER_TTL,
+) -> int:
+    """墓碑化超过 TTL 仍未 finalize 的占位行；返回处理的行数。"""
+    cutoff = now_iso() - older_than
+    stale = select(ChatMessage.id).where(
+        ChatMessage.payload["x_type"].as_string() == "placeholder",
+        ChatMessage.deleted_at.is_(None),
+        ChatMessage.created_at < cutoff,
+    )
+    ids = list((await db.scalars(stale)).all())
+    if ids:
+        await db.execute(update(ChatMessage).where(
+            ChatMessage.id.in_(ids)).values(deleted_at=now_iso(), payload={}))
+        from app.modules.chat.models import ChatMessageIndex
+        await db.execute(delete(ChatMessageIndex).where(
+            ChatMessageIndex.message_id.in_(ids)))
+    return len(ids)
 
 
 async def list_messages(

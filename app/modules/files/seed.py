@@ -168,6 +168,17 @@ async def seed_files(db: AsyncSession) -> int:
 
 
 async def main() -> None:
+    import os
+
+    # 演示数据只有元数据、没有实体二进制：落到真实环境的库里，用户点下载必 404。
+    # 因此 CLI 默认拒绝执行，只有显式带 SEED_DEMO_FILES=1 才放行（仅限开发/演示库）。
+    if os.environ.get("SEED_DEMO_FILES") != "1":
+        print(
+            "Refusing to seed demo files: rows are metadata-only without real "
+            "binaries, so downloads would fail. Set SEED_DEMO_FILES=1 to proceed "
+            "(dev/demo databases only)."
+        )
+        return
     db = await new_session()
     try:
         count = await seed_files(db)

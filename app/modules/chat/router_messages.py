@@ -21,6 +21,7 @@ from app.modules.chat.models import ChatMember, ChatMessage, ChatReadCursor
 from app.modules.chat.realtime import enqueue_realtime
 from app.modules.chat.schemas import (
     AnnouncementIn,
+    ChatPlaceholderIn,
     ChatReadIn,
     ChatRoomIn,
     ChatRoomPatch,
@@ -170,6 +171,12 @@ async def subscribe(room_id: str, body: ChatSubscribeIn, cur: CurrentUser = Depe
 @router.post("/rooms/{room_id}/messages")
 async def send(room_id: str, body: ChatSendIn, cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session)) -> JSONResponse:
     row = await messages.send_message(db, room_id=room_id, sender_id=await messages.identity(cur.id), **body.model_dump())
+    return response(messages.message_json(row))
+
+
+@router.post("/rooms/{room_id}/messages/placeholder")
+async def create_placeholder(room_id: str, body: ChatPlaceholderIn, cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session)) -> JSONResponse:
+    row = await messages.create_placeholder(db, room_id=room_id, sender_id=await messages.identity(cur.id), kind=body.kind)
     return response(messages.message_json(row))
 
 

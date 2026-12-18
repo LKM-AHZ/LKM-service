@@ -134,6 +134,10 @@ class ChatSendIn(BaseModel):
     payload: dict[str, Any]
 
 
+class ChatPlaceholderIn(BaseModel):
+    kind: str = Field(pattern=r"^(uploading|streaming)$")
+
+
 class ChatSyncIn(BaseModel):
     cursors: dict[str, int] = Field(max_length=100)
 
