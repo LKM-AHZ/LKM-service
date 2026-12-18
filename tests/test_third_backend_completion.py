@@ -448,60 +448,6 @@ async def test_oauth_grant_type_and_artwork(db, auth_db):
     )
 
 
-async def test_new_migrations_roundtrip_old_and_fresh_schemas(db, auth_db):
-    import importlib.util
-    from pathlib import Path
-
-    import auth
-    from alembic.migration import MigrationContext
-    from alembic.operations import Operations
-    from sqlalchemy import inspect
-
-    cases = [
-        (
-            db,
-            Path(__file__).parents[1] / "alembic/versions/0008_post_embeddings.py",
-            False,
-        ),
-        (
-            auth_db,
-            Path(auth.__file__).parents[1]
-            / "alembic/versions/0003_oauth_grant_type.py",
-            True,
-        ),
-    ]
-    legacy = AccountContact(
-        account_id=uuid.uuid4(),
-        type=0,
-        content="legacy@example.test",
-        verified_at=now_iso(),
-        is_primary=True,
-    )
-    db.add(legacy)
-    await db.flush()
-    for session, path, idempotent in cases:
-        spec = importlib.util.spec_from_file_location("roundtrip_" + path.stem, path)
-        migration = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(migration)
-
-        def apply(connection, migration=migration, idempotent=idempotent):
-            migration.op = Operations(MigrationContext.configure(connection))
-            migration.downgrade()
-            migration.upgrade()
-            if idempotent:
-                migration.upgrade()
-                assert "grant_type" in {
-                    c["name"] for c in inspect(connection).get_columns("oauth_grants")
-                }
-            else:
-                assert "post_embeddings" in inspect(connection).get_table_names()
-                assert "feed_ranking_snapshots" in inspect(connection).get_table_names()
-
-        await (await session.connection()).run_sync(apply)
-    await db.refresh(legacy)
-    assert legacy.verified_at is None and not legacy.is_primary
-
-
 async def test_post_metadata_cannot_be_treated_as_account_payload(db, auth_db):
     alice = await user(auth_db)
     meta = {"account": {"id": "not-a-uuid", "name": "n", "nick": "n", "profile": {}}}

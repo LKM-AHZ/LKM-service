@@ -3,8 +3,8 @@
 步骤 9 切片 3 自 ``content.models`` 迁出，**表名、列、索引一字不变**；``content_items.column_id``
 仍是指向本模块 ``columns.id`` 的字符串外键，content 侧不 import 本模块的类。
 
-连载已收敛进 ``content_items``（``content_type='column_post'``，见迁移
-``0010_column_posts_convergence``）：本模块不再持有连载 ORM，读写一律经
+连载已收敛进 ``content_items``（``content_type='column_post'``，见原迁移
+``0010_column_posts_convergence``（已压平折入基线 ``0001_initial``））：本模块不再持有连载 ORM，读写一律经
 ``app.ports.content`` 端口。``ColumnPostStatus`` 保留为对外 DTO 的兼容状态枚举。
 """
 

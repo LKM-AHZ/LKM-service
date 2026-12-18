@@ -4,8 +4,8 @@
 ``NS_COLUMNS`` 错误码、REST 面（前缀仍是 ``/content/columns``）与 ColumnsQuery
 随域迁移；表名与 URL 一字未改。
 
-连载已收敛进统一内容表 ``content_items``（``content_type='column_post'``，迁移
-``0010_column_posts_convergence``）：本域读写连载经 ``app.ports.content`` 端口。
+连载已收敛进统一内容表 ``content_items``（``content_type='column_post'``，原迁移
+``0010_column_posts_convergence`` 已压平折入基线 ``0001_initial``）：本域读写连载经 ``app.ports.content`` 端口。
 
 与 content 的耦合：
 
