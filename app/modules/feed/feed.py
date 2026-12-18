@@ -3,11 +3,8 @@
 每个源实现 ``fetch_items(db, author_ids, board_ids, before_time, before_id, limit)``，
 按可见时间降序返回当页候选（已按 cursor 下滤）。排序合并/游标推进在 service 统一做。
 
-* 排序锚点：各源当前统一用 ``created_at``（含游标与 ``FeedItem.created_at``，fanout 水位
-  也取自它）。**已知与早期设计不一致**：本文档原写「优先 published/published_at，否则
-  created_at」的可见时间锚，实际未实现——先存草稿后发布的内容会按创建时间排序、且可能落在
-  fanout 水位之前而不被物化（只能靠实时兜底看到）。是否改为 coalesce(published_at,
-  created_at) 属排序/水位语义的产品决定，待定。
+* 排序锚点：具有发布生命周期的源使用 published/published_at，缺失时回落 created_at。
+  游标、响应可见时间与 fanout 水位使用相同锚点。
 * 可见性过滤（各源 SQL WHERE）：Article 仅 published、Column 仅 PUBLISHED、
   QA 仅 open/accepted、Project 仅 active、Discussion 仅 status=PUBLISHED。
 * 作者名：逐源批查 ``User.profile.nickname`` 兜底 ``username``；Article 无作者外键，
@@ -54,7 +51,7 @@ async def _fetch_discussion(
     after_time: datetime | None = None,
     after_id: uuid.UUID | None = None,
 ) -> list[FeedItem]:
-    stmt = stmt = content_port.select_feed_source(
+    stmt = content_port.select_feed_source(
         "discussion",
         author_ids=author_ids,
         board_ids=board_ids,
@@ -74,7 +71,9 @@ async def _fetch_discussion(
             author_name="",
             title=r.title,
             content_preview=_preview_of(r.excerpt or r.content),
-            created_at=r.created_at,
+            created_at=getattr(r, "published_at", None)
+            or getattr(r, "published", None)
+            or r.created_at,
             sort_score=_discussion_heat(r),
             board_id=r.board_id,
             url=f"/content/posts/{r.id}",
@@ -105,7 +104,7 @@ async def _fetch_article(
     after_time: datetime | None = None,
     after_id: uuid.UUID | None = None,
 ) -> list[FeedItem]:
-    stmt = stmt = content_port.select_feed_source(
+    stmt = content_port.select_feed_source(
         "article",
         author_ids=author_ids,
         board_ids=board_ids,
@@ -125,7 +124,9 @@ async def _fetch_article(
             author_name=r.publisher or "",
             title=r.title,
             content_preview=_preview_of(r.description or r.content),
-            created_at=r.created_at,
+            created_at=getattr(r, "published_at", None)
+            or getattr(r, "published", None)
+            or r.created_at,
             sort_score=_article_heat(r),
             board_id=None,
             url=f"/articles/{r.slug}",
@@ -153,7 +154,7 @@ async def _fetch_column(
     after_time: datetime | None = None,
     after_id: uuid.UUID | None = None,
 ) -> list[FeedItem]:
-    stmt = stmt = columns_port.select_feed_source(
+    stmt = columns_port.select_feed_source(
         author_ids=author_ids,
         board_ids=board_ids,
         before_time=before_time,
@@ -172,7 +173,9 @@ async def _fetch_column(
             author_name="",  # service 合流统一填充
             title=r.title,
             content_preview=_preview_of(r.summary or r.content),
-            created_at=r.created_at,
+            created_at=getattr(r, "published_at", None)
+            or getattr(r, "published", None)
+            or r.created_at,
             sort_score=_column_heat(r),
             board_id=None,
             url=f"/columns/{r.column_id}/posts/{r.id}",
@@ -200,7 +203,7 @@ async def _fetch_qa(
     after_time: datetime | None = None,
     after_id: uuid.UUID | None = None,
 ) -> list[FeedItem]:
-    stmt = stmt = qa_port.select_feed_source(
+    stmt = qa_port.select_feed_source(
         author_ids=author_ids,
         board_ids=board_ids,
         before_time=before_time,
@@ -219,7 +222,9 @@ async def _fetch_qa(
             author_name="",  # service 合流统一填充
             title=r.title,
             content_preview=_preview_of(r.content or r.situation),
-            created_at=r.created_at,
+            created_at=getattr(r, "published_at", None)
+            or getattr(r, "published", None)
+            or r.created_at,
             sort_score=0.0,
             board_id=None,
             url=f"/qa/{r.id}",
@@ -243,7 +248,7 @@ async def _fetch_project(
     after_time: datetime | None = None,
     after_id: uuid.UUID | None = None,
 ) -> list[FeedItem]:
-    stmt = stmt = projects_port.select_feed_source(
+    stmt = projects_port.select_feed_source(
         author_ids=author_ids,
         board_ids=board_ids,
         before_time=before_time,
@@ -262,7 +267,9 @@ async def _fetch_project(
             author_name="",  # service 合流统一填充
             title=r.title,
             content_preview=_preview_of(r.summary or r.description),
-            created_at=r.created_at,
+            created_at=getattr(r, "published_at", None)
+            or getattr(r, "published", None)
+            or r.created_at,
             sort_score=0.0,
             board_id=None,
             url=f"/projects/{r.id}",
@@ -286,7 +293,7 @@ async def _fetch_blog(
     blog_post 只落 content_items、无独立分表源（forum/article/column/qa 走各自旧表），
     故单独从 content_items 补源，避免与其他源重复。
     """
-    stmt = stmt = content_port.select_feed_source(
+    stmt = content_port.select_feed_source(
         "blog",
         author_ids=author_ids,
         board_ids=board_ids,
@@ -311,7 +318,9 @@ async def _fetch_blog(
             ),
             title=r.title,
             content_preview=_preview_of(r.excerpt or r.content),
-            created_at=r.created_at,
+            created_at=getattr(r, "published_at", None)
+            or getattr(r, "published", None)
+            or r.created_at,
             sort_score=0.0,
             board_id=r.board_id,
             url=f"/blog/posts/{r.slug}" if r.slug else f"/content/boards/{r.board_id}",

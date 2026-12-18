@@ -22,3 +22,28 @@ def __getattr__(name: str) -> Any:
     if name == "GRAPHQL":
         return []
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+async def public_activities(db: Any, ids: Any) -> Any:
+    from sqlalchemy import select
+
+    from app.db.base import now_iso
+    from app.modules.activity.models import ActivitySession
+    from app.modules.activity.service import session_json
+
+    result = {}
+    rows = (
+        await db.scalars(
+            select(ActivitySession)
+            .where(
+                ActivitySession.account_id.in_(ids),
+                ActivitySession.ended_at.is_(None),
+                ActivitySession.lease_expires_at > now_iso(),
+                ActivitySession.visibility == 1,
+            )
+            .order_by(ActivitySession.started_at.desc())
+        )
+    ).all()
+    for row in rows:
+        result.setdefault(row.account_id, []).append(session_json(row))
+    return result

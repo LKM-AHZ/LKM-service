@@ -12,6 +12,7 @@ import uuid
 from typing import Any
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     Float,
     ForeignKey,
@@ -347,3 +348,15 @@ class PostWatchPreference(Base):
     notify_chains: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     notify_forwards: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     notify_edits: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class PostEmbedding(Base):
+    """Provider/model/content-specific embeddings; never reuse changed text vectors."""
+
+    __tablename__: str = "post_embeddings"
+    post_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True
+    )
+    model_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    vector: Mapped[list[float]] = mapped_column(JSON, nullable=False)

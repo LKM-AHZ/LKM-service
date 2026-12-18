@@ -178,7 +178,11 @@ async def enrich_posts(
             tag_usage[slug] = tag_usage.get(slug, 0) + 1
         for slug in set(used_categories or []):
             category_usage[slug] = category_usage.get(slug, 0) + 1
+    from app.ports import points
+
+    awards = await points.awarded_scores(db, list(by_id))
     for value in values:
+        value["awarded_score"] = awards.get(value["id"], 0)
         row = by_id[uuid.UUID(value["id"])]
         value["tags"] = []
         for slug in row.tags or []:

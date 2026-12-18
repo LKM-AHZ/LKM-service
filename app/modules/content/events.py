@@ -54,14 +54,18 @@ async def enqueue_content_event(
 
     返回 True=已 join 进事务；False=开关关闭/草稿态/总线未配置（见 ``enqueue_outbox``）。
     """
-    if not settings.content_events_enabled:
-        return False
-
     resolved = action
     if resolved is None:
         if item.status != ContentStatus.PUBLISHED:
             return False
         resolved = CONTENT_ACTION_PUBLISHED
+
+    if resolved == CONTENT_ACTION_PUBLISHED and item.is_featured and item.author_id:
+        from app.ports import points
+
+        await points.enqueue_event(db, item.author_id, "featured", f"item:{item.id}")
+    if not settings.content_events_enabled:
+        return False
 
     rkey = _ACTION_RKEYS.get(resolved)
     if rkey is None:

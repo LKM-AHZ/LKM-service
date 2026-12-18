@@ -287,7 +287,8 @@ async def test_overview_online_filter_uses_local_connection(
 
     monkeypatch.setattr(ws_manager, "get_redis", _no_redis)
     local = ws_manager.ConnectionManager()
-    monkeypatch.setattr(friends_service, "manager", local)
+    from app.modules.accounts import presence
+    monkeypatch.setattr(presence, "manager", local)
 
     alice = await _user(auth_db, "alice")
     bob = await _user(auth_db, "bob")

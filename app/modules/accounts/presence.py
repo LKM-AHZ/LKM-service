@@ -2,6 +2,7 @@
 
 import datetime
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -80,24 +81,36 @@ async def archive_status(db: AsyncSession, user_id: uuid.UUID) -> None:
     )
 
 
-async def status_wire(db: AsyncSession, row: AccountStatus) -> dict[str, Any]:
+async def status_wire(
+    db: AsyncSession,
+    row: AccountStatus,
+    *,
+    live: Sequence[AccountPresence] | None = None,
+    online: bool | None = None,
+    refs: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     from app.modules.accounts.service import _status_wire
 
     value = _status_wire(row)
-    refs = await files.file_refs(db, [r for r in [row.icon_id, row.background_id] if r])
+    if refs is None:
+        refs = await files.file_refs(
+            db, [r for r in [row.icon_id, row.background_id] if r]
+        )
     value["icon"] = refs.get(str(row.icon_id))
     value["background"] = refs.get(str(row.background_id))
-    live = (
-        await db.scalars(
-            select(AccountPresence)
-            .where(
-                AccountPresence.user_id == row.user_id,
-                AccountPresence.expires_at > now_iso(),
+    if live is None:
+        live = (
+            await db.scalars(
+                select(AccountPresence)
+                .where(
+                    AccountPresence.user_id == row.user_id,
+                    AccountPresence.expires_at > now_iso(),
+                )
+                .execution_options(populate_existing=True)
             )
-            .execution_options(populate_existing=True)
-        )
-    ).all()
-    online = bool(live) or row.user_id in await manager.are_online([row.user_id])
+        ).all()
+    if online is None:
+        online = bool(live) or row.user_id in await manager.are_online([row.user_id])
     invisible = row.type == 3  # SnAccountStatusType.invisible
     value["is_online"] = online and not invisible
     value["is_idle"] = (
@@ -175,3 +188,71 @@ async def status_history(
         }
         for row in rows
     ]
+
+
+async def current_statuses(
+    db: AsyncSession, ids: list[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Any]]:
+    now = now_iso()
+    custom = {
+        r.user_id: r
+        for r in (
+            await db.scalars(
+                select(AccountStatus).where(
+                    AccountStatus.user_id.in_(ids),
+                    or_(
+                        AccountStatus.cleared_at.is_(None),
+                        AccountStatus.cleared_at > now,
+                    ),
+                )
+            )
+        ).all()
+    }
+    if not ids:
+        return {}
+    live: dict[uuid.UUID, list[AccountPresence]] = {}
+    for device in (
+        await db.scalars(
+            select(AccountPresence)
+            .where(AccountPresence.user_id.in_(ids), AccountPresence.expires_at > now)
+            .execution_options(populate_existing=True)
+        )
+    ).all():
+        live.setdefault(device.user_id, []).append(device)
+    online = await manager.are_online(ids)
+    assets = {
+        asset
+        for row in custom.values()
+        for asset in [row.icon_id, row.background_id]
+        if asset
+    }
+    refs = await files.file_refs(db, assets)
+    result = {}
+    for uid in ids:
+        row = custom.get(uid)
+        if row is None:
+            # Ephemeral default contains identity only; presence remains authoritative.
+            row = AccountStatus(
+                id=uid,
+                user_id=uid,
+                attitude=0,
+                type=0,
+                label="",
+                symbol=None,
+                icon_id=None,
+                background_id=None,
+                meta=None,
+                cleared_at=None,
+                created_at=now,
+                updated_at=now,
+            )
+        value = await status_wire(
+            db,
+            row,
+            live=live.get(uid, []),
+            online=bool(live.get(uid)) or uid in online,
+            refs=refs,
+        )
+        value["is_customized"] = uid in custom
+        result[uid] = value
+    return result

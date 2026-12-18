@@ -2,7 +2,7 @@
 分类/标签订阅与发布者合集。
 
 出参刻意保持 Solar ``SnPost`` 的裸 JSON 形状（字段名 snake_case，嵌套 publisher /
-account 复用 publisher 域的最小快照），desktop 直接以 SDK 模型解析。
+account 批量读取 AUTH 身份及业务侧成长/信用/联系人），desktop 直接以 SDK 模型解析。
 """
 
 from __future__ import annotations
@@ -59,6 +59,8 @@ from app.modules.publisher.service import (
 )
 from app.ports import files as files_port
 from app.ports import notification as notification_port
+from app.ports import points as points_port
+from app.ports.accounts import account_data
 from app.ports.snapshot import get_user_snapshot_batch
 from app.secrets import reveal
 
@@ -193,11 +195,6 @@ def _account_dict(
             "links": [],
             "last_seen_at": None,
             "active_badge": snapshot.active_badge if snapshot is not None else None,
-            "experience": 0,
-            "level": 0,
-            "social_credits": 100,
-            "social_credits_level": 0,
-            "leveling_progress": 0,
             "picture": picture,
             "background": None,
             "verification": None,
@@ -454,7 +451,6 @@ def _post_dict(
         "downvotes": downvotes,
         "replies_count": replies.get(row.id, 0),
         "threaded_replies_count": replies.get(row.id, 0),
-        "awarded_score": 0,
         "pin_mode": row.pin_mode,
         "threaded_post_id": (
             str(row.threaded_post_id) if row.threaded_post_id else None
@@ -464,13 +460,9 @@ def _post_dict(
             if row.threaded_post_id is not None
             else None
         ),
-        "replied_post_id": (
-            str(row.replied_post_id) if row.replied_post_id else None
-        ),
+        "replied_post_id": (str(row.replied_post_id) if row.replied_post_id else None),
         "replied_post": (
-            nested.get(row.replied_post_id)
-            if row.replied_post_id is not None
-            else None
+            nested.get(row.replied_post_id) if row.replied_post_id is not None else None
         ),
         "forwarded_post_id": (
             str(row.forwarded_post_id) if row.forwarded_post_id else None
@@ -480,13 +472,9 @@ def _post_dict(
             if row.forwarded_post_id is not None
             else None
         ),
-        "chained_post_id": (
-            str(row.chained_post_id) if row.chained_post_id else None
-        ),
+        "chained_post_id": (str(row.chained_post_id) if row.chained_post_id else None),
         "chained_post": (
-            nested.get(row.chained_post_id)
-            if row.chained_post_id is not None
-            else None
+            nested.get(row.chained_post_id) if row.chained_post_id is not None else None
         ),
         "chained_posts": [],
         "chained_count": 0,
@@ -500,14 +488,10 @@ def _post_dict(
             _file_ref(fid, refs=file_refs) for fid in (row.attachments or [])
         ],
         "reactions_count": counts,
-        "reactions_made": {
-            symbol: True for symbol in made.get(row.id, set())
-        },
+        "reactions_made": {symbol: True for symbol in made.get(row.id, set())},
         "reactions": [],
         "tags": [_tag_dict(slug) for slug in (row.tags or [])],
-        "categories": [
-            _category_dict(slug, None) for slug in (row.categories or [])
-        ],
+        "categories": [_category_dict(slug, None) for slug in (row.categories or [])],
         "collections": [],
         "publisher_collections": collections.get(row.id, []),
         "featured_records": [],
@@ -518,6 +502,7 @@ def _post_dict(
     }
 
 
+@account_data
 async def serialize_posts(
     db: AsyncSession,
     rows: list[Post],
@@ -749,6 +734,8 @@ async def list_posts(
     order_desc: bool = True,
     order: str | None = None,
     shuffle: bool = False,
+    search_engine: str | None = None,
+    viewer_id: uuid.UUID | None = None,
 ) -> tuple[list[Post], int]:
     stmt = await _posts_stmt(
         publisher_id=publisher_id,
@@ -757,23 +744,39 @@ async def list_posts(
         type_=type_,
         tags=tags,
         categories=categories,
-        query=query,
+        query=None,
         media=media,
         period_start=period_start,
         period_end=period_end,
     )
-    total = int(
-        (
-            await db.scalar(
-                select(func.count()).select_from(stmt.subquery())
-            )
-        )
-        or 0
+    stmt = stmt.where(
+        Post.published_at <= now_iso(),
+        or_(Post.visibility == 0, Post.account_id == viewer_id),
     )
-    order_by = func.random() if shuffle else _resolve_order(order, order_desc)
+    relevance = None
+    if search_engine not in (None, "default", "fulltext", "semantic"):
+        raise BizError(CommonErr.INVALID_INPUT, "未知搜索引擎")
+    if query:
+        from app.modules.posts.search import apply_search
+
+        stmt, relevance = await apply_search(db, stmt, query, search_engine)
+    total = int(
+        (await db.scalar(select(func.count()).select_from(stmt.subquery()))) or 0
+    )
+    order_by = (
+        func.random()
+        if shuffle
+        else (
+            relevance
+            if relevance is not None and not order
+            else _resolve_order(order, order_desc)
+        )
+    )
     rows = (
         await db.scalars(
-            stmt.order_by(order_by).offset(offset).limit(take)
+            stmt.order_by(order_by, Post.created_at.desc(), Post.id.desc())
+            .offset(offset)
+            .limit(take)
         )
     ).all()
     return list(rows), total
@@ -1224,6 +1227,7 @@ async def remove_reactions(
     await db.commit()
 
 
+@account_data
 async def list_reactions(
     db: AsyncSession,
     *,
@@ -1399,6 +1403,7 @@ async def set_boost(
         await db.commit()
 
 
+@account_data
 async def list_boosts(
     db: AsyncSession,
     *,
@@ -1409,8 +1414,7 @@ async def list_boosts(
 ) -> tuple[list[dict[str, Any]], int]:
     stmt = select(PostBoost).where(PostBoost.post_id == post.id)
     total = int(
-        (await db.scalar(select(func.count()).select_from(stmt.subquery())))
-        or 0
+        (await db.scalar(select(func.count()).select_from(stmt.subquery()))) or 0
     )
     rows = (
         await db.scalars(
@@ -1473,6 +1477,8 @@ async def list_featured(db: AsyncSession) -> list[Post]:
                 Post.deleted_at.is_(None),
                 Post.drafted_at.is_(None),
                 Post.published_at.is_not(None),
+                Post.published_at <= now_iso(),
+                Post.visibility == 0,
             )
             .order_by(PostFeatured.featured_at.desc())
             .limit(20)
@@ -1481,24 +1487,46 @@ async def list_featured(db: AsyncSession) -> list[Post]:
     return list(rows)
 
 
-async def feature_post(
-    db: AsyncSession, *, post: Post, featured: bool
-) -> None:
+async def feature_post(db: AsyncSession, *, post: Post, featured: bool) -> None:
+    if featured and (
+        post.visibility != 0
+        or post.drafted_at is not None
+        or post.published_at is None
+        or post.published_at > now_iso()
+    ):
+        raise BizError(CommonErr.INVALID_INPUT, "仅可精选已公开发布的帖子")
+    await db.execute(
+        select(
+            func.pg_catalog.pg_advisory_xact_lock(
+                func.pg_catalog.hashtextextended(f"feature:{post.id}", 0)
+            )
+        )
+    )
     if featured:
         exists = await db.scalar(
             select(PostFeatured).where(PostFeatured.post_id == post.id)
         )
         if exists is None:
-            db.add(PostFeatured(post_id=post.id, featured_at=now_iso()))
-            try:
-                await db.commit()
-            except IntegrityError:
-                await db.rollback()
+            awarded = settings.featured_post_reward
+            already_awarded = await points_port.awarded_scores(db, [post.id])
+            if awarded and str(post.id) not in already_awarded:
+                await points_port.reward(
+                    db,
+                    post.account_id,
+                    awarded,
+                    "帖子精选奖励",
+                    "post_featured",
+                    str(post.id),
+                )
+            db.add(
+                PostFeatured(post_id=post.id, featured_at=now_iso(), social_credits=0)
+            )
+            await points_port.enqueue_event(
+                db, post.account_id, "featured", str(post.id)
+            )
     else:
-        await db.execute(
-            delete(PostFeatured).where(PostFeatured.post_id == post.id)
-        )
-        await db.commit()
+        await db.execute(delete(PostFeatured).where(PostFeatured.post_id == post.id))
+    await db.flush()
 
 
 async def list_categories(
@@ -2241,15 +2269,19 @@ async def autocomplete(
     if not prefix or len(prefix) > 64:
         return []
     users = await search_users(db, prefix, limit=10)
-    snapshots = await get_user_snapshot_batch(db, user_ids=[uuid.UUID(str(u["user_id"])) for u in users])
-    accounts = []
-    for user in users:
-        user_id = uuid.UUID(str(user["user_id"]))
-        account = _account_dict(snapshots.get(user_id), user_id,
-                                timestamp=now_iso(), base_url=base_url)
-        account["name"] = user["username"]
-        account["nick"] = user.get("nickname") or user["username"]
-        accounts.append({"type": "user", "keyword": f"@{user['username']}", "data": account})
+    from app.ports.accounts import account_profiles
+
+    profiles = await account_profiles(
+        db, [uuid.UUID(str(u["user_id"])) for u in users], base_url
+    )
+    accounts = [
+        {
+            "type": "user",
+            "keyword": f"@{user['username']}",
+            "data": profiles[uuid.UUID(str(user["user_id"]))],
+        }
+        for user in users
+    ]
     publishers = (
         await db.scalars(
             select(Publisher)
@@ -2334,6 +2366,7 @@ async def _get_or_create_signal(
     return signal
 
 
+@account_data
 async def discovery_profile(
     db: AsyncSession, account_id: uuid.UUID, base_url: str = ""
 ) -> dict[str, Any]:

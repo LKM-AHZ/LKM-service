@@ -210,13 +210,14 @@ async def test_e2ee_fanout_filters_members_devices_and_retries(db, monkeypatch):
         await service.message_fanout(db, outsider, "c", "room:room1", payload)
 
 
-async def test_autocomplete_returns_user_and_emote(db, monkeypatch):
+async def test_autocomplete_returns_user_and_emote(db, auth_db, auth_seam_realm, monkeypatch):
     from app.modules.posts import service
     from app.modules.publisher.models import Publisher
     from app.modules.stickers.models import Sticker, StickerPack
     from app.ports import chat_identity
 
-    user_id = uuid.uuid4()
+    from tests.conftest import auth_user_uid
+    user_id = (await auth_user_uid(auth_db, username="alice")).id
 
     async def users(*args, **kwargs):
         return [{"user_id": str(user_id), "username": "alice"}]

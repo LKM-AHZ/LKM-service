@@ -6,9 +6,9 @@
 那两张表，也不缓存它们（缓存归 interaction 域所有）。
 
 follow 流优先合并物化行、关注版块和大 V 的实时结果；hot 流实时合并内容源。
-两路都按 (created_at, id) 游标扫描，审校隐藏和重复项过滤后再切页。
+关注流按发布时间游标扫描，热门流按真实热度排序并使用稳定分页快照。
 审校：命中 hide 的条目在合流前剔除；命中 derank 的压低 ``sort_score`` 字段值
-（v1 主序仍为时间倒序，derank 反映到排序分供后续热度排序使用，且 hide 即时生效）。
+（热门流按降权后的分数排序，hide 即时生效）。
 """
 
 from __future__ import annotations
@@ -130,6 +130,10 @@ async def get_timeline(
         if user_id is not None
         else set()
     )
+    if mode == "hot" or user_id is None:
+        from app.modules.feed.ranking import hot_timeline
+
+        return await hot_timeline(db, user_id, cursor, limit, hidden)
     if mode == "follow" and user_id is not None:
         materialized = await _materialized_timeline(
             db, user_id=user_id, cursor=cursor, limit=limit, hidden=hidden

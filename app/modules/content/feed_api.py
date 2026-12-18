@@ -10,12 +10,13 @@ import datetime
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.sql import Select
 
 from app.contracts.feed import cursor_order
 from app.modules.content.articles.models import Article
 from app.modules.content.models import (
+    Board,
     ContentItem,
     ContentStatus,
 )
@@ -28,6 +29,9 @@ def _discussion_conditions(
         ContentItem.content_type == "discussion",
         ContentItem.status == ContentStatus.PUBLISHED,
         ContentItem.deleted_at.is_(None),
+        ContentItem.board_id.in_(
+            select(Board.id).where(Board.is_public.is_(True), Board.status == "active")
+        ),
     ]
     if author_ids is not None:
         author_cond = ContentItem.author_id.in_(author_ids)
@@ -44,6 +48,9 @@ def _blog_conditions(
         ContentItem.content_type == "blog_post",
         ContentItem.status == ContentStatus.PUBLISHED,
         ContentItem.deleted_at.is_(None),
+        ContentItem.board_id.in_(
+            select(Board.id).where(Board.is_public.is_(True), Board.status == "active")
+        ),
     ]
     if author_ids is not None:
         conditions.append(ContentItem.author_id.in_(author_ids))
@@ -78,8 +85,12 @@ def select_source(
     """按 kind 取一窗源行（未执行）。"""
     model, build_conditions = _SOURCES[kind]
     conditions = build_conditions(author_ids, board_ids)
+    anchor = func.coalesce(
+        model.published if kind == "article" else model.published_at, model.created_at
+    )
+    conditions.append(anchor <= datetime.datetime.now(datetime.UTC))
     order_by = cursor_order(
-        model.created_at,
+        anchor,
         model.id,
         conditions,
         before_time,

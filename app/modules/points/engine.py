@@ -23,6 +23,10 @@ from app.modules.points.service import reward
 # 事件 → 行为统计计数键（写入 UserBehaviorStat.stats）
 EVENT_STAT_KEY: dict[str, str] = {
     "post": "post",
+    "featured": "featured_count",
+    "project_created": "project_count",
+    "column_published": "column_articles",
+    "onboarding": "onboarding",
     "comment": "comment",
     "like": "like",
     "file_approved": "file_approved",
@@ -33,6 +37,10 @@ EVENT_STAT_KEY: dict[str, str] = {
 # 行为计数键 → 成就 type 的匹配（用于重算成就进度）
 STAT_TO_ACHIEVEMENT_TYPE: dict[str, str] = {
     "post": "post_count",
+    "featured_count": "featured_count",
+    "project_count": "project_count",
+    "column_articles": "column_articles",
+    "onboarding": "onboarding",
     "like": "like_count",
     "file_approved": "approved_files",
     "answer_accepted": "accepted_answers",
@@ -220,10 +228,13 @@ async def apply_task_side_effects(
 
 async def _progress_for(db: AsyncSession, user_id: uuid.UUID, type_: str) -> int:
     """计算某成就类型的当前进度（读 UserBehaviorStat.stats）。"""
+    if type_ in {"onboarding", "featured_count", "project_count", "column_articles"}:
+        from app.ports import contribution
+
+        return (await contribution.counts(db, user_id))[type_]
     stat = await _get_or_create_stats(db, user_id)
     key = {  # 成就 type → stats 键
         "post_count": "post",
-        # 预留：本期无数据源，命中即返回 0（不额外建行为映射，YAGNI）
         "featured_count": "featured_count",
         "accepted_answers": "answer_accepted",
         "approved_files": "file_approved",
@@ -240,7 +251,11 @@ async def _progress_for(db: AsyncSession, user_id: uuid.UUID, type_: str) -> int
 
 
 async def _recheck_achievements(
-    db: AsyncSession, user_id: uuid.UUID, stat_key: str
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    stat_key: str,
+    *,
+    progress_override: int | None = None,
 ) -> None:
     """对受影响的成就重算进度，达阈值即解锁。"""
     type_ = STAT_TO_ACHIEVEMENT_TYPE.get(stat_key)
@@ -251,7 +266,11 @@ async def _recheck_achievements(
         .scalars()
         .all()
     )
-    progress = await _progress_for(db, user_id, type_)
+    progress = (
+        progress_override
+        if progress_override is not None
+        else await _progress_for(db, user_id, type_)
+    )
     for ach in achievements:
         ua = (
             (
@@ -287,7 +306,7 @@ async def _recheck_achievements(
                 .scalars()
                 .one()
             )
-        ua.progress = min(progress, ach.threshold)
+        ua.progress = max(ua.progress, min(progress, ach.threshold))
         if not ua.unlocked and progress >= ach.threshold:
             ua.unlocked = True
             ua.unlocked_at = datetime.datetime.now(datetime.UTC)
@@ -364,3 +383,12 @@ async def _advance_tasks(
                     f"{t.key}:{today}",
                 )
                 up.rewarded = True
+
+
+async def reconcile_source_achievements(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Repair historical source-derived achievements without replaying financial rewards."""
+    from app.ports import contribution
+
+    counts = await contribution.counts(db, user_id)
+    for key, value in counts.items():
+        await _recheck_achievements(db, user_id, key, progress_override=value)

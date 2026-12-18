@@ -66,6 +66,80 @@ class _ContentStatsImpl:
         return await count_content_created_by_day(days)
 
 
+class _AccountReaderImpl:
+    async def account_profiles(self, db: Any, ids: Any, base_url: str) -> Any:
+        from app.modules.accounts.read_api import account_profiles
+
+        return await account_profiles(db, ids, base_url)
+
+    async def hydrate_accounts(self, db: Any, value: Any, base_url: str) -> Any:
+        from app.modules.accounts.read_api import hydrate_accounts
+
+        return await hydrate_accounts(db, value, base_url)
+
+    async def current_statuses(self, db: Any, ids: Any) -> Any:
+        from app.modules.accounts.presence import current_statuses
+
+        return await current_statuses(db, ids)
+
+
+class _ContributionReaderImpl:
+    async def counts(self, db: AsyncSession, uid: uuid.UUID) -> dict[str, int]:
+        from sqlalchemy import func, select
+
+        from app.modules.columns.models import ColumnPost
+        from app.modules.content.models import ContentItem
+        from app.modules.posts.models import Post, PostFeatured
+        from app.modules.projects.models import Project
+        from app.ports import chat_identity
+
+        rows = await chat_identity.profiles_by_user_ids(db, [uid])
+        legacy_featured = int(
+            await db.scalar(
+                select(func.count())
+                .select_from(ContentItem)
+                .where(
+                    ContentItem.author_id == uid,
+                    ContentItem.is_featured.is_(True),
+                    ContentItem.status == "published",
+                    ContentItem.deleted_at.is_(None),
+                )
+            )
+            or 0
+        )
+        return {
+            "onboarding": int(bool(rows and rows[0].get("onboarding_completed"))),
+            "featured_count": legacy_featured
+            + int(
+                await db.scalar(
+                    select(func.count())
+                    .select_from(PostFeatured)
+                    .join(Post, Post.id == PostFeatured.post_id)
+                    .where(Post.account_id == uid, Post.deleted_at.is_(None))
+                )
+                or 0
+            ),
+            "project_count": int(
+                await db.scalar(
+                    select(func.count())
+                    .select_from(Project)
+                    .where(Project.applicant_id == uid, Project.status == "active")
+                )
+                or 0
+            ),
+            "column_articles": int(
+                await db.scalar(
+                    select(func.count())
+                    .select_from(ColumnPost)
+                    .where(
+                        ColumnPost.author_id == uid, ColumnPost.status == "published"
+                    )
+                )
+                or 0
+            ),
+        }
+
+
 class _PointsWriterImpl:
     """``core.ports.points`` 的业务侧实现：原样转发，保住同事务与幂等语义。"""
 
@@ -114,6 +188,51 @@ class _PointsWriterImpl:
 
 
 class _PointsReaderImpl:
+    async def awarded_scores(
+        self, db: AsyncSession, ids: list[uuid.UUID]
+    ) -> dict[str, int]:
+        from sqlalchemy import func, select
+
+        from app.modules.points.models import PointsLedger
+
+        return {
+            str(ref): int(total)
+            for ref, total in (
+                await db.execute(
+                    select(PointsLedger.ref_id, func.sum(PointsLedger.delta))
+                    .where(
+                        PointsLedger.ref_type == "post_featured",
+                        PointsLedger.ref_id.in_([str(i) for i in ids]),
+                    )
+                    .group_by(PointsLedger.ref_id)
+                )
+            ).all()
+        }
+
+    async def experience_batch(
+        self, db: AsyncSession, ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, tuple[int, int, float]]:
+        from sqlalchemy import func, select
+
+        from app.modules.points.models import PointsLedger
+        from app.modules.points.service import level_for_balance
+
+        sums = dict(
+            (
+                await db.execute(
+                    select(PointsLedger.user_id, func.sum(PointsLedger.delta))
+                    .where(PointsLedger.user_id.in_(ids), PointsLedger.delta > 0)
+                    .group_by(PointsLedger.user_id)
+                )
+            ).all()
+        )
+        result = {}
+        for uid in ids:
+            exp = int(sums.get(uid, 0))
+            level, _, progress = level_for_balance(exp)
+            result[uid] = (exp, level, min(progress, 99) / 100.0)
+        return result
+
     async def checkin_history(
         self, db: AsyncSession, user_id: uuid.UUID, *, year: int, month: int
     ) -> list[Any]:
@@ -376,6 +495,40 @@ class _AdminGuardImpl:
 
 
 class _FeedFanoutImpl:
+    async def visible_source_ids(
+        self, db: AsyncSession, source_ids: dict[str, list[uuid.UUID]]
+    ) -> set[tuple[str, uuid.UUID]]:
+        from app.modules.columns.feed_api import select_source as column_source
+        from app.modules.content.feed_api import select_source as content_source
+        from app.modules.projects.feed_api import select_source as project_source
+        from app.modules.qa.feed_api import select_source as qa_source
+
+        visible = set()
+        for kind, ids in source_ids.items():
+            params: dict[str, Any] = dict(
+                author_ids=None,
+                board_ids=None,
+                before_time=None,
+                before_id=None,
+                after_time=None,
+                after_id=None,
+                limit=len(ids),
+            )
+            if kind in {"discussion", "article", "blog"}:
+                stmt = content_source(kind, **params)
+            elif kind == "column":
+                stmt = column_source(**params)
+            elif kind == "qa":
+                stmt = qa_source(**params)
+            elif kind == "project":
+                stmt = project_source(**params)
+            else:
+                continue
+            model = stmt.column_descriptions[0]["entity"]
+            rows = (await db.scalars(stmt.where(model.id.in_(ids)))).all()
+            visible.update((kind, r.id) for r in rows)
+        return visible
+
     """``core.ports.feed`` 的实现：转发到 feed 域的物化写入口。"""
 
     async def backfill_author(
@@ -991,6 +1144,8 @@ def register() -> None:
 
     ports.install("chat_access", chat_read_api)
     ports.install("files_read", _FilesReadImpl())
+    ports.install("account_reader", _AccountReaderImpl())
+    ports.install("contribution_reader", _ContributionReaderImpl())
     ports.install("points_writer", _PointsWriterImpl())
     ports.install("points_reader", _PointsReaderImpl())
 

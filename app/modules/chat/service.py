@@ -41,6 +41,7 @@ from app.modules.chat.schemas import (
 from app.ports import chat_identity as chat_identity_port
 from app.ports import notification as notification_port
 from app.ports import reports as reports_port
+from app.ports.accounts import account_data
 
 
 def account_json(row: dict[str, Any], base_url: str) -> dict[str, Any]:
@@ -69,9 +70,6 @@ def account_json(row: dict[str, Any], base_url: str) -> dict[str, Any]:
         "automated_id": None,
         "profile": {
             "id": str(user_id),
-            "experience": 0,
-            "level": 1,
-            "leveling_progress": 0.0,
             "picture": picture,
             "background": None,
             "verification": None,
@@ -87,9 +85,7 @@ def account_json(row: dict[str, Any], base_url: str) -> dict[str, Any]:
         "updated_at": updated,
         "deleted_at": None,
         # 供桌面判断该用户是否已开通聊天；SnAccount.fromJson 忽略未知键。
-        "chat_uid": (
-            row["chat_uid"]
-        ),
+        "chat_uid": (row["chat_uid"]),
     }
 
 
@@ -801,6 +797,7 @@ def _pin_expiry(
     return datetime.datetime.fromtimestamp(raw / 1000, tz=datetime.UTC)
 
 
+@account_data
 async def list_pins(
     db: AsyncSession,
     room_id: str,
@@ -808,6 +805,7 @@ async def list_pins(
     include_expired: bool,
     take: int = 100,
     account_id: uuid.UUID | None = None,
+    base_url: str = "",
 ) -> list[dict[str, Any]]:
     where = [ChatMessagePin.room_id == room_id]
     if account_id is None:
@@ -815,10 +813,16 @@ async def list_pins(
 
     from app.modules.chat.message_service import identity
     from app.modules.chat.models import ChatMessage
+
     # 仅为校验封禁与账号已开通；返回值在此不需要。
     await identity(account_id)
-    where.append(ChatMessagePin.message_id.in_(select(ChatMessage.id).where(
-        ChatMessage.room_id == room_id, ChatMessage.deleted_at.is_(None))))
+    where.append(
+        ChatMessagePin.message_id.in_(
+            select(ChatMessage.id).where(
+                ChatMessage.room_id == room_id, ChatMessage.deleted_at.is_(None)
+            )
+        )
+    )
     if not include_expired:
         where.append(
             or_(
@@ -837,11 +841,13 @@ async def list_pins(
     return [_pin_json(row) for row in rows]
 
 
+@account_data
 async def upsert_pin(
     db: AsyncSession,
     account_id: uuid.UUID,
     room_id: str,
     payload: ChatPinIn,
+    base_url: str = "",
 ) -> dict[str, Any]:
     """按 (room, message) 幂等置顶；重复 pin 只刷新到期时间与快照。"""
     row = await db.scalar(
@@ -897,6 +903,7 @@ async def delete_pin(
     return {"message_id": message_id}
 
 
+@account_data
 async def search_messages(
     db: AsyncSession,
     account_id: uuid.UUID,
@@ -908,6 +915,7 @@ async def search_messages(
     before: datetime.datetime | None,
     offset: int,
     take: int,
+    base_url: str = "",
 ) -> tuple[list[dict[str, Any]], int]:
     """按账号在已索引消息中检索，按房间分组返回原始消息 JSON。"""
     where = [
@@ -917,14 +925,25 @@ async def search_messages(
 
     from app.modules.chat.message_service import identity
     from app.modules.chat.models import ChatMember, ChatMessage, ChatRoom
+
     # 仅为校验封禁与账号已开通；返回值在此不需要。
     await identity(account_id)
-    where.append(ChatMessageIndex.message_id.in_(select(ChatMessage.id).where(
-        ChatMessage.deleted_at.is_(None))))
-    where.append(ChatMessageIndex.room_id.in_(select(ChatMember.room_id)
-        .join(ChatRoom, ChatRoom.id == ChatMember.room_id).where(
-            ChatMember.user_id == account_id, ChatMember.left_at.is_(None),
-            ChatRoom.deleted_at.is_(None))))
+    where.append(
+        ChatMessageIndex.message_id.in_(
+            select(ChatMessage.id).where(ChatMessage.deleted_at.is_(None))
+        )
+    )
+    where.append(
+        ChatMessageIndex.room_id.in_(
+            select(ChatMember.room_id)
+            .join(ChatRoom, ChatRoom.id == ChatMember.room_id)
+            .where(
+                ChatMember.user_id == account_id,
+                ChatMember.left_at.is_(None),
+                ChatRoom.deleted_at.is_(None),
+            )
+        )
+    )
     if room_ids:
         where.append(ChatMessageIndex.room_id.in_(room_ids))
     if sender:
@@ -948,9 +967,7 @@ async def search_messages(
     ).all()
     groups: dict[str, dict[str, Any]] = {}
     for row in rows:
-        group = groups.setdefault(
-            row.room_id, {"room": row.room_json, "messages": []}
-        )
+        group = groups.setdefault(row.room_id, {"room": row.room_json, "messages": []})
         group["messages"].append(row.message_json)
     return list(groups.values()), int(total or 0)
 

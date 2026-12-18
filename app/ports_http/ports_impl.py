@@ -80,6 +80,7 @@ def _snapshot_from_fields(fields: dict[str, Any]) -> UserSnapshot:
     data["user_id"] = uuid.UUID(str(data["user_id"]))
     return UserSnapshot(**data)
 
+
 # ─────────────────────────── authz：鉴权与票据 ───────────────────────────
 
 
@@ -846,19 +847,34 @@ class _OAuthStoreImpl:
     """用户 OAuth 授权记录读写（oauth_grants/oauth_clients 在 auth 库）。"""
 
     async def list_user_grants(
-        self, db: Any, user_id: uuid.UUID, *, offset: int = 0, limit: int = 50
+        self,
+        db: Any,
+        user_id: uuid.UUID,
+        *,
+        offset: int = 0,
+        limit: int = 50,
+        type: int | None = None,
     ) -> Any:
         payload = await _http.get(
             _P["oauth_grants"],
             label="oauth.list_grants",
             user_id=user_id,
-            params={"offset": offset, "limit": limit},
+            params={
+                "offset": offset,
+                "limit": limit,
+                **({"type": type} if type is not None else {}),
+            },
         )
         return _http.body_of(payload).get("rows", [])
 
-    async def count_user_grants(self, db: Any, user_id: uuid.UUID) -> int:
+    async def count_user_grants(
+        self, db: Any, user_id: uuid.UUID, *, type: int | None = None
+    ) -> int:
         payload = await _http.get(
-            _P["oauth_grants"], label="oauth.count_grants", user_id=user_id, params={"count": 1}
+            _P["oauth_grants"],
+            label="oauth.count_grants",
+            user_id=user_id,
+            params={"count": 1, **({"type": type} if type is not None else {})},
         )
         return int(_http.body_of(payload).get("count", 0))
 
@@ -884,6 +900,19 @@ class _OAuthStoreImpl:
         return bool(_http.body_of(payload).get("deleted", False))
 
 
+class _ContactVerificationImpl:
+    async def verify(self, **payload: Any) -> None:
+        result = await _http.post(
+            "/auth/internal/messages/contact-verification",
+            label="contact.verification",
+            json=payload,
+        )
+        if not _http.is_ok(result) or _http.body_of(result).get("ok") is not True:
+            raise BizError(
+                CommonErr.INVALID_INPUT, "验证码无效、过期、已使用或发送过于频繁"
+            )
+
+
 # ─────────────────────────── 绑定 ───────────────────────────
 
 
@@ -891,6 +920,7 @@ def bind_all() -> None:
     """把 service 侧的 auth 域端口实现绑定进 core.ports（幂等）。"""
     from app import ports
 
+    ports.install("contact_verification", _ContactVerificationImpl())
     ports.install("authz", _AuthzImpl())
     ports.install("snapshot", _SnapshotImpl())
     ports.install("audit", _AuditImpl())

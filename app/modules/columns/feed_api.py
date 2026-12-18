@@ -10,7 +10,7 @@ import datetime
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.sql import Select
 
 from app.contracts.feed import cursor_order
@@ -32,8 +32,10 @@ def select_source(
     conditions: list[Any] = [ColumnPost.status == ColumnPostStatus.PUBLISHED]
     if author_ids is not None:
         conditions.append(ColumnPost.author_id.in_(author_ids))
+    anchor = func.coalesce(ColumnPost.published_at, ColumnPost.created_at)
+    conditions.append(anchor <= datetime.datetime.now(datetime.UTC))
     order_by = cursor_order(
-        ColumnPost.created_at,
+        anchor,
         ColumnPost.id,
         conditions,
         before_time,

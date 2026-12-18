@@ -55,3 +55,9 @@ async def remove_board_items(
     return await get("feed_fanout").remove_board_items(
         db, follower_id, board_id, keep_authors
     )
+
+
+async def visible_source_ids(
+    db: AsyncSession, source_ids: dict[str, list[uuid.UUID]]
+) -> set[tuple[str, uuid.UUID]]:
+    return await get("feed_fanout").visible_source_ids(db, source_ids)

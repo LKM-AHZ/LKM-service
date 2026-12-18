@@ -285,6 +285,9 @@ async def create_post(
         status=ColumnPostStatus.PUBLISHED,
         published_at=now_iso(),
     )
+    from app.ports import points
+
+    await points.enqueue_event(db, author_id, "column_published", str(post.id))
     post_created_total.labels("column_post_native").inc()
     return ColumnPostInfo.model_validate(post)
 

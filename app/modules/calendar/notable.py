@@ -1,14 +1,20 @@
-"""内置纪念日/节假日数据源（公历）。
+"""公历纪念日、真实农历/节气日期及年度放假调休安排。
 
-Solar 的 notable day 体系来自外部数据；本服务没有该数据源，故内置一张小而稳定的
-公历表（不含农历），供月历、倒计时、搜索与 ``/stargate/notable`` 兼容面共用。
-occurrence key 形如 ``cn|2026-12-25|christmas``，与桌面端回传格式一致。
+农历和节气由 lunar-python 计算，放假安排使用其年度数据；允许部署 JSON 文件覆盖。
+未公布年份不推测调休安排，节日日期仍按历法计算。
 """
 
 from __future__ import annotations
 
 import datetime
+import json
 from dataclasses import dataclass
+from pathlib import Path
+
+from lunar_python import Lunar, Solar
+from lunar_python.util import HolidayUtil
+
+from app.config import settings
 
 REGION = "cn"
 
@@ -33,10 +39,21 @@ class Holiday:
     localizable_key: str | None
     tags: tuple[str, ...]
     description: str
+    is_workday: bool | None = None
+    source: str = "observance"
 
 
 _HOLIDAYS: tuple[Holiday, ...] = (
-    Holiday("new_year", 1, 1, "元旦", "New Year", "NewYear", ("Holiday",), "公历新年的第一天。"),
+    Holiday(
+        "new_year",
+        1,
+        1,
+        "元旦",
+        "New Year",
+        "NewYear",
+        ("Holiday",),
+        "公历新年的第一天。",
+    ),
     Holiday(
         "valentines_day",
         2,
@@ -135,11 +152,115 @@ def _tag_values(tags: tuple[str, ...]) -> list[int]:
 
 
 def occurrences(year: int) -> list[tuple[datetime.date, Holiday]]:
-    """给定年份的全部纪念日（按日期升序）。"""
+    """合并固定纪念日、农历节日、节气清明和已公布的调休；不猜测法定安排。"""
     rows = [
-        (datetime.date(year, item.month, item.day), item) for item in _HOLIDAYS
+        (datetime.date(year, h.month, h.day), h)
+        for h in _HOLIDAYS
+        if h.key != "qingming"
     ]
-    rows.sort(key=lambda row: row[0])
+    for key, month, day, name, english in [
+        ("spring_festival", 1, 1, "春节", "Spring Festival"),
+        ("lantern_festival", 1, 15, "元宵节", "Lantern Festival"),
+        ("dragon_boat", 5, 5, "端午节", "Dragon Boat Festival"),
+        ("qixi", 7, 7, "七夕", "Qixi Festival"),
+        ("mid_autumn", 8, 15, "中秋节", "Mid-Autumn Festival"),
+        ("double_ninth", 9, 9, "重阳节", "Double Ninth Festival"),
+    ]:
+        solar = Lunar.fromYmd(year, month, day).getSolar()
+        date = datetime.date(solar.getYear(), solar.getMonth(), solar.getDay())
+        rows.append(
+            (
+                date,
+                Holiday(
+                    key,
+                    date.month,
+                    date.day,
+                    name,
+                    english,
+                    None,
+                    ("Festival",),
+                    "农历节日。",
+                    source="lunar-python",
+                ),
+            )
+        )
+    spring = Lunar.fromYmd(year, 1, 1).getSolar().next(-1)
+    date = datetime.date(spring.getYear(), spring.getMonth(), spring.getDay())
+    if date.year == year:
+        rows.append(
+            (
+                date,
+                Holiday(
+                    "new_year_eve",
+                    date.month,
+                    date.day,
+                    "除夕",
+                    "Chinese New Year's Eve",
+                    None,
+                    ("Festival",),
+                    "农历新年前夜。",
+                    source="lunar-python",
+                ),
+            )
+        )
+    qingming = Solar.fromYmd(year, 6, 1).getLunar().getJieQiTable()["清明"]
+    date = datetime.date(qingming.getYear(), qingming.getMonth(), qingming.getDay())
+    rows.append(
+        (
+            date,
+            Holiday(
+                "qingming",
+                date.month,
+                date.day,
+                "清明",
+                "Qingming Festival",
+                None,
+                ("Festival", "Memorial"),
+                "清明节气当日。",
+                source="lunar-python",
+            ),
+        )
+    )
+    schedules = {
+        h.getDay(): {
+            "name": h.getName(),
+            "is_workday": h.isWork(),
+            "source": "lunar-python",
+        }
+        for h in HolidayUtil.getHolidays(year)
+    }
+    if settings.notable_calendar_path:
+        overrides = json.loads(Path(settings.notable_calendar_path).read_text())
+        for value in overrides:
+            date = datetime.date.fromisoformat(value["date"])
+            if date.year == year:
+                if not isinstance(value["is_workday"], bool) or not isinstance(
+                    value["name"], str
+                ):
+                    raise ValueError("Invalid notable calendar entry")
+                schedules[date.isoformat()] = {**value, "source": "deployment-calendar"}
+    for raw, schedule in schedules.items():
+        date = datetime.date.fromisoformat(raw)
+        work = bool(schedule["is_workday"])
+        name = schedule["name"] + ("（调休上班）" if work else "（放假）")
+        rows.append(
+            (
+                date,
+                Holiday(
+                    "schedule_" + raw,
+                    date.month,
+                    date.day,
+                    name,
+                    name,
+                    None,
+                    ("Event",) if work else ("Holiday",),
+                    "年度放假调休安排。",
+                    is_workday=work,
+                    source=schedule["source"],
+                ),
+            )
+        )
+    rows.sort(key=lambda row: (row[0], row[1].key))
     return rows
 
 
@@ -176,12 +297,16 @@ def parse_occurrence_key(key: str) -> tuple[datetime.date, Holiday] | None:
         day = datetime.date.fromisoformat(parts[1])
     except ValueError:
         return None
-    for item in _HOLIDAYS:
-        if item.key == parts[2]:
-            if day.month != item.month or day.day != item.day:
-                return None
-            return day, item
-    return None
+    if parts[0].lower() != REGION:
+        return None
+    return next(
+        (
+            (date, item)
+            for date, item in occurrences(day.year)
+            if date == day and item.key == parts[2]
+        ),
+        None,
+    )
 
 
 def day_wire(day: datetime.date, item: Holiday) -> dict:
@@ -193,6 +318,8 @@ def day_wire(day: datetime.date, item: Holiday) -> dict:
         "country_code": REGION.upper(),
         "localizable_key": item.localizable_key,
         "holidays": _tag_values(item.tags),
+        "is_workday": item.is_workday,
+        "source": item.source,
     }
 
 
@@ -206,7 +333,12 @@ def detail_wire(day: datetime.date, item: Holiday) -> dict:
         "localizable_key": item.localizable_key,
         "country_code": REGION.upper(),
         "description": item.description,
-        "meta": {"source": key},
+        "meta": {
+            "source": key,
+            "data_source": item.source,
+            "occurrence_key": key,
+            "is_workday": item.is_workday,
+        },
         "occurrence_key": key,
         "holidays": list(item.tags),
         "tags": list(item.tags),
@@ -243,9 +375,17 @@ FORTUNES: tuple[dict[str, str], ...] = (
     {"content": "行到水穷处，坐看云起时。", "source": "王维", "language": "zh"},
     {"content": "莫愁前路无知己，天下谁人不识君。", "source": "高适", "language": "zh"},
     {"content": "长风破浪会有时，直挂云帆济沧海。", "source": "李白", "language": "zh"},
-    {"content": "沉舟侧畔千帆过，病树前头万木春。", "source": "刘禹锡", "language": "zh"},
+    {
+        "content": "沉舟侧畔千帆过，病树前头万木春。",
+        "source": "刘禹锡",
+        "language": "zh",
+    },
     {"content": "山重水复疑无路，柳暗花明又一村。", "source": "陆游", "language": "zh"},
     {"content": "随风潜入夜，润物细无声。", "source": "杜甫", "language": "zh"},
     {"content": "一蓑烟雨任平生。", "source": "苏轼", "language": "zh"},
-    {"content": "不畏浮云遮望眼，自缘身在最高层。", "source": "王安石", "language": "zh"},
+    {
+        "content": "不畏浮云遮望眼，自缘身在最高层。",
+        "source": "王安石",
+        "language": "zh",
+    },
 )

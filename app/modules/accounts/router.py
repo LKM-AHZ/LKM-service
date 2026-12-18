@@ -12,6 +12,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -606,7 +607,7 @@ async def delete_affiliation(
 @router.get("/stargate/contacts")
 async def list_contacts(
     cur: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_read_session),
+    db: AsyncSession = Depends(get_session),
 ) -> list[dict[str, Any]]:
     return await service.list_contacts(db, cur)
 
@@ -626,8 +627,23 @@ async def verify_contact(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    await service.update_contact(db, cur, contact_id, mark_verified=True)
+    await service.verify_contact(db, cur, contact_id)
     return {}
+
+
+class ContactVerificationCode(BaseModel):
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+@router.post("/stargate/contacts/{contact_id}/verify/confirm")
+async def confirm_contact(
+    contact_id: str,
+    body: ContactVerificationCode,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, bool]:
+    await service.verify_contact(db, cur, contact_id, body.code)
+    return {"verified": True}
 
 
 @router.post("/stargate/contacts/{contact_id}/primary")
@@ -1147,8 +1163,8 @@ def _authorized_app_json(row: dict[str, Any]) -> dict[str, Any]:
     client_id = row["client_id"]
     return {
         "id": client_id,
-        # 授权记录都来自 OAuth 授权码流程（Oidc = 0）
-        "type": 0,
+        # 0 = OAuth 授权码，1 = AppConnect；读取真实授权来源。
+        "type": row.get("type", 0),
         "app_id": client_id,
         "app_slug": client_id,
         "app_name": row["name"],
@@ -1158,12 +1174,10 @@ def _authorized_app_json(row: dict[str, Any]) -> dict[str, Any]:
         "website": row["website"],
         # 图标是业务库 files 的裸 uuid（授权客户端管理面写入）；只回引用 id，
         # 桌面用 LKM 的 preview 端点加载。
-        "picture": (
-            {"id": str(row["picture_id"])}
-            if row.get("picture_id")
-            else None
-        ),
-        "background": None,
+        "picture": ({"id": str(row["picture_id"])} if row.get("picture_id") else None),
+        "background": {"id": str(row["background_id"])}
+        if row.get("background_id")
+        else None,
         "scopes": row["scopes"],
         "last_authorized_at": row["created_at"],
         "last_used_at": row["updated_at"],
@@ -1181,11 +1195,12 @@ async def authorized_apps(
     cur: CurrentUser = Depends(get_current_user),
     auth: AsyncSession = Depends(_auth_read_session),
 ) -> list[dict[str, Any]]:
-    del type  # 授权记录只有 Oidc 一类，暂无 AppConnect 记录可过滤
+    if type is not None and type not in (0, 1):
+        raise BizError(CommonErr.INVALID_INPUT, "invalid app type")
     rows = await oauth_store_port.list_user_grants(
-        auth, cur.id, offset=offset, limit=take
+        auth, cur.id, offset=offset, limit=take, type=type
     )
-    total = await oauth_store_port.count_user_grants(auth, cur.id)
+    total = await oauth_store_port.count_user_grants(auth, cur.id, type=type)
     response.headers["X-Total"] = str(total)
     return [_authorized_app_json(row) for row in rows]
 

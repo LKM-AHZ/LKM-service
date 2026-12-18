@@ -12,7 +12,7 @@ import string
 import uuid
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -209,6 +209,12 @@ async def credit_balance(db: AsyncSession, user_id: uuid.UUID) -> float:
         select(func.coalesce(func.sum(AccountSocialCreditRecord.delta), 0.0))
         .where(AccountSocialCreditRecord.account_id == user_id)
         .where(AccountSocialCreditRecord.deleted_at.is_(None))
+        .where(
+            or_(
+                AccountSocialCreditRecord.expired_at.is_(None),
+                AccountSocialCreditRecord.expired_at > now_iso(),
+            )
+        )
     )
     return CREDIT_BASELINE + float(total or 0.0)
 
@@ -756,22 +762,6 @@ async def consume_invite(
 # ---------------------------------------------------------------- 联系人
 
 
-def _contact_synthetic(user_id: uuid.UUID, kind: str, content: str) -> dict:
-    now = now_iso()
-    return {
-        "id": kind,
-        "type": 0 if kind == "email" else 1,
-        "verified_at": now,
-        "is_primary": True,
-        "is_public": False,
-        "content": content,
-        "account_id": str(user_id),
-        "created_at": now,
-        "updated_at": now,
-        "deleted_at": None,
-    }
-
-
 def _contact_wire(row: AccountContact) -> dict[str, Any]:
     return {
         "id": str(row.id),
@@ -787,14 +777,8 @@ def _contact_wire(row: AccountContact) -> dict[str, Any]:
     }
 
 
-async def list_contacts(
-    db: AsyncSession, cur: CurrentUser
-) -> list[dict[str, Any]]:
-    rows: list[dict[str, Any]] = []
-    if cur.email:
-        rows.append(_contact_synthetic(cur.id, "email", cur.email))
-    if cur.phone:
-        rows.append(_contact_synthetic(cur.id, "phone", cur.phone))
+async def list_contacts(db: AsyncSession, cur: CurrentUser) -> list[dict[str, Any]]:
+    await _sync_bound_contacts(db, cur)
     result = await db.execute(
         select(AccountContact)
         .where(
@@ -803,8 +787,7 @@ async def list_contacts(
         )
         .order_by(AccountContact.created_at.asc())
     )
-    rows.extend(_contact_wire(row) for row in result.scalars().all())
-    return rows
+    return [_contact_wire(row) for row in result.scalars().all()]
 
 
 async def add_contact(
@@ -823,9 +806,88 @@ async def add_contact(
     return _contact_wire(row)
 
 
+async def _contact_lock(db: AsyncSession, uid: uuid.UUID) -> None:
+    await db.execute(select(func.pg_catalog.pg_advisory_xact_lock(func.pg_catalog.hashtextextended(f"contacts:{uid}", 0))))
+
+
+async def _sync_bound_contacts(db: AsyncSession, cur: CurrentUser) -> None:
+    await _contact_lock(db, cur.id)
+    for kind, content in [(0, cur.email), (1, cur.phone)]:
+        if not content:
+            continue
+        row = await db.scalar(
+            select(AccountContact).where(
+                AccountContact.account_id == cur.id,
+                AccountContact.type == kind,
+                AccountContact.content == content,
+                AccountContact.deleted_at.is_(None),
+            )
+        )
+        if row is None:
+            has_primary = await db.scalar(
+                select(AccountContact.id)
+                .where(
+                    AccountContact.account_id == cur.id,
+                    AccountContact.type == kind,
+                    AccountContact.is_primary.is_(True),
+                    AccountContact.deleted_at.is_(None),
+                )
+                .limit(1)
+            )
+            db.add(
+                AccountContact(
+                    account_id=cur.id,
+                    type=kind,
+                    content=content,
+                    verified_at=now_iso(),
+                    is_primary=has_primary is None,
+                )
+            )
+        elif row.verified_at is None:
+            # AUTH binding is authoritative proof; persist the time we observed it.
+            row.verified_at = now_iso()
+    await db.flush()
+
+
+async def verify_contact(
+    db: AsyncSession, cur: CurrentUser, contact_id: str, code: str | None = None
+) -> None:
+    from app.ports import contact_verification
+
+    await _sync_bound_contacts(db, cur)
+    row = await _owned_contact(db, cur, contact_id)
+    if row is None:
+        raise BizError(CommonErr.NOT_FOUND, "contact not found")
+    if row.type not in (0, 1):
+        raise BizError(CommonErr.INVALID_INPUT, "仅支持邮箱和手机验证码验证")
+    await contact_verification.verify(
+        user_id=str(cur.id),
+        contact_id=str(row.id),
+        channel="email" if row.type == 0 else "phone",
+        contact=row.content,
+        code=code,
+    )
+    if code:
+        row.verified_at = now_iso()
+        await db.flush()
+
+
 async def _owned_contact(
     db: AsyncSession, cur: CurrentUser, contact_id: str
 ) -> AccountContact | None:
+    if contact_id in {"email", "phone"}:
+        kind = 0 if contact_id == "email" else 1
+        content = cur.email if kind == 0 else cur.phone
+        return await db.scalar(
+            select(AccountContact)
+            .where(
+                AccountContact.account_id == cur.id,
+                AccountContact.type == kind,
+                AccountContact.content == content,
+                AccountContact.deleted_at.is_(None),
+            )
+            .limit(1)
+        )
     try:
         parsed = uuid.UUID(contact_id)
     except ValueError:
@@ -845,23 +907,31 @@ async def update_contact(
     make_primary: bool = False,
     public: bool | None = None,
 ) -> None:
+    await _sync_bound_contacts(db, cur)
     row = await _owned_contact(db, cur, contact_id)
     if row is None:
-        if contact_id in {"email", "phone"}:
-            return  # auth 绑定的邮箱/电话由 auth 端点维护，这里视为无操作成功
         raise BizError(CommonErr.NOT_FOUND, "contact not found")
     if mark_verified:
-        row.verified_at = now_iso()
+        raise BizError(CommonErr.INVALID_INPUT, "请先发送并核验验证码")
     if make_primary:
+        if row.type in (0, 1) and row.verified_at is None:
+            raise BizError(CommonErr.INVALID_INPUT, "请先验证联系方式")
+        await db.execute(
+            update(AccountContact)
+            .where(
+                AccountContact.account_id == cur.id,
+                AccountContact.type == row.type,
+                AccountContact.deleted_at.is_(None),
+            )
+            .values(is_primary=False)
+        )
         row.is_primary = True
     if public is not None:
         row.is_public = public
     await db.flush()
 
 
-async def delete_contact(
-    db: AsyncSession, cur: CurrentUser, contact_id: str
-) -> None:
+async def delete_contact(db: AsyncSession, cur: CurrentUser, contact_id: str) -> None:
     row = await _owned_contact(db, cur, contact_id)
     if row is None:
         if contact_id in {"email", "phone"}:
@@ -870,6 +940,10 @@ async def delete_contact(
                 "绑定邮箱/电话请在账户安全设置中解绑",
             )
         raise BizError(CommonErr.NOT_FOUND, "contact not found")
+    if (row.type == 0 and row.content == cur.email) or (
+        row.type == 1 and row.content == cur.phone
+    ):
+        raise BizError(CommonErr.INVALID_INPUT, "绑定邮箱/电话请在账户安全设置中解绑")
     row.deleted_at = now_iso()
     await db.flush()
 
@@ -983,71 +1057,9 @@ def _tag_wire(row: AccountNfcTag) -> dict[str, Any]:
 async def _account_payload(
     db: AsyncSession, snapshot: UserSnapshot | None, user_id: uuid.UUID, base_url: str
 ) -> dict[str, Any]:
-    from app.ports import chat_identity
+    from app.modules.accounts.read_api import account_profiles
 
-    experience, level, progress = await points_port.experience_progress(
-        db, user_id=user_id
-    )
-    credits = await credit_balance(db, user_id)
-    identities = await chat_identity.profiles_by_user_ids(db, [user_id])
-    identity = identities[0] if identities else {}
-    now = identity.get("created_at") or now_iso()
-    updated = identity.get("updated_at") or now
-    contacts = (
-        await db.scalars(
-            select(AccountContact).where(
-                AccountContact.account_id == user_id,
-                AccountContact.is_public.is_(True),
-                AccountContact.deleted_at.is_(None),
-            )
-        )
-    ).all()
-    name = snapshot.username if snapshot is not None else str(user_id)
-    nick = name
-    if snapshot is not None:
-        nick = snapshot.nickname or snapshot.display_name or name
-    picture = None
-    if snapshot is not None and snapshot.avatar:
-        picture = {
-            "id": snapshot.avatar,
-            "name": "avatar",
-            "mime_type": "image/*",
-            "url": f"{base_url}api/v1/auth/avatar/{user_id}?v={snapshot.avatar}",
-        }
-    return {
-        "id": str(user_id),
-        "name": name,
-        "nick": nick,
-        "language": "zh_CN",
-        "region": "",
-        "is_superuser": snapshot is not None and snapshot.role == "admin",
-        "automated_id": None,
-        "profile": {
-            "id": str(user_id),
-            "bio": snapshot.bio if snapshot is not None else "",
-            "picture": picture,
-            "background": None,
-            "verification": None,
-            "active_badge": snapshot.active_badge if snapshot is not None else None,
-            "username_color": None,
-            "links": [],
-            "experience": experience,
-            "level": level,
-            "social_credits": credits,
-            "social_credits_level": credit_level(credits),
-            "leveling_progress": progress,
-            "created_at": now,
-            "updated_at": updated,
-            "deleted_at": None,
-        },
-        "perk_subscription": None,
-        "badges": badge_rows(user_id, level),
-        "contacts": [_contact_wire(c) for c in contacts],
-        "activated_at": snapshot.activated_at if snapshot is not None else None,
-        "created_at": now,
-        "updated_at": updated,
-        "deleted_at": None,
-    }
+    return (await account_profiles(db, [user_id], base_url))[user_id]
 
 
 async def list_my_tags(

@@ -209,11 +209,11 @@ async def test_post_listing_order_and_shuffle(
         first["id"], second["id"], third["id"]
     }
 
-    # 未知检索引擎要接受，不能 422。
+    # 不支持的检索引擎应明确拒绝，不能静默伪装成执行了所选引擎。
     engine = await client.get(
         "/api/v1/sphere/posts", params={"searchEngine": "meilisearch"}
     )
-    assert engine.status_code == 200
+    assert engine.status_code == 422
 
 
 @pytest.mark.asyncio

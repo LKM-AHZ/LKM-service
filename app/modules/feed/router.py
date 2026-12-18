@@ -14,7 +14,7 @@ from starlette.responses import Response
 from app.common import ApiResp
 from app.config import settings
 from app.contracts import CurrentUser
-from app.db.session import get_read_session
+from app.db.session import get_session
 from app.err import respond
 from app.modules.feed.schemas import FeedResponse
 from app.modules.feed.service import get_timeline
@@ -32,7 +32,7 @@ async def get_timeline_endpoint(
     limit: int = Query(20, ge=1, le=100),
     mode: str = Query("follow", pattern="^(follow|hot)$"),
     cur: CurrentUser | None = Depends(get_optional_user),
-    db: AsyncSession = Depends(get_read_session),
+    db: AsyncSession = Depends(get_session),
 ) -> FeedResponse | Response:
     """时间线读热端点（§6.5.2）。
 

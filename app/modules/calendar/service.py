@@ -16,13 +16,11 @@ from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.contracts import UserSnapshot
 from app.err import BizError
 from app.modules.accounts import status_history
 from app.ports import files as files_port
 from app.ports import points as points_port
 from app.ports.interaction import get_following_ids
-from app.ports.snapshot import get_user_snapshot_batch
 
 from . import notable
 from .errors import CalendarErr
@@ -93,44 +91,6 @@ def _validate_visibility(visibility: int) -> None:
 # ---------------------------------------------------------------------------
 # 序列化
 # ---------------------------------------------------------------------------
-def _account_wire(snapshot: UserSnapshot | None) -> dict[str, Any] | None:
-    """拼出 SnAccount 的必需字段（客户端 freezed 模型要求全部必填）。"""
-    if snapshot is None:
-        return None
-    uid = str(snapshot.user_id)
-    now = datetime.datetime.now(UTC)
-    nickname = snapshot.nickname or snapshot.display_name or snapshot.username
-    return {
-        "id": uid,
-        "name": snapshot.username,
-        "nick": nickname,
-        "language": "en",
-        "region": "",
-        "is_superuser": False,
-        "automated_id": None,
-        "profile": {
-            "id": uid,
-            "bio": "",
-            "experience": 0,
-            "level": 0,
-            "leveling_progress": 0.0,
-            "picture": None,
-            "background": None,
-            "verification": None,
-            "created_at": now,
-            "updated_at": now,
-            "deleted_at": None,
-        },
-        "perk_subscription": None,
-        "badges": [],
-        "contacts": [],
-        "activated_at": None,
-        "created_at": now,
-        "updated_at": now,
-        "deleted_at": None,
-    }
-
-
 async def event_wire(
     db: AsyncSession,
     event: CalendarEvent,
@@ -165,11 +125,14 @@ async def event_wire(
 
 
 async def _accounts_by_owner(
-    db: AsyncSession, events: Sequence[CalendarEvent]
+    db: AsyncSession,
+    events: Sequence[CalendarEvent],
+    base_url: str = "",
 ) -> dict[uuid.UUID, dict[str, Any] | None]:
     owner_ids = list({event.owner_id for event in events})
-    snapshots = await get_user_snapshot_batch(db, user_ids=owner_ids)
-    return {uid: _account_wire(snap) for uid, snap in snapshots.items()}
+    from app.ports.accounts import account_profiles
+
+    return await account_profiles(db, owner_ids, base_url)
 
 
 # ---------------------------------------------------------------------------
@@ -415,7 +378,10 @@ def _month_window(year: int, month: int) -> tuple[datetime.datetime, datetime.da
 # CRUD
 # ---------------------------------------------------------------------------
 async def create_event(
-    db: AsyncSession, owner_id: uuid.UUID, payload: EventCreate
+    db: AsyncSession,
+    owner_id: uuid.UUID,
+    payload: EventCreate,
+    base_url: str = "",
 ) -> dict[str, Any]:
     _validate_time(payload.start_time, payload.end_time)
     _validate_visibility(payload.visibility)
@@ -437,7 +403,7 @@ async def create_event(
     db.add(event)
     await db.flush()
     await db.refresh(event)
-    accounts = await _accounts_by_owner(db, [event])
+    accounts = await _accounts_by_owner(db, [event], base_url)
     return await event_wire(db, event, accounts.get(event.owner_id))
 
 
@@ -453,7 +419,10 @@ async def _get_owned(
 
 
 async def get_event(
-    db: AsyncSession, event_id: uuid.UUID, viewer_id: uuid.UUID | None
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    viewer_id: uuid.UUID | None,
+    base_url: str = "",
 ) -> dict[str, Any]:
     event = await db.get(CalendarEvent, event_id)
     following_ids = await _following_ids(db, viewer_id)
@@ -463,12 +432,16 @@ async def get_event(
         or not _can_view(event, viewer_id, following_ids)
     ):
         raise BizError(CalendarErr.EVENT_NOT_FOUND)
-    accounts = await _accounts_by_owner(db, [event])
+    accounts = await _accounts_by_owner(db, [event], base_url)
     return await event_wire(db, event, accounts.get(event.owner_id))
 
 
 async def update_event(
-    db: AsyncSession, event_id: uuid.UUID, owner_id: uuid.UUID, payload: EventUpdate
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    owner_id: uuid.UUID,
+    payload: EventUpdate,
+    base_url: str = "",
 ) -> dict[str, Any]:
     event = await _get_owned(db, event_id, owner_id)
     provided = payload.model_fields_set
@@ -507,7 +480,7 @@ async def update_event(
 
     await db.flush()
     await db.refresh(event)
-    accounts = await _accounts_by_owner(db, [event])
+    accounts = await _accounts_by_owner(db, [event], base_url)
     return await event_wire(db, event, accounts.get(event.owner_id))
 
 
@@ -533,6 +506,7 @@ async def list_events(
     tags: list[str],
     offset: int,
     take: int,
+    base_url: str = "",
 ) -> tuple[list[dict[str, Any]], int]:
     """我（或指定账号）的事件列表。
 
@@ -562,7 +536,7 @@ async def list_events(
         window=window,
         extra=extra,
     )
-    accounts = await _accounts_by_owner(db, events)
+    accounts = await _accounts_by_owner(db, events, base_url)
 
     if window is None:
         ordered = sorted(events, key=lambda e: _as_utc(e.start_time), reverse=True)
@@ -596,6 +570,7 @@ async def month_entries(
     year: int,
     month: int,
     include_notable_days: bool,
+    base_url: str = "",
 ) -> list[dict[str, Any]]:
     """月历：按天分组的 ``SnEventCalendarEntry`` 列表。"""
     target = owner_id if owner_id is not None else viewer_id
@@ -610,7 +585,7 @@ async def month_entries(
         include_subscriptions=my_calendar,
         window=(window_start, window_end),
     )
-    accounts = await _accounts_by_owner(db, events)
+    accounts = await _accounts_by_owner(db, events, base_url)
     by_day: dict[datetime.date, dict[str, dict[str, Any]]] = {}
     month_end_day = (window_end - datetime.timedelta(days=1)).date()
     for event in events:
@@ -679,6 +654,7 @@ async def merged_view(
     owner_id: uuid.UUID | None,
     year: int,
     month: int,
+    base_url: str = "",
 ) -> dict[str, Any]:
     window_start, window_end = _month_window(year, month)
     target = owner_id if owner_id is not None else viewer_id
@@ -721,6 +697,7 @@ async def merged_view(
         year=year,
         month=month,
         include_notable_days=True,
+        base_url=base_url,
     )
     today = datetime.datetime.now(UTC).date()
     today_entry = next((e for e in entries if e["date"].date() == today), {})
@@ -745,6 +722,7 @@ async def countdown(
     tag: str | None,
     offset: int,
     take: int,
+    base_url: str = "",
 ) -> tuple[list[dict[str, Any]], int]:
     now = datetime.datetime.now(UTC)
     my_calendar = owner_id is None or owner_id == viewer_id
@@ -754,7 +732,7 @@ async def countdown(
         owner_id=None if my_calendar else owner_id,
         include_subscriptions=my_calendar,
     )
-    accounts = await _accounts_by_owner(db, events)
+    accounts = await _accounts_by_owner(db, events, base_url)
     items: list[dict[str, Any]] = []
     for event in events:
         instance = next_instance(event, now)
@@ -801,13 +779,9 @@ async def countdown(
                     "end_time": end,
                     "is_all_day": True,
                     "days_remaining": max(delta.days, 0),
-                    "hours_remaining": max(
-                        int(delta.total_seconds() // 3600), 0
-                    ),
+                    "hours_remaining": max(int(delta.total_seconds() // 3600), 0),
                     "is_ongoing": start <= now < end,
-                    "meta": {
-                        "occurrence_key": notable.occurrence_key(day, item)
-                    },
+                    "meta": {"occurrence_key": notable.occurrence_key(day, item)},
                     "account_id": None,
                     "background": None,
                     "icon": None,
@@ -829,6 +803,7 @@ async def search(
     notable_day_tag: int | None,
     offset: int,
     take: int,
+    base_url: str = "",
 ) -> list[dict[str, Any]]:
     window = None
     if start_time is not None and end_time is not None:
@@ -853,7 +828,7 @@ async def search(
         window=window,
         extra=extra,
     )
-    accounts = await _accounts_by_owner(db, events)
+    accounts = await _accounts_by_owner(db, events, base_url)
     rows: list[dict[str, Any]] = []
     for event in events:
         if window is not None:

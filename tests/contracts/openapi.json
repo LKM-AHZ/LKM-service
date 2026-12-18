@@ -9568,6 +9568,20 @@
         "title": "ContactLink",
         "type": "object"
       },
+      "ContactVerificationCode": {
+        "properties": {
+          "code": {
+            "pattern": "^\\d{6}$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ContactVerificationCode",
+        "type": "object"
+      },
       "ContentCommentCreate": {
         "properties": {
           "content": {
@@ -11598,6 +11612,17 @@
           }
         },
         "title": "FavouriteIn",
+        "type": "object"
+      },
+      "FeaturePostIn": {
+        "properties": {
+          "featured": {
+            "default": true,
+            "title": "Featured",
+            "type": "boolean"
+          }
+        },
+        "title": "FeaturePostIn",
         "type": "object"
       },
       "FeatureToggle": {
@@ -44435,6 +44460,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 2000,
                   "type": "string"
                 },
                 {
@@ -44467,6 +44493,11 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "default",
+                    "fulltext",
+                    "semantic"
+                  ],
                   "type": "string"
                 },
                 {
@@ -46769,6 +46800,76 @@
           }
         },
         "summary": "Post Chain",
+        "tags": [
+          "posts"
+        ]
+      }
+    },
+    "/api/v1/sphere/posts/{post_id}/featured": {
+      "put": {
+        "operationId": "set_featured_post_api_v1_sphere_posts__post_id__featured_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "title": "Post Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeaturePostIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Featured Post Api V1 Sphere Posts  Post Id  Featured Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Featured Post",
         "tags": [
           "posts"
         ]
@@ -57801,6 +57902,75 @@
           }
         },
         "summary": "Verify Contact"
+      }
+    },
+    "/api/v1/stargate/contacts/{contact_id}/verify/confirm": {
+      "post": {
+        "operationId": "confirm_contact_api_v1_stargate_contacts__contact_id__verify_confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contact_id",
+            "required": true,
+            "schema": {
+              "title": "Contact Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactVerificationCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Confirm Contact Api V1 Stargate Contacts  Contact Id  Verify Confirm Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Contact"
       }
     },
     "/api/v1/stargate/devices": {

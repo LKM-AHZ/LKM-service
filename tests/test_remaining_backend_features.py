@@ -36,6 +36,11 @@ from app.modules.publisher.models import (
 )
 
 
+@pytest.fixture(autouse=True)
+async def _identity_bridge(auth_seam_realm):
+    pass
+
+
 async def _pub(db, owner):
     row = Publisher(name=uuid.uuid4().hex, nick="Creator", type=0)
     db.add(row)
