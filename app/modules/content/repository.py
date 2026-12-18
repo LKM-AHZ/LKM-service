@@ -188,8 +188,14 @@ class BoardRepository(AsyncRepository[Board]):
     async def slug_taken(self, slug: str) -> bool:
         return await self.exists(Board.slug == slug)
 
-    async def ensure_by_slug(self, slug: str) -> uuid.UUID:
-        """按 slug 取板块 id，不存在则原子创建（博客发布等跨域路径用）。"""
+    async def ensure_by_slug(
+        self,
+        slug: str,
+        *,
+        title: str | None = None,
+        description: str = "auto-created for blog publish",
+    ) -> uuid.UUID:
+        """按 slug 取板块 id，不存在则原子创建（博客发布/专栏兜底等跨域路径用）。"""
         existing = await self.get_one(Board.slug == slug)
         if existing is not None:
             return existing.id
@@ -198,8 +204,8 @@ class BoardRepository(AsyncRepository[Board]):
         await self.pg_upsert(
             {
                 "slug": slug,
-                "title": slug,
-                "description": "auto-created for blog publish",
+                "title": title or slug,
+                "description": description,
             },
             index_elements=["slug"],
             do_nothing=True,
@@ -211,6 +217,30 @@ class BoardRepository(AsyncRepository[Board]):
 
     async def list_ordered(self) -> list[Board]:
         return await self.get_many(order_by=Board.id.asc())
+
+    async def list_visible(self) -> list[Board]:
+        """公开可见的板块：``status='active'`` 且 ``is_public``。
+
+        与 ``read_api.discovery_boards`` / ``feed_api`` 的板块可见性口径一致，
+        供公开 REST 列表使用——未过滤会把停用与仅认证成员可见的板块一起暴露出去。
+        """
+        return await self.get_many(
+            Board.status == "active",
+            Board.is_public.is_(True),
+            order_by=Board.id.asc(),
+        )
+
+    async def get_visible(self, board_id: uuid.UUID) -> Board | None:
+        """按 id 取公开可见板块；不存在 / 不可见统一返回 ``None``（调用方转 404）。
+
+        刻意不区分「不存在」与「不可见」：对公开端点泄露「该 id 存在但你看不见」
+        会让调用方能枚举私有板块。
+        """
+        return await self.get_one(
+            Board.id == board_id,
+            Board.status == "active",
+            Board.is_public.is_(True),
+        )
 
     async def has_normal_certification(self, user_id: uuid.UUID) -> bool:
         """该用户是否持有初级通识认证证书（type=exam 且 unlock_level=normal）。
@@ -247,9 +277,7 @@ class BoardApplicationRepository(AsyncRepository[BoardApplication]):
         limit: int,
     ) -> tuple[list[BoardApplication], int]:
         """后台审核列表：按状态过滤，先到先审（created_at 升序）。"""
-        conditions = (
-            (BoardApplication.status == status,) if status is not None else ()
-        )
+        conditions = (BoardApplication.status == status,) if status is not None else ()
         total = await self.count(*conditions)
         rows = await self.get_many(
             *conditions,

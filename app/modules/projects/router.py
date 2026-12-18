@@ -72,7 +72,7 @@ def _status() -> ModuleStatus:
         ),
         next_steps=[
             "前端项目广场页接线（backlog）",
-            "板块挂接 / 积分联动",
+            "积分联动",
         ],
     )
 
@@ -88,10 +88,11 @@ async def projects_status() -> ModuleStatus:
 @router.get("", response_model=ApiResp[list[ProjectOut]])
 @respond
 async def project_list(
+    board_id: uuid.UUID | None = Query(default=None),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[ProjectOut]:
-    """项目广场列表（只读）：全部展示型项目，pinned 置顶。"""
-    return await list_projects(db)
+    """项目广场列表（只读）：全部展示型项目，pinned 置顶；可按板块筛。"""
+    return await list_projects(db, board_id=board_id)
 
 
 # ———————— 全局孵化申请（RBAC 权限点保持不变） ————————
@@ -151,9 +152,7 @@ async def my_invites(
     return await list_my_invites(db, cur.id)
 
 
-@router.get(
-    "/join-requests/me", response_model=ApiResp[list[ProjectJoinRequestOut]]
-)
+@router.get("/join-requests/me", response_model=ApiResp[list[ProjectJoinRequestOut]])
 @respond
 async def my_join_requests(
     cur: CurrentUser = Depends(get_current_user),
@@ -162,9 +161,7 @@ async def my_join_requests(
     return await list_my_join_requests(db, cur.id)
 
 
-@router.post(
-    "/invites/{invite_id}/accept", response_model=ApiResp[ProjectInviteOut]
-)
+@router.post("/invites/{invite_id}/accept", response_model=ApiResp[ProjectInviteOut])
 @respond
 async def accept_project_invite(
     invite_id: uuid.UUID,
@@ -174,9 +171,7 @@ async def accept_project_invite(
     return await accept_invite(db, invite_id, cur.id)
 
 
-@router.post(
-    "/invites/{invite_id}/decline", response_model=ApiResp[ProjectInviteOut]
-)
+@router.post("/invites/{invite_id}/decline", response_model=ApiResp[ProjectInviteOut])
 @respond
 async def decline_project_invite(
     invite_id: uuid.UUID,
@@ -222,9 +217,7 @@ async def patch_project(
     return await update_project(db, project_id, cur.id, body)
 
 
-@router.get(
-    "/{project_id}/updates", response_model=ApiResp[list[ProjectUpdateOut]]
-)
+@router.get("/{project_id}/updates", response_model=ApiResp[list[ProjectUpdateOut]])
 @respond
 async def project_updates(
     project_id: uuid.UUID,
@@ -233,9 +226,7 @@ async def project_updates(
     return await list_project_updates(db, project_id)
 
 
-@router.post(
-    "/{project_id}/updates", response_model=ApiResp[ProjectUpdateOut]
-)
+@router.post("/{project_id}/updates", response_model=ApiResp[ProjectUpdateOut])
 @respond
 async def append_project_update(
     project_id: uuid.UUID,
@@ -247,9 +238,7 @@ async def append_project_update(
 
 
 # ———————— 成员 ————————
-@router.get(
-    "/{project_id}/members", response_model=ApiResp[list[ProjectMemberOut]]
-)
+@router.get("/{project_id}/members", response_model=ApiResp[list[ProjectMemberOut]])
 @respond
 async def project_members(
     project_id: uuid.UUID,
@@ -294,9 +283,7 @@ async def leave_project_endpoint(
 
 
 # ———————— 邀请（项目内） ————————
-@router.get(
-    "/{project_id}/invites", response_model=ApiResp[list[ProjectInviteOut]]
-)
+@router.get("/{project_id}/invites", response_model=ApiResp[list[ProjectInviteOut]])
 @respond
 async def project_invites(
     project_id: uuid.UUID,

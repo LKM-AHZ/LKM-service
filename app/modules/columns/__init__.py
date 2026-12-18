@@ -1,15 +1,20 @@
 """专栏（columns）模块：专栏申请/审核、连载与只读 GraphQL。
 
-步骤 9 切片 3 自 content 拆出：``columns`` / ``column_applications`` / ``column_posts``
-三张表、``NS_COLUMNS`` 错误码、REST 面（前缀仍是 ``/content/columns``）与 ColumnsQuery
+步骤 9 切片 3 自 content 拆出：``columns`` / ``column_applications`` 两张表、
+``NS_COLUMNS`` 错误码、REST 面（前缀仍是 ``/content/columns``）与 ColumnsQuery
 随域迁移；表名与 URL 一字未改。
+
+连载已收敛进统一内容表 ``content_items``（``content_type='column_post'``，迁移
+``0010_column_posts_convergence``）：本域读写连载经 ``app.ports.content`` 端口。
 
 与 content 的耦合：
 
-- 本域 → content：无（连载写自己的表，内容项由 content 侧建）；
-- content → 本域：建 column_post 时校验专栏存在（``column_exists``）、列表/详情回填
-  ``column_title``（``column_titles``）、feed 的专栏源（``select_feed_source``）、
-  后台待审队列（``pending_column_applications``），全经 ``core.ports.columns``。
+- 本域 → content：连载发布/列表/详情（``create_column_post`` / ``list_column_posts`` /
+  ``get_column_post``）；
+- content → 本域：建 column_post 时校验专栏存在（``column_exists``）与取板块归属
+  （``column_board_id``）、列表/详情回填 ``column_title``（``column_titles``）、
+  feed 的专栏源（``select_feed_source``）、后台待审队列
+  （``pending_column_applications``），全经 ``core.ports.columns``。
 """
 
 from __future__ import annotations

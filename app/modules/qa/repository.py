@@ -22,6 +22,7 @@ class QAQuestionRepository(AsyncRepository[QAQuestion]):
         *,
         category: str | None = None,
         author_id: uuid.UUID | None = None,
+        board_id: uuid.UUID | None = None,
         sort: str = "newest",
         offset: int = 0,
         limit: int = 20,
@@ -34,6 +35,8 @@ class QAQuestionRepository(AsyncRepository[QAQuestion]):
             stmt = stmt.where(QAQuestion.category == category)
         if author_id:
             stmt = stmt.where(QAQuestion.author_id == author_id)
+        if board_id:
+            stmt = stmt.where(QAQuestion.board_id == board_id)
         if sort == "bounty":
             order = (QAQuestion.bounty_total.desc(), QAQuestion.id.desc())
         else:

@@ -1,6 +1,6 @@
-"""专栏（columns）域仓储：专栏、申请与连载。
+"""专栏（columns）域仓储：专栏与申请。
 
-步骤 9 切片 3 自 ``content.repository`` 迁出，SQL 逐字保留。
+连载已收敛进 ``content_items``，其读写不在本域仓储（经 ``app.ports.content``）。
 """
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 
 from app.db.repository import AsyncRepository
-from app.modules.columns.models import Column, ColumnApplication, ColumnPost
+from app.modules.columns.models import Column, ColumnApplication
 
 
 class ColumnRepository(AsyncRepository[Column]):
@@ -49,9 +49,7 @@ class ColumnApplicationRepository(AsyncRepository[ColumnApplication]):
         limit: int | None = None,
         status: str | None = None,
     ) -> list[ColumnApplication]:
-        conditions = (
-            (ColumnApplication.status == status,) if status is not None else ()
-        )
+        conditions = (ColumnApplication.status == status,) if status is not None else ()
         return await self.get_many(
             *conditions,
             order_by=ColumnApplication.id.desc(),
@@ -78,27 +76,4 @@ class ColumnApplicationRepository(AsyncRepository[ColumnApplication]):
             ColumnApplication.user_id == user_id,
             ColumnApplication.status == "rejected",
             order_by=ColumnApplication.reviewed_at.desc(),
-        )
-
-
-class ColumnPostRepository(AsyncRepository[ColumnPost]):
-    model = ColumnPost
-
-    async def list_in_column(
-        self,
-        column_id: uuid.UUID,
-        *,
-        offset: int | None = None,
-        limit: int | None = None,
-        status: str | None = None,
-    ) -> list[ColumnPost]:
-        """``status`` 给定时只取该状态（公开读口下推可见性用）。"""
-        conditions: list[object] = [ColumnPost.column_id == column_id]
-        if status is not None:
-            conditions.append(ColumnPost.status == status)
-        return await self.get_many(
-            *conditions,
-            order_by=ColumnPost.id.desc(),
-            offset=offset,
-            limit=limit,
         )

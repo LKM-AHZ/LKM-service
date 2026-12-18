@@ -39,6 +39,25 @@ def sec_env(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(settings, key, value)
 
 
+@pytest.fixture
+def prod_site(monkeypatch: pytest.MonkeyPatch) -> None:
+    """把站点身份配成**真实**生产形态（用于需要 env=production 的用例）。
+
+    生产门禁会拒绝 localhost / .example 之类的占位身份（见
+    ``Settings._assert_site_identity_configured``），故这些用例不能再拿
+    ``community.example`` 充数——那正是门禁要拦的形态。这里统一给一组自洽的真实域名。
+    """
+    for key, value in (
+        ("rp_id", "lkm.test"),
+        ("origin", "https://lkm.test"),
+        ("github_redirect_uri", "https://lkm.test/api/v1/auth/oauth/github/callback"),
+        ("frontend_callback", "https://lkm.test/login/success"),
+        ("s3_public_endpoint_url", "https://lkm.test"),
+        ("livekit_public_url", "wss://lkm.test"),
+    ):
+        monkeypatch.setattr(settings, key, value)
+
+
 def _make_app() -> FastAPI:
     application = FastAPI()
 
@@ -73,12 +92,14 @@ async def test_security_headers_on_normal_response(sec_env) -> None:
     assert "strict-transport-security" not in resp.headers
 
 
-async def test_hsts_enabled_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_hsts_enabled_in_production(
+    prod_site, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(settings, "env", "production")
-    monkeypatch.setattr(settings, "allowed_hosts", "community.example")
-    monkeypatch.setattr(settings, "cors_origins", "https://community.example")
+    monkeypatch.setattr(settings, "allowed_hosts", "lkm.test")
+    monkeypatch.setattr(settings, "cors_origins", "https://lkm.test")
     app = _make_app()
-    async with _client(app, base_url="http://community.example") as c:
+    async with _client(app, base_url="http://lkm.test") as c:
         resp = await c.get("/ping")
     assert resp.status_code == 200
     assert resp.headers["strict-transport-security"] == _HSTS_VALUE
@@ -149,7 +170,9 @@ async def test_ambiguous_or_unsafe_request_id_is_replaced(sec_env) -> None:
 async def test_trusted_host_allows_listed_and_rejects_others(
     sec_env, monkeypatch
 ) -> None:
-    monkeypatch.setattr(settings, "allowed_hosts", "community.example,backend,127.0.0.1")
+    monkeypatch.setattr(
+        settings, "allowed_hosts", "community.example,backend,127.0.0.1"
+    )
     app = _make_app()
     for host, expected in (
         ("http://community.example", 200),
@@ -244,10 +267,12 @@ async def test_cors_origins_dev_fallback(sec_env) -> None:
     assert "http://localhost:4321" in settings.cors_origins_list
 
 
-async def test_cors_not_mounted_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_cors_not_mounted_in_production(
+    prod_site, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """生产不挂应用层 CORS：唯一权威是 APISIX，避免第二个真相源（见 core/middleware 取舍）。"""
     monkeypatch.setattr(settings, "env", "production")
-    monkeypatch.setattr(settings, "allowed_hosts", "community.example,127.0.0.1")
+    monkeypatch.setattr(settings, "allowed_hosts", "lkm.test,127.0.0.1")
     app = _make_app()
     installed = {cls for cls, _args, _kw in app.user_middleware}
     assert middleware.CORSMiddleware not in installed
@@ -255,10 +280,10 @@ async def test_cors_not_mounted_in_production(monkeypatch: pytest.MonkeyPatch) -
     assert middleware.SecurityHeadersMiddleware in installed
 
     # 即便显式配了来源，生产也不应回任何 CORS 头
-    monkeypatch.setattr(settings, "cors_origins", "https://community.example")
+    monkeypatch.setattr(settings, "cors_origins", "https://lkm.test")
     app2 = _make_app()
-    async with _client(app2, base_url="http://community.example") as c:
-        resp = await c.get("/ping", headers={"Origin": "https://community.example"})
+    async with _client(app2, base_url="http://lkm.test") as c:
+        resp = await c.get("/ping", headers={"Origin": "https://lkm.test"})
     assert "access-control-allow-origin" not in resp.headers
 
 
@@ -276,16 +301,112 @@ def test_production_requires_web_security_config(
 
 
 def test_production_passes_with_both_configured(
-    monkeypatch: pytest.MonkeyPatch,
+    prod_site, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "env", "production")
-    monkeypatch.setattr(settings, "allowed_hosts", "community.example")
-    monkeypatch.setattr(settings, "cors_origins", "https://community.example")
+    monkeypatch.setattr(settings, "allowed_hosts", "lkm.test")
+    monkeypatch.setattr(settings, "cors_origins", "https://lkm.test")
     install_security_middleware(FastAPI())  # 不抛即通过
 
 
 def test_dev_passes_without_web_security_config(sec_env) -> None:
     install_security_middleware(FastAPI())  # dev 零配置可跑
+
+
+# ── 站点身份占位门禁（生产） ───────────────────────────────────────────────
+# 这组守的是「占位域名静默带上线」：身份写成 localhost / .example 时进程照常启动，
+# 但 Passkey 被浏览器拒绝、OAuth 与回跳指向不可达地址、预签名 URL 签名不匹配——
+# 全部只在真实用户面前失败，没有任何 5xx 可告警。
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("rp_id", "localhost"),
+        ("rp_id", "community.example"),
+        ("origin", "http://localhost"),
+        ("origin", "https://community.example"),
+        ("github_redirect_uri", "http://localhost/api/v1/auth/oauth/github/callback"),
+        ("frontend_callback", "https://community.example/login/success"),
+        ("s3_public_endpoint_url", "http://localhost"),
+        ("livekit_public_url", "ws://localhost:7880"),
+    ],
+)
+def test_production_rejects_placeholder_site_identity(
+    prod_site, monkeypatch: pytest.MonkeyPatch, field: str, value: str
+) -> None:
+    monkeypatch.setattr(settings, "env", "production")
+    monkeypatch.setattr(settings, "allowed_hosts", "lkm.test,127.0.0.1")
+    monkeypatch.setattr(settings, field, value)
+    with pytest.raises(ValueError, match="站点身份仍是占位"):
+        install_security_middleware(FastAPI())
+
+
+def test_production_rejects_rp_id_not_matching_origin(
+    prod_site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """只改网关域名、漏改 RP ID：WebAuthn 会拒绝全部 Passkey，必须启动即拦。"""
+    monkeypatch.setattr(settings, "env", "production")
+    monkeypatch.setattr(settings, "allowed_hosts", "lkm.test,127.0.0.1")
+    monkeypatch.setattr(settings, "rp_id", "old.test")
+    with pytest.raises(ValueError, match="可注册域后缀"):
+        install_security_middleware(FastAPI())
+
+
+def test_production_rejects_callback_host_drift(
+    prod_site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """换域名漏改回调：登录成功后会跳到不可达地址。"""
+    monkeypatch.setattr(settings, "env", "production")
+    monkeypatch.setattr(settings, "allowed_hosts", "lkm.test,127.0.0.1")
+    monkeypatch.setattr(settings, "frontend_callback", "https://old.test/login/success")
+    with pytest.raises(ValueError, match="与 LKM_ORIGIN 不一致"):
+        install_security_middleware(FastAPI())
+
+
+def test_production_rejects_s3_host_drift(
+    prod_site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """预签名 host 与页面 origin 不一致 → 上传/下载报 403 SignatureDoesNotMatch。"""
+    monkeypatch.setattr(settings, "env", "production")
+    monkeypatch.setattr(settings, "allowed_hosts", "lkm.test,127.0.0.1")
+    monkeypatch.setattr(settings, "s3_public_endpoint_url", "https://cdn.other.test")
+    with pytest.raises(ValueError, match="SignatureDoesNotMatch"):
+        install_security_middleware(FastAPI())
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "expected"),
+    [
+        ("origin", "http://lkm.test", "https"),
+        ("livekit_public_url", "ws://lkm.test", "wss"),
+    ],
+)
+def test_production_rejects_plaintext_site_identity(
+    prod_site, monkeypatch: pytest.MonkeyPatch, field: str, value: str, expected: str
+) -> None:
+    """明文身份会让 Secure cookie 与 WebAuthn 整体失效。"""
+    monkeypatch.setattr(settings, "env", "production")
+    monkeypatch.setattr(settings, "allowed_hosts", "lkm.test,127.0.0.1")
+    monkeypatch.setattr(settings, field, value)
+    with pytest.raises(ValueError, match=expected):
+        install_security_middleware(FastAPI())
+
+
+def test_production_allows_empty_optional_site_urls(
+    prod_site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """未启用存储/通话时这两个可留空，不能误杀。"""
+    monkeypatch.setattr(settings, "env", "production")
+    monkeypatch.setattr(settings, "allowed_hosts", "lkm.test,127.0.0.1")
+    monkeypatch.setattr(settings, "s3_public_endpoint_url", "")
+    monkeypatch.setattr(settings, "livekit_public_url", "")
+    install_security_middleware(FastAPI())  # 不抛即通过
+
+
+def test_dev_allows_placeholder_site_identity(sec_env) -> None:
+    """dev 必须继续能用 localhost 跑（否则本地开发与测试套件全废）。"""
+    install_security_middleware(FastAPI())
 
 
 # ── 装配形态 ───────────────────────────────────────────────────────────────

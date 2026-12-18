@@ -1,7 +1,8 @@
-"""专栏（columns）域的时间线源查询（供 feed 读取）。
+"""专栏（columns）域的时间线源（供 feed 读取）。
 
-查询条件与游标语义留在属主域，feed 只做 ``FeedItem`` 映射。步骤 9 切片 3 自
-``content.feed_api`` 迁出，SQL 逐字不变。
+连载已收敛进统一内容表 ``content_items``（``content_type='column_post'``），
+源查询条件/可见性过滤归 content 域 ``content.feed_api`` 所有；这里只保留 columns 域
+端口名 ``select_feed_source`` 的薄转发，签名与其余源保持一致。
 """
 
 from __future__ import annotations
@@ -10,12 +11,9 @@ import datetime
 import uuid
 from typing import Any
 
-from sqlalchemy import func, select
 from sqlalchemy.sql import Select
 
-from app.contracts.feed import cursor_order
-from app.modules.columns.column_models import ColumnPostStatus
-from app.modules.columns.models import ColumnPost
+from app.ports import content as content_port
 
 
 def select_source(
@@ -28,19 +26,14 @@ def select_source(
     after_id: uuid.UUID | None,
     limit: int,
 ) -> Select[Any]:
-    """取一窗专栏连载源行（未执行）：仅已发布可见。"""
-    conditions: list[Any] = [ColumnPost.status == ColumnPostStatus.PUBLISHED]
-    if author_ids is not None:
-        conditions.append(ColumnPost.author_id.in_(author_ids))
-    anchor = func.coalesce(ColumnPost.published_at, ColumnPost.created_at)
-    conditions.append(anchor <= datetime.datetime.now(datetime.UTC))
-    order_by = cursor_order(
-        anchor,
-        ColumnPost.id,
-        conditions,
-        before_time,
-        before_id,
-        after_time,
-        after_id,
+    """取一窗已发布专栏连载（未执行）：``author_ids`` / ``board_ids`` 取并集。"""
+    return content_port.select_feed_source(
+        "column",
+        author_ids=author_ids,
+        board_ids=board_ids,
+        before_time=before_time,
+        before_id=before_id,
+        after_time=after_time,
+        after_id=after_id,
+        limit=limit,
     )
-    return select(ColumnPost).where(*conditions).order_by(*order_by).limit(limit)

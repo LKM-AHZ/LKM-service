@@ -95,10 +95,15 @@ class ProjectRepository(AsyncRepository[Project]):
             raise BizError(errcode, detail)
         return project
 
-    async def list_active_with_members(self) -> list[Project]:
-        """公开项目列表：仅 active，置顶优先、id 倒序。"""
+    async def list_active_with_members(
+        self, *, board_id: uuid.UUID | None = None
+    ) -> list[Project]:
+        """公开项目列表：仅 active，置顶优先、id 倒序；可按板块筛。"""
+        conditions: list[Any] = [Project.status == "active"]
+        if board_id is not None:
+            conditions.append(Project.board_id == board_id)
         return await self.get_many(
-            Project.status == "active",
+            *conditions,
             order_by=(Project.is_pinned.desc(), Project.id.desc()),
             options=_project_options(),
         )
@@ -184,9 +189,7 @@ class ProjectJoinRequestRepository(AsyncRepository[ProjectJoinRequest]):
             ProjectJoinRequest.status == "pending",
         )
 
-    async def list_for_project(
-        self, project_id: uuid.UUID
-    ) -> list[ProjectJoinRequest]:
+    async def list_for_project(self, project_id: uuid.UUID) -> list[ProjectJoinRequest]:
         return await self.get_many(
             ProjectJoinRequest.project_id == project_id,
             order_by=ProjectJoinRequest.created_at.desc(),

@@ -60,6 +60,7 @@ from app.modules.exam.schemas import (
     TrialOut,
     WrongAnswerOut,
 )
+from app.ports import content as content_port
 from app.ports import points as points_port
 from app.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
 
@@ -138,9 +139,7 @@ def _snapshot_payload(exam: Exam, questions: list[ExamQuestion]) -> dict[str, An
     }
 
 
-def _maybe_shuffle(
-    exam: Exam, questions: list[ExamQuestion]
-) -> list[ExamQuestion]:
+def _maybe_shuffle(exam: Exam, questions: list[ExamQuestion]) -> list[ExamQuestion]:
     if not exam.shuffle_questions:
         return questions
     pool = list(questions)
@@ -153,6 +152,11 @@ def _maybe_shuffle(
 
 async def create_exam_ex(db: DbSession, info: ExamCreate) -> ExamOut:
     """创建考试/竞赛/练习卷（管理端），支持内联题目或题组分配。"""
+    # 板块归属：只允许挂到公开可见板块（停用/私有板块在前端进不了板块页）。
+    if info.board_id is not None and not await content_port.visible_board_exists(
+        db, info.board_id
+    ):
+        raise BizError(ExamErr.BOARD_NOT_FOUND)
     if info.group_ids:
         groups = await ExamQuestionGroupRepository(db).get_many(
             ExamQuestionGroup.id.in_(info.group_ids)
@@ -164,6 +168,7 @@ async def create_exam_ex(db: DbSession, info: ExamCreate) -> ExamOut:
 
     exam = await ExamRepository(db).create(
         type=info.type,
+        board_id=info.board_id,
         title=info.title,
         subject=info.subject,
         difficulty=info.difficulty,
@@ -234,14 +239,17 @@ async def create_exam_ex(db: DbSession, info: ExamCreate) -> ExamOut:
 
 
 async def list_exams(
-    db: DbSession, page: int = 1, limit: int = 20, type_: str | None = None
+    db: DbSession,
+    page: int = 1,
+    limit: int = 20,
+    type_: str | None = None,
+    board_id: uuid.UUID | None = None,
 ) -> tuple[list[ExamOut], int]:
     exams, total = await ExamRepository(db).list_page(
-        type_=type_, offset=(page - 1) * limit, limit=limit
+        type_=type_, board_id=board_id, offset=(page - 1) * limit, limit=limit
     )
     counts = {
-        exam.id: await ExamRepository(db).count_questions(exam.id)
-        for exam in exams
+        exam.id: await ExamRepository(db).count_questions(exam.id) for exam in exams
     }
     return [
         _exam_to_schema(exam, question_count=counts[exam.id]) for exam in exams
@@ -249,15 +257,18 @@ async def list_exams(
 
 
 async def list_admin_exams(
-    db: DbSession, page: int = 1, limit: int = 20, type_: str | None = None
+    db: DbSession,
+    page: int = 1,
+    limit: int = 20,
+    type_: str | None = None,
+    board_id: uuid.UUID | None = None,
 ) -> tuple[list[ExamOut], int]:
     """后台试卷列表：含草稿/已归档，供管理页发布与归档。"""
     exams, total = await ExamRepository(db).list_admin_page(
-        type_=type_, offset=(page - 1) * limit, limit=limit
+        type_=type_, board_id=board_id, offset=(page - 1) * limit, limit=limit
     )
     counts = {
-        exam.id: await ExamRepository(db).count_questions(exam.id)
-        for exam in exams
+        exam.id: await ExamRepository(db).count_questions(exam.id) for exam in exams
     }
     return [
         _exam_to_schema(exam, question_count=counts[exam.id]) for exam in exams
@@ -268,7 +279,9 @@ async def get_exam_ex(db: DbSession, exam_id: uuid.UUID) -> ExamOut:
     exam = await ExamRepository(db).get_with_questions_or_raise(
         exam_id, ExamErr.EXAM_NOT_FOUND
     )
-    return _exam_to_schema(exam, question_count=await ExamRepository(db).count_questions(exam_id))
+    return _exam_to_schema(
+        exam, question_count=await ExamRepository(db).count_questions(exam_id)
+    )
 
 
 async def get_exam_detail(db: DbSession, exam_id: uuid.UUID) -> ExamDetailOut:
@@ -320,9 +333,7 @@ def _expire_if_due(attempt: ExamAttempt, exam: Exam) -> bool:
     return False
 
 
-async def _check_prerequisites(
-    db: DbSession, exam: Exam, user_id: uuid.UUID
-) -> None:
+async def _check_prerequisites(db: DbSession, exam: Exam, user_id: uuid.UUID) -> None:
     prereq = await ExamPrerequisiteRepository(db).get_for_exam(exam.id)
     if prereq is None:
         return
@@ -392,6 +403,7 @@ def _attempt_start_resp(
             difficulty=e.get("difficulty", 1),
             score=e.get("score", 0),
             sort_order=e.get("sort_order", 0),
+            grading_mode=e.get("grading_mode", "auto"),
         )
         for e in entries
     ]
@@ -462,9 +474,7 @@ async def start_attempt(
     return await _create_attempt(db, exam, user_id, await _questions(db, exam_id))
 
 
-async def _expire_stale_attempts(
-    db: DbSession, exam: Exam, user_id: uuid.UUID
-) -> None:
+async def _expire_stale_attempts(db: DbSession, exam: Exam, user_id: uuid.UUID) -> None:
     repo = ExamAttemptRepository(db)
     rows = await repo.get_many(
         ExamAttempt.exam_id == exam.id,
@@ -791,12 +801,16 @@ async def build_attempt_result(
                 value=value,
                 is_correct=row.is_correct if row is not None else None,
                 awarded_points=(
-                    float(row.awarded_points) if row and row.awarded_points is not None else None
+                    float(row.awarded_points)
+                    if row and row.awarded_points is not None
+                    else None
                 ),
                 review_note=row.review_note if row is not None else None,
                 correct_answer=(
                     question_answer(
-                        entry["kind"], entry.get("answer") or "", entry.get("answer_data")
+                        entry["kind"],
+                        entry.get("answer") or "",
+                        entry.get("answer_data"),
                     )
                     if reveal
                     else None
@@ -969,9 +983,7 @@ async def leaderboard(
             if attempt.user_id in seen:
                 continue
             seen.add(attempt.user_id)
-            ranking.append(
-                (attempt.user_id, attempt.score, attempt.status == "passed")
-            )
+            ranking.append((attempt.user_id, attempt.score, attempt.status == "passed"))
     else:
         certs = await ExamCertificateRepository(db).list_for_exam(exam_id)
         for cert in certs:
@@ -986,9 +998,7 @@ async def leaderboard(
         [
             LeaderboardEntry(
                 user_id=uid,
-                display_name=(
-                    snaps[uid].display_name if uid in snaps else str(uid)
-                ),
+                display_name=(snaps[uid].display_name if uid in snaps else str(uid)),
                 score=score,
                 certified=certified,
             )
@@ -1083,9 +1093,7 @@ async def list_practice_groups(db: DbSession) -> list[PracticeGroupOut]:
     stmt = (
         select(ExamGroupAssignment, ExamQuestionGroup, Exam)
         .join(Exam, Exam.id == ExamGroupAssignment.exam_id)
-        .join(
-            ExamQuestionGroup, ExamQuestionGroup.id == ExamGroupAssignment.group_id
-        )
+        .join(ExamQuestionGroup, ExamQuestionGroup.id == ExamGroupAssignment.group_id)
         .where(
             Exam.type == "practice",
             Exam.is_published.is_(True),
@@ -1109,10 +1117,10 @@ async def list_practice_groups(db: DbSession) -> list[PracticeGroupOut]:
         elif exam.id not in item.exam_ids:
             item.exam_ids.append(exam.id)
     for group_id, item in grouped.items():
-        item.question_count = await ExamRepository(db).count_questions(
-            item.exam_ids[0]
-        ) if len(item.exam_ids) == 1 else await ExamQuestionGroupRepository(db).question_count(
-            group_id
+        item.question_count = (
+            await ExamRepository(db).count_questions(item.exam_ids[0])
+            if len(item.exam_ids) == 1
+            else await ExamQuestionGroupRepository(db).question_count(group_id)
         )
     return list(grouped.values())
 
@@ -1147,9 +1155,7 @@ async def start_practice(
     return await _create_attempt(db, exam, user_id, questions)
 
 
-async def _wrong_answer_out(
-    db: DbSession, row: ExamWrongAnswer
-) -> WrongAnswerOut:
+async def _wrong_answer_out(db: DbSession, row: ExamWrongAnswer) -> WrongAnswerOut:
     q = await ExamQuestionRepository(db).get(row.question_id, include_deleted=True)
     if q is None or q.deleted_at is not None:
         return WrongAnswerOut(
@@ -1181,9 +1187,7 @@ async def _wrong_answer_out(
     )
 
 
-async def list_wrong_answers(
-    db: DbSession, user_id: uuid.UUID
-) -> list[WrongAnswerOut]:
+async def list_wrong_answers(db: DbSession, user_id: uuid.UUID) -> list[WrongAnswerOut]:
     rows = await ExamWrongAnswerRepository(db).list_for_user(user_id)
     return [await _wrong_answer_out(db, row) for row in rows]
 
@@ -1217,9 +1221,7 @@ async def get_trial(db: DbSession, key: str) -> TrialOut:
     return TrialOut.model_validate(trial)
 
 
-async def start_trial(
-    db: DbSession, key: str, user_id: uuid.UUID
-) -> AttemptStartResp:
+async def start_trial(db: DbSession, key: str, user_id: uuid.UUID) -> AttemptStartResp:
     trial = await ExamTrialRepository(db).get_by_key(key)
     if trial is None or not trial.is_published:
         raise BizError(ExamErr.TRIAL_NOT_FOUND)
@@ -1228,5 +1230,10 @@ async def start_trial(
     )
     await _check_start_eligibility(db, exam, user_id, is_trial=True)
     return await _create_attempt(
-        db, exam, user_id, await _questions(db, exam.id), is_trial=True, trial_id=trial.id
+        db,
+        exam,
+        user_id,
+        await _questions(db, exam.id),
+        is_trial=True,
+        trial_id=trial.id,
     )

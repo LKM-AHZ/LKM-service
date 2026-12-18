@@ -609,13 +609,33 @@ async def list_boards(db: DbSession) -> list[BoardOut]:
     return [_board_to_schema(b) for b in rows]
 
 
+async def list_visible_boards(db: DbSession) -> list[BoardOut]:
+    """公开板块列表：仅 ``status='active' AND is_public``。
+
+    与 :func:`list_boards` 的区别是**可见性过滤**——后者是管理端/GraphQL 用的全量口径，
+    直接拿去做公开 REST 会把停用与仅认证成员可见的板块一起暴露出去。
+    """
+    rows = await BoardRepository(db).list_visible()
+    return [_board_to_schema(b) for b in rows]
+
+
+async def get_visible_board(db: DbSession, board_id: uuid.UUID) -> BoardOut:
+    """公开板块详情；不存在**或**不可见统一抛 ``BOARD_NOT_FOUND``（404）。
+
+    刻意不区分两者：对公开端点回「403 仅成员可见」等于告诉调用方「这个 id 存在」，
+    使其可以枚举私有板块。
+    """
+    board = await BoardRepository(db).get_visible(board_id)
+    if board is None:
+        raise BizError(BoardErr.BOARD_NOT_FOUND)
+    return _board_to_schema(board)
+
+
 async def get_board_ex(db: DbSession, board_id: uuid.UUID) -> Board:
     return await BoardRepository(db).get_or_raise(board_id, BoardErr.BOARD_NOT_FOUND)
 
 
-async def get_board_features(
-    db: DbSession, board_id: uuid.UUID
-) -> dict[str, bool]:
+async def get_board_features(db: DbSession, board_id: uuid.UUID) -> dict[str, bool]:
     """板块资源级功能开关；不存在抛 ``BOARD_NOT_FOUND``（404）。"""
     board = await get_board_ex(db, board_id)
     return dict(board.features or {})

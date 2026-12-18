@@ -130,9 +130,125 @@ async def _pending(
     return int(row[0]), row[1]
 
 
+# content_items.status → 对外的 ColumnPostStatus（columns 域 DTO 兼容枚举）。
+_COLUMN_POST_STATUS: dict[str, str] = {
+    "published": "published",
+    "draft": "draft",
+    "pending": "draft",
+    "rejected": "archived",
+}
+
+
+def column_post_view(row: ContentItem) -> dict[str, Any]:
+    """连载行的对外投影（字段与 columns 域 ``ColumnPostInfo`` 对齐）。
+
+    连载已收敛到 ``content_items``（``content_type='column_post'``），columns 域
+    不能直读本域 ORM，经端口拿这份纯字典再转 DTO。
+    """
+    return {
+        "id": row.id,
+        "column_id": row.column_id,
+        "author_id": row.author_id or uuid.UUID(int=0),
+        "title": row.title,
+        "summary": row.summary,
+        "content": row.content,
+        "cover_image": row.cover,
+        "view_count": row.view_count,
+        "like_count": row.like_count,
+        "comment_count": row.comment_count,
+        "status": _COLUMN_POST_STATUS.get(str(row.status), "draft"),
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+        "published_at": row.published_at,
+    }
+
+
+def _column_post_conditions(column_id: uuid.UUID) -> list[Any]:
+    return [
+        ContentItem.content_type == ContentType.COLUMN_POST,
+        ContentItem.column_id == column_id,
+        ContentItem.deleted_at.is_(None),
+    ]
+
+
+async def list_column_posts(
+    db: AsyncSession,
+    column_id: uuid.UUID,
+    *,
+    offset: int = 0,
+    limit: int = 20,
+) -> tuple[list[dict[str, Any]], int]:
+    """某专栏下的连载分页（未软删），按 id 倒序；返回 ``(投影列表, total)``。"""
+    conditions = _column_post_conditions(column_id)
+    total = int(
+        await db.scalar(
+            select(func.count()).select_from(ContentItem).where(*conditions)
+        )
+        or 0
+    )
+    rows = (
+        (
+            await db.execute(
+                select(ContentItem)
+                .where(*conditions)
+                .order_by(ContentItem.id.desc())
+                .offset(offset)
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [column_post_view(r) for r in rows], total
+
+
+async def get_column_post(
+    db: AsyncSession,
+    post_id: uuid.UUID,
+    column_id: uuid.UUID | None = None,
+) -> dict[str, Any] | None:
+    """单条连载投影（未软删）；``column_id`` 给定时限定属于该专栏。不存在返回 None。"""
+    conditions = [
+        ContentItem.id == post_id,
+        ContentItem.content_type == ContentType.COLUMN_POST,
+        ContentItem.deleted_at.is_(None),
+    ]
+    if column_id is not None:
+        conditions.append(ContentItem.column_id == column_id)
+    row = await db.scalar(select(ContentItem).where(*conditions))
+    return None if row is None else column_post_view(row)
+
+
 async def find_board_id(db: AsyncSession, slug: str) -> uuid.UUID | None:
     """按 slug 查板块 id（只读，不建）。"""
     return await db.scalar(select(Board.id).where(Board.slug == slug))
+
+
+async def visible_board_exists(db: AsyncSession, board_id: uuid.UUID) -> bool:
+    """该板块是否**公开可见**（``status='active' AND is_public``）。
+
+    供 qa / projects / exam 归属板块时做前置校验：跨模块只能经端口问 content，
+    不能 import ``content.models``（import-linter 契约禁止业务模块互相依赖）。
+    """
+    return (
+        await db.scalar(
+            select(Board.id).where(
+                Board.id == board_id,
+                Board.status == "active",
+                Board.is_public.is_(True),
+            )
+        )
+    ) is not None
+
+
+def visible_board_ids_select() -> Any:
+    """公开可见板块 id 的**可 IN 子查询**（未执行）。
+
+    供 qa / projects 的时间线源在自建查询里过滤「挂在已停用或私有板块上的条目」：
+    这些域不能 import ``content.models``，但过滤口径必须与 content 域一致，
+    否则把条目挂到停用板块后它仍会出现在全站时间线里。
+    """
+    return select(Board.id).where(Board.status == "active", Board.is_public.is_(True))
 
 
 async def pending_board_applications(
@@ -311,11 +427,7 @@ async def author_totals(
             .group_by(ContentItem.author_id)
         )
     ).all()
-    return {
-        row[0]: (int(row[1]), int(row[2]))
-        for row in rows
-        if row[0] is not None
-    }
+    return {row[0]: (int(row[1]), int(row[2])) for row in rows if row[0] is not None}
 
 
 async def author_reaction_totals(
@@ -345,11 +457,7 @@ async def author_reaction_totals(
             .group_by(Post.account_id)
         )
     ).all()
-    return {
-        row[0]: (int(row[1]), int(row[2]))
-        for row in rows
-        if row[0] is not None
-    }
+    return {row[0]: (int(row[1]), int(row[2])) for row in rows if row[0] is not None}
 
 
 async def daily_published_counts(

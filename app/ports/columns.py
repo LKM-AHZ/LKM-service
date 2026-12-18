@@ -32,6 +32,18 @@ async def column_titles(
     return await get("columns_api").column_titles(db, column_ids)
 
 
+async def column_board_ids(
+    db: AsyncSession, column_ids: set[uuid.UUID]
+) -> dict[uuid.UUID, uuid.UUID | None]:
+    """批量取专栏的板块归属（未归属为 ``None``）；feed 归一化 ``FeedItem.board_id`` 用。"""
+    return await get("columns_api").column_board_ids(db, column_ids)
+
+
+async def column_board_id(db: AsyncSession, column_id: uuid.UUID) -> uuid.UUID | None:
+    """专栏的板块归属（未归属/不存在返回 None）；content 落 column_post 时用。"""
+    return await get("columns_api").column_board_id(db, column_id)
+
+
 async def column_exists(db: AsyncSession, column_id: uuid.UUID) -> bool:
     """专栏是否存在（content 建 column_post 前的前置校验）。"""
     return await get("columns_api").column_exists(db, column_id)

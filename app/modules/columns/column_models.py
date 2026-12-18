@@ -13,6 +13,12 @@ class ColumnStatus(StrEnum):
 
 
 class ColumnPostStatus(StrEnum):
+    """对外连载 DTO 的兼容状态（连载本体已收敛进 ``content_items``）。
+
+    ``content_items.status`` 另有 ``pending`` / ``rejected``：一并映射为 ``draft``
+    （都不在公开读口暴露），``archived`` 读回为 ``draft``。
+    """
+
     DRAFT = "draft"
     PUBLISHED = "published"
     ARCHIVED = "archived"
@@ -53,21 +59,5 @@ COLUMN_TABLE_PLAN = {
         "status",
         "created_at",
         "updated_at",
-    ],
-    "column_posts": [
-        "id",
-        "column_id",
-        "author_id",
-        "title",
-        "summary",
-        "content",
-        "cover_image",
-        "view_count",
-        "like_count",
-        "comment_count",
-        "status",
-        "created_at",
-        "updated_at",
-        "published_at",
     ],
 }

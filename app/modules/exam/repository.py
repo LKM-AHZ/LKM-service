@@ -53,9 +53,14 @@ class ExamRepository(AsyncRepository[Exam]):
         return exam
 
     async def list_page(
-        self, *, type_: str | None, offset: int, limit: int
+        self,
+        *,
+        type_: str | None,
+        board_id: uuid.UUID | None = None,
+        offset: int,
+        limit: int,
     ) -> tuple[list[Exam], int]:
-        """公开考试分页，返回 ``(items, total)``。"""
+        """公开考试分页，返回 ``(items, total)``；可按板块筛。"""
         conditions: list[Any] = [
             Exam.is_published.is_(True),
             Exam.is_listed.is_(True),
@@ -63,6 +68,8 @@ class ExamRepository(AsyncRepository[Exam]):
         ]
         if type_:
             conditions.append(Exam.type == type_)
+        if board_id is not None:
+            conditions.append(Exam.board_id == board_id)
         total = await self.count(*conditions)
         items = await self.get_many(
             *conditions,
@@ -74,12 +81,19 @@ class ExamRepository(AsyncRepository[Exam]):
         return items, total
 
     async def list_admin_page(
-        self, *, type_: str | None, offset: int, limit: int
+        self,
+        *,
+        type_: str | None,
+        board_id: uuid.UUID | None = None,
+        offset: int,
+        limit: int,
     ) -> tuple[list[Exam], int]:
-        """后台试卷分页：含未发布/未上架/已归档，按 id 倒序。"""
+        """后台试卷分页：含未发布/未上架/已归档，按 id 倒序；可按板块筛。"""
         conditions: list[Any] = []
         if type_:
             conditions.append(Exam.type == type_)
+        if board_id is not None:
+            conditions.append(Exam.board_id == board_id)
         total = await self.count(*conditions)
         items = await self.get_many(
             *conditions,
@@ -183,18 +197,23 @@ class ExamQuestionRepository(AsyncRepository[ExamQuestion]):
             self.db.add(question)
         await self.flush()
 
+
 class ExamAttemptRepository(AsyncRepository[ExamAttempt]):
     model = ExamAttempt
 
     async def lock(self, attempt_id: uuid.UUID) -> ExamAttempt | None:
         """交卷/阅卷对 attempt 加行锁，串行化重复提交与重复发证。"""
         return (
-            await self.db.execute(
-                select(ExamAttempt)
-                .where(ExamAttempt.id == attempt_id)
-                .with_for_update()
+            (
+                await self.db.execute(
+                    select(ExamAttempt)
+                    .where(ExamAttempt.id == attempt_id)
+                    .with_for_update()
+                )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
 
     async def get_active(
         self,
@@ -212,9 +231,7 @@ class ExamAttemptRepository(AsyncRepository[ExamAttempt]):
         ]
         if is_trial:
             conditions.append(ExamAttempt.trial_id == trial_id)
-        return await self.get_one(
-            *conditions, order_by=ExamAttempt.started_at.desc()
-        )
+        return await self.get_one(*conditions, order_by=ExamAttempt.started_at.desc())
 
     async def count_used_attempts(
         self,

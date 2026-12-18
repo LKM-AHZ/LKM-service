@@ -14,6 +14,42 @@ _DEV_CORS_ORIGINS: tuple[str, ...] = (
     "http://localhost:5173",
 )
 
+#: 站点身份里一旦出现这些片段，说明部署还停在「示例 / 本地」阶段。
+#: 与密钥占位（change-me 之类）分开判断：域名占位不会让进程起不来，只会让
+#: WebAuthn / OAuth / 预签名 URL 在**真实用户面前静默失败**，故必须同样拦在生产之外。
+_SITE_PLACEHOLDER_MARKERS: tuple[str, ...] = (
+    "localhost",
+    "127.0.0.1",
+    "example",
+    "change-me",
+    "changeme",
+    "your-",
+    "placeholder",
+)
+
+
+def _site_host(value: str) -> str:
+    """取 URL / 裸主机名的小写 host；解析失败返回空串（交给调用方判占位）。"""
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    if "://" not in raw:
+        raw = "//" + raw
+    try:
+        return (urllib.parse.urlsplit(raw).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def _is_placeholder_site(value: str) -> bool:
+    """站点身份值是否仍是占位（空 / 本地回环 / .example 示例域 / change-me 之类）。"""
+    raw = (value or "").strip().lower()
+    if not raw:
+        return True
+    host = _site_host(raw)
+    probe = host or raw
+    return any(marker in probe for marker in _SITE_PLACEHOLDER_MARKERS)
+
 
 class Settings(BaseSettings):
     # 支持项目根目录的 .env 加载（本地开发）；生产无 .env 时走环境变量/默认值
@@ -591,13 +627,9 @@ class Settings(BaseSettings):
             insecure.append("bot_internal_token(too short or placeholder)")
         # LiveKit 签名密钥：启用通话即必须达到 HS256 推荐强度。
         livekit_secret = reveal(self.livekit_api_secret)
-        if livekit_secret and (
-            len(livekit_secret) < 32 or _bad(livekit_secret)
-        ):
+        if livekit_secret and (len(livekit_secret) < 32 or _bad(livekit_secret)):
             insecure.append("livekit_api_secret(too short or placeholder)")
-        if self.livekit_url and not (
-            self.livekit_api_key and livekit_secret
-        ):
+        if self.livekit_url and not (self.livekit_api_key and livekit_secret):
             insecure.append(
                 "livekit_api_key/livekit_api_secret(required with livekit_url)"
             )
@@ -659,8 +691,92 @@ class Settings(BaseSettings):
         if not self.allowed_hosts.strip():
             raise ValueError(
                 "公网安全面未配置（生产必填）：LKM_ALLOWED_HOSTS；"
-                "示例 LKM_ALLOWED_HOSTS=community.example,www.community.example,backend,auth,127.0.0.1"
+                "示例 LKM_ALLOWED_HOSTS=<你的域名>,www.<你的域名>,backend,auth,127.0.0.1"
             )
+        self._assert_site_identity_configured()
+
+    def _assert_site_identity_configured(self) -> None:
+        """生产禁止站点身份停留在示例 / 本地段，并要求几项之间自洽。
+
+        为什么单独一组：``rp_id`` / ``origin`` / ``github_redirect_uri`` /
+        ``frontend_callback`` / ``s3_public_endpoint_url`` 描述「站点认为自己是哪个
+        origin」。它们写成占位时进程照常启动，故障全部落在用户侧且**不报错**：
+
+        - RP ID 不是页面 origin 的可注册域后缀 → 浏览器直接拒绝 Passkey 注册/登录；
+        - OAuth 回跳 / 前端回调指向示例域 → 跳到不可达地址；
+        - 预签名 URL 的 host 与页面 origin 不一致 → 混合内容拦截 / 签名不匹配。
+
+        一致性同样要查：只改 ``LKM_COMMUNITY_DOMAINS`` 而漏改身份组，是换域名时
+        最常见的漏改方式，症状与占位完全一样。
+        """
+        placeholders = [
+            name
+            for name, value in (
+                ("LKM_RP_ID", self.rp_id),
+                ("LKM_ORIGIN", self.origin),
+                ("LKM_GITHUB_REDIRECT_URI", self.github_redirect_uri),
+                ("LKM_FRONTEND_CALLBACK", self.frontend_callback),
+            )
+            if _is_placeholder_site(value)
+        ]
+        # 存储对外地址与 LiveKit 公网地址可留空（未启用对应能力），只在给了值时查。
+        for name, value in (
+            ("LKM_S3_PUBLIC_ENDPOINT_URL", self.s3_public_endpoint_url),
+            ("LKM_LIVEKIT_PUBLIC_URL", self.livekit_public_url),
+        ):
+            if value.strip() and _is_placeholder_site(value):
+                placeholders.append(name)
+        if placeholders:
+            raise ValueError(
+                "站点身份仍是占位（生产必填真实域名）："
+                f"{', '.join(placeholders)}。"
+                "占位不会阻止启动，但会让 Passkey / OAuth / 回跳 / 预签名 URL 在用户侧静默失败。"
+            )
+
+        origin_host = _site_host(self.origin)
+        rp_id = self.rp_id.strip().lower()
+        if (
+            origin_host
+            and rp_id
+            and not (origin_host == rp_id or origin_host.endswith("." + rp_id))
+        ):
+            raise ValueError(
+                "LKM_RP_ID 必须是 LKM_ORIGIN 主机名的可注册域后缀，否则 WebAuthn 会拒绝"
+                f"所有 Passkey 注册/登录：RP_ID={rp_id!r} origin_host={origin_host!r}"
+            )
+        for name, value in (
+            ("LKM_GITHUB_REDIRECT_URI", self.github_redirect_uri),
+            ("LKM_FRONTEND_CALLBACK", self.frontend_callback),
+        ):
+            host = _site_host(value)
+            if origin_host and host and host != origin_host:
+                raise ValueError(
+                    f"{name} 的 host 与 LKM_ORIGIN 不一致（换域名漏改）："
+                    f"{name}_host={host!r} origin_host={origin_host!r}"
+                )
+        s3_host = _site_host(self.s3_public_endpoint_url)
+        if origin_host and s3_host and s3_host != origin_host:
+            raise ValueError(
+                "LKM_S3_PUBLIC_ENDPOINT_URL 的 host 必须等于浏览器访问的 host"
+                f"（即 LKM_ORIGIN），否则预签名 URL 报 403 SignatureDoesNotMatch："
+                f"s3_host={s3_host!r} origin_host={origin_host!r}"
+            )
+        # 公网身份必须是 https/wss：明文会让 Secure cookie 与 WebAuthn 整体失效。
+        for name, value, schemes in (
+            ("LKM_ORIGIN", self.origin, ("https",)),
+            ("LKM_GITHUB_REDIRECT_URI", self.github_redirect_uri, ("https",)),
+            ("LKM_FRONTEND_CALLBACK", self.frontend_callback, ("https",)),
+            ("LKM_S3_PUBLIC_ENDPOINT_URL", self.s3_public_endpoint_url, ("https",)),
+            ("LKM_LIVEKIT_PUBLIC_URL", self.livekit_public_url, ("wss",)),
+        ):
+            raw = value.strip()
+            if not raw:
+                continue
+            scheme = raw.split("://", 1)[0].lower() if "://" in raw else ""
+            if scheme not in schemes:
+                raise ValueError(
+                    f"{name} 在生产必须是 {'/'.join(schemes)}：当前 {raw!r}"
+                )
 
     @property
     def message_bus_enabled(self) -> bool:

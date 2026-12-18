@@ -49,9 +49,7 @@ async def list_board_follower_ids(
     )
 
 
-async def get_blocked_ids(
-    db: AsyncSession, user_id: uuid.UUID
-) -> list[uuid.UUID]:
+async def get_blocked_ids(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
     """与 ``user_id`` 存在 block 的对方 id（双向合并）。"""
     return await get("interaction_read").get_blocked_ids(db, user_id)
 
@@ -77,9 +75,7 @@ async def is_blocked_either_direction(
     )
 
 
-async def is_muted(
-    db: AsyncSession, user_id: uuid.UUID, target_id: uuid.UUID
-) -> bool:
+async def is_muted(db: AsyncSession, user_id: uuid.UUID, target_id: uuid.UUID) -> bool:
     """``user_id`` 是否静音了 ``target_id``。"""
     return await get("interaction_read").is_muted(db, user_id, target_id)
 

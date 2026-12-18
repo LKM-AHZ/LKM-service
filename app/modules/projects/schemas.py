@@ -19,6 +19,8 @@ class ProjectApplicationCreate(BaseModel):
     summary: str = Field(..., min_length=1, max_length=300)
     description: str = Field(..., min_length=1, max_length=500)
     member_claims: list[MemberClaim] = Field(default_factory=list, max_length=50)
+    # 板块归属（可空 = 不挂板块）。可见性由 service 经 content 端口校验。
+    board_id: uuid.UUID | None = None
 
 
 class ProjectApplicationOut(BaseModel):
@@ -30,6 +32,7 @@ class ProjectApplicationOut(BaseModel):
     summary: str
     description: str
     status: str
+    board_id: uuid.UUID | None = None
     member_claims: list[dict] = Field(
         default_factory=list
     )  # 请求原样回显（存 JSON 文本）
@@ -93,6 +96,8 @@ class ProjectPatch(BaseModel):
     team_intro: str | None = None
     status: Literal["active", "archived"] | None = None
     progress: int | None = Field(default=None, ge=0, le=100)
+    # 换板块；显式 null 表示取消归属。
+    board_id: uuid.UUID | None = None
 
 
 class MemberRoleUpdate(BaseModel):
@@ -151,6 +156,8 @@ class ProjectOut(BaseModel):
     description: str
     applicant_id: uuid.UUID
     is_incubated: bool
+    # 板块归属（可空 = 尚未归属）；跨模块只存裸 uuid。
+    board_id: uuid.UUID | None = None
     # 项目广场展示字段
     type: str = "showcase"
     is_recruiting: bool = False

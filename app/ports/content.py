@@ -167,8 +167,12 @@ async def publish_qa_item(
     title: str,
     content: str,
     excerpt: str,
+    board_id: uuid.UUID | None = None,
 ) -> Any:
-    """把一条提问同步为论坛可见条目（``content_type='qa'``，同事务）。"""
+    """把一条提问同步为论坛可见条目（``content_type='qa'``，同事务）。
+
+    ``board_id`` 为空时由 content 侧回落历史行为（挂自动创建的 ``qa`` 板块）。
+    """
     return await get("content_write").publish_qa_item(
         db,
         author_id=author_id,
@@ -176,6 +180,7 @@ async def publish_qa_item(
         title=title,
         content=content,
         excerpt=excerpt,
+        board_id=board_id,
     )
 
 
@@ -261,9 +266,63 @@ async def publish_blog_item(
     )
 
 
+async def list_column_posts(
+    db: AsyncSession,
+    column_id: uuid.UUID,
+    *,
+    offset: int = 0,
+    limit: int = 20,
+) -> tuple[list[dict[str, Any]], int]:
+    """某专栏下的连载分页投影：``(列表, total)``（连载存于 content_items）。"""
+    return await get("content_read").list_column_posts(
+        db, column_id, offset=offset, limit=limit
+    )
+
+
+async def get_column_post(
+    db: AsyncSession,
+    post_id: uuid.UUID,
+    column_id: uuid.UUID | None = None,
+) -> dict[str, Any] | None:
+    """单条连载投影；不存在/不属于该专栏返回 None。"""
+    return await get("content_read").get_column_post(db, post_id, column_id)
+
+
+async def create_column_post(
+    db: AsyncSession,
+    *,
+    column_id: uuid.UUID,
+    author_id: uuid.UUID,
+    title: str,
+    summary: str | None,
+    content: str,
+    cover_image: str | None = None,
+) -> dict[str, Any]:
+    """发布一条专栏连载（落 ``content_items``，同事务返回投影）。"""
+    return await get("content_write").create_column_post(
+        db,
+        column_id=column_id,
+        author_id=author_id,
+        title=title,
+        summary=summary,
+        content=content,
+        cover_image=cover_image,
+    )
+
+
 async def find_board_id(db: AsyncSession, slug: str) -> uuid.UUID | None:
     """按 slug 查板块 id（只读，不存在返回 None）；不自动建。"""
     return await get("content_read").find_board_id(db, slug)
+
+
+async def visible_board_exists(db: AsyncSession, board_id: uuid.UUID) -> bool:
+    """板块是否公开可见（在用且公开）。qa/projects/exam 归属板块时的前置校验。"""
+    return await get("content_read").visible_board_exists(db, board_id)
+
+
+def visible_board_ids_select() -> Any:
+    """公开可见板块 id 的可 IN 子查询（未执行）；供其他域的时间线源过滤板块可见性。"""
+    return get("content_read").visible_board_ids_select()
 
 
 async def discovery_boards(db: AsyncSession) -> list[dict[str, Any]]:

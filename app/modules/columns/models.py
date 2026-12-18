@@ -1,8 +1,11 @@
-"""专栏（columns）域 ORM 模型：专栏、申请与专栏连载。
+"""专栏（columns）域 ORM 模型：专栏与专栏申请。
 
-步骤 9 切片 3 自 ``content.models`` 迁出，**表名、列、索引一字不变**，无需迁移；
-``content_items.column_id`` 仍是指向本模块 ``columns.id`` 的字符串外键，content 侧不
-import 本模块的类（跨域的 ``column`` relationship 已随之删除）。
+步骤 9 切片 3 自 ``content.models`` 迁出，**表名、列、索引一字不变**；``content_items.column_id``
+仍是指向本模块 ``columns.id`` 的字符串外键，content 侧不 import 本模块的类。
+
+连载已收敛进 ``content_items``（``content_type='column_post'``，见迁移
+``0010_column_posts_convergence``）：本模块不再持有连载 ORM，读写一律经
+``app.ports.content`` 端口。``ColumnPostStatus`` 保留为对外 DTO 的兼容状态枚举。
 """
 
 from __future__ import annotations
@@ -32,7 +35,6 @@ from app.db.base import (  # 注意是 db.base 不是 db.models
 )
 from app.modules.columns.column_models import (
     ColumnApplicationStatus,
-    ColumnPostStatus,
     ColumnStatus,
 )
 
@@ -116,49 +118,3 @@ class Column(UUIDPrimaryKeyMixin, Base):
     application: Mapped[ColumnApplication | None] = relationship(
         back_populates="column"
     )
-    posts: Mapped[list[ColumnPost]] = relationship(
-        back_populates="column", cascade="all, delete-orphan"
-    )
-
-
-class ColumnPost(UUIDPrimaryKeyMixin, Base):
-    """专栏原生连载（**尚未收敛进 content_items**）。
-
-    ⚠️ 收敛现状：``ContentType.COLUMN_POST`` 与 ``content_items.column_id`` 已存在，但
-    ``columns`` 域的「原生发帖」仍写本表（``columns/router.py`` POST /{column_id}/posts →
-    ``service.create_column_post``，见 service.py 内注释「本表不经统一 content_items」），
-    而 ``content/service.create_item`` 又能写 ``content_items`` 里 content_type=column_post
-    的行。**同一篇专栏连载可能两表各存一份、id 不同**，读侧（feed 读 ColumnPost vs 时间线
-    读 ContentItem）会看到不一致。以本表为专栏连载的权威存储；content_items 侧那份是投影，
-    收敛（二选一 + 回填/对账）尚未完成，勿假定两者等价。
-    """
-
-    __tablename__: str = "column_posts"
-
-    column_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("columns.id"), nullable=False
-    )
-    author_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, nullable=False
-    )  # S5: auth user_id 逻辑引用
-    title: Mapped[str] = mapped_column(String(120), nullable=False)
-    summary: Mapped[str | None] = mapped_column(String(300), nullable=True)
-    content: Mapped[str] = mapped_column(Text, nullable=False)
-    status: Mapped[ColumnPostStatus] = mapped_column(
-        String(20), nullable=False, default=ColumnPostStatus.PUBLISHED
-    )
-    cover_image: Mapped[str | None] = mapped_column(Text, nullable=True)
-    view_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    like_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    comment_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    created_at: Mapped[datetime.datetime] = mapped_column(
-        UTCDateTime, nullable=False, default=now_iso
-    )
-    updated_at: Mapped[datetime.datetime] = mapped_column(
-        UTCDateTime, nullable=False, default=now_iso, onupdate=now_iso
-    )
-    published_at: Mapped[datetime.datetime | None] = mapped_column(
-        UTCDateTime, nullable=True
-    )
-
-    column: Mapped[Column] = relationship(back_populates="posts")

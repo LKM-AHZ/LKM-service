@@ -23,6 +23,7 @@ class ExamErr(ErrCode):
     MAX_ATTEMPTS_REACHED = NS_EXAM.err(19)
     WRONG_ANSWER_NOT_FOUND = NS_EXAM.err(20)
     PRACTICE_NO_QUESTIONS = NS_EXAM.err(21)
+    BOARD_NOT_FOUND = NS_EXAM.err(22)
 
 
 register(
@@ -42,12 +43,19 @@ register(
         ExamErr.PREREQUISITE_NOT_MET: (403, "Exam prerequisites not met"),
         ExamErr.ATTEMPT_EXPIRED: (409, "Attempt expired"),
         ExamErr.ATTEMPT_NOT_REVIEWABLE: (409, "Attempt is not awaiting review"),
-        ExamErr.REVIEW_TARGET_NOT_MANUAL: (400, "Only manual questions can be reviewed"),
+        ExamErr.REVIEW_TARGET_NOT_MANUAL: (
+            400,
+            "Only manual questions can be reviewed",
+        ),
         ExamErr.TRIAL_NOT_FOUND: (404, "Trial not found"),
-        ExamErr.PRACTICE_EXAM_REQUIRED: (400, "Practice attempts require a practice exam"),
+        ExamErr.PRACTICE_EXAM_REQUIRED: (
+            400,
+            "Practice attempts require a practice exam",
+        ),
         ExamErr.MAX_ATTEMPTS_REACHED: (409, "Maximum number of attempts reached"),
         ExamErr.WRONG_ANSWER_NOT_FOUND: (404, "Wrong answer not found"),
         ExamErr.PRACTICE_NO_QUESTIONS: (400, "No practice questions available"),
+        ExamErr.BOARD_NOT_FOUND: (404, "Board not found or not visible"),
     }
 )
 

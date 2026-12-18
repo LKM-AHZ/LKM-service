@@ -61,9 +61,7 @@ def auto_grade(
         return got == answer.strip().upper()
     if kind == "multiple":
         got = {str(k).strip().upper() for k in value.get("keys", [])}
-        expected = {
-            str(k).strip().upper() for k in (answer_data or {}).get("keys", [])
-        }
+        expected = {str(k).strip().upper() for k in (answer_data or {}).get("keys", [])}
         return got == expected
     if kind == "fill":
         got_text = str(value.get("text", "")).strip()

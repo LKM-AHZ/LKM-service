@@ -52,11 +52,17 @@ async def create_question(
     db: DbSession, author_id: uuid.UUID, info: QuestionCreate
 ) -> QuestionOut:
     """发问：spend 锁定总悬赏 + 写 Question（同事务）。"""
+    # 板块可见性先校验再动钱：板块不存在/不可见时整事务回滚，不会留下已锁定的 escrow。
+    if info.board_id is not None and not await content_port.visible_board_exists(
+        db, info.board_id
+    ):
+        raise BizError(QaErr.BOARD_NOT_FOUND)
     total = info.bounty_people * info.bounty_per_person
     expires_at = now_iso() + _dt.timedelta(days=info.bounty_days) if total > 0 else None
     # 先建 Question 拿 id（作为 spend 的 ref_id）
     q = QAQuestion(
         author_id=author_id,
+        board_id=info.board_id,
         title=info.title,
         situation=info.situation,
         content=info.content,
@@ -94,6 +100,7 @@ async def _sync_question_content_item(
         title=q.title,
         content=q.content,
         excerpt=_qa_plain(q.content or q.situation),
+        board_id=q.board_id,
     )
 
 
@@ -104,6 +111,7 @@ async def list_questions(
     category: str | None = None,
     sort: str = "newest",
     author_id: uuid.UUID | None = None,
+    board_id: uuid.UUID | None = None,
 ) -> PageData[QuestionOut]:
     repo = QAQuestionRepository(db)
 
@@ -111,6 +119,7 @@ async def list_questions(
         rows = await repo.list_with_answer_counts(
             category=category,
             author_id=author_id,
+            board_id=board_id,
             sort=sort,
             offset=paginate_offset(page, limit),
             limit=limit,
@@ -131,7 +140,16 @@ async def list_questions(
 
     ver = await collection_version("qa")
     payload = await cached_read(
-        make_key("qa:list", ver, page, limit, category or "", sort, author_id or ""),
+        make_key(
+            "qa:list",
+            ver,
+            page,
+            limit,
+            category or "",
+            sort,
+            author_id or "",
+            board_id or "",
+        ),
         60,
         load,
     )
@@ -139,6 +157,8 @@ async def list_questions(
     total_where = [QAQuestion.category == category] if category else []
     if author_id:
         total_where.append(QAQuestion.author_id == author_id)
+    if board_id:
+        total_where.append(QAQuestion.board_id == board_id)
     total = await repo.count(*total_where)
     return PageData(
         items=[QuestionOut.model_validate(p) for p in payload],

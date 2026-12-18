@@ -20,7 +20,9 @@ class QuestionCreate(BaseModel):
     score: int = Field(default=10, ge=1)
     sort_order: int = Field(default=0)
     config: dict[str, Any] | None = None
-    review_status: str = Field(default="approved", pattern="^(draft|approved|rejected)$")
+    review_status: str = Field(
+        default="approved", pattern="^(draft|approved|rejected)$"
+    )
 
     @model_validator(mode="after")
     def _check_answer_representation(self) -> QuestionCreate:
@@ -147,6 +149,8 @@ class GroupOut(BaseModel):
 
 class ExamCreate(BaseModel):
     type: str = Field(default="exam", pattern="^(exam|competition|practice)$")
+    # 板块归属（可空 = 不挂板块）；可见性由 service 经 content 端口校验。
+    board_id: uuid.UUID | None = None
     title: str = Field(..., min_length=1, max_length=200)
     subject: str = Field(default="", max_length=50)
     difficulty: int = Field(default=1, ge=1, le=3)
@@ -189,6 +193,8 @@ class ExamCreate(BaseModel):
 
 
 class ExamUpdate(BaseModel):
+    # 换板块；显式 null 表示取消归属。
+    board_id: uuid.UUID | None = None
     title: str | None = Field(default=None, min_length=1, max_length=200)
     subject: str | None = Field(default=None, max_length=50)
     difficulty: int | None = Field(default=None, ge=1, le=3)
@@ -224,6 +230,7 @@ class ExamOut(BaseModel):
     pass_score: int
     time_limit_min: int
     is_published: bool
+    board_id: uuid.UUID | None = None
     unlock_level: str | None = None
     unlock_role: str | None = None
     starts_at: datetime.datetime | None = None
@@ -259,6 +266,7 @@ class QuestionForAttempt(BaseModel):
     difficulty: int
     score: int
     sort_order: int
+    grading_mode: str = "auto"
 
 
 class AttemptStartResp(BaseModel):

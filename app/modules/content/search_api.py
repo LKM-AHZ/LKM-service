@@ -82,7 +82,9 @@ def _match(term: str, content_type: str | None) -> tuple[Any, list[Any]]:
     return query, conditions
 
 
-def search_select(term: str, content_type: str | None) -> Select[uuid.UUID, str, Any, datetime.datetime]:
+def search_select(
+    term: str, content_type: str | None
+) -> Select[uuid.UUID, str, Any, datetime.datetime]:
     """内容侧的检索分支：``(id, source, rank, created_at)``，供 search 做 UNION。"""
     query, conditions = _match(term, content_type)
     return select(
