@@ -7,7 +7,7 @@ desktop 的 Solar SDK 直接解析 SnPost/SnPostReaction 等模型，故**不走
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +28,7 @@ from app.modules.posts.schemas import (
     DiscoveryFeedbackIn,
     DiscoveryUninterestedIn,
     DiscoveryWeightIn,
+    FeaturePostIn,
     PinCreate,
     PostCreate,
     PostUpdate,
@@ -36,7 +37,7 @@ from app.modules.posts.schemas import (
     WatchUpdate,
 )
 from app.modules.publisher.service import get_publisher
-from app.ports.authz import get_current_user, get_optional_user
+from app.ports.authz import RequireLevel, get_current_user, get_optional_user
 
 router = APIRouter(prefix="/sphere", tags=["posts"])
 
@@ -74,14 +75,14 @@ async def list_posts(
     order: str | None = Query(default=None),
     periodStart: int | None = Query(default=None),
     periodEnd: int | None = Query(default=None),
-    query: str | None = Query(default=None),
+    query: str | None = Query(default=None, max_length=2000),
     media: bool | None = Query(default=None),
-    searchEngine: str | None = Query(default=None),
+    searchEngine: Literal["default", "fulltext", "semantic"] | None = Query(
+        default=None
+    ),
     cur: CurrentUser | None = Depends(get_optional_user),
-    db: AsyncSession = Depends(get_read_session),
+    db: AsyncSession = Depends(get_session),
 ) -> list[dict[str, Any]]:
-    # searchEngine：当前只有单一检索实现，接受但不分流，避免客户端带参时 422。
-    del searchEngine
     publisher_id = None
     if pub:
         publisher_id = (await get_publisher(db, pub)).id
@@ -102,6 +103,8 @@ async def list_posts(
         order_desc=orderDesc,
         order=order,
         shuffle=shuffle,
+        search_engine=searchEngine,
+        viewer_id=cur.id if cur else None,
     )
     response.headers["X-Total"] = str(total)
     return await service.serialize_posts(
@@ -141,9 +144,8 @@ async def bookmarked_posts(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> list[dict[str, Any]]:
-    del order
     rows, total = await service.list_bookmarks(
-        db, account_id=cur.id, offset=offset, take=take
+        db, account_id=cur.id, offset=offset, take=take, order=order
     )
     response.headers["X-Total"] = str(total)
     return await service.serialize_posts(db, rows, cur.id, _base_url(request))
@@ -152,19 +154,18 @@ async def bookmarked_posts(
 @router.get("/posts/watch")
 async def get_watch(
     cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    del cur
-    return service.default_watch_preferences()
+    return await service.watch_preferences(db, cur.id)
 
 
 @router.put("/posts/watch")
 async def put_watch(
     payload: WatchUpdate,
     cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
 ) -> list[dict[str, Any]]:
-    """通知偏好暂无后端事件来源：接受写入并返回当前默认值。"""
-    del payload, cur
-    return service.default_watch_preferences()
+    return await service.update_watch_preferences(db, cur.id, payload)
 
 
 @router.post("/posts/batch/delete")
@@ -624,7 +625,7 @@ async def autocomplete(
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    """``@`` 前缀的作者联想；``:`` 短码等无数据源时返回空列表。"""
+    """联想账号、发布者，以及表情和贴纸短码。"""
     del cur
     return await service.autocomplete(db, payload.content, _base_url(request))
 
@@ -643,10 +644,11 @@ async def translate(
 
 @router.get("/timeline/discovery/profile")
 async def discovery_profile(
+    request: Request,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> dict[str, Any]:
-    return await service.discovery_profile(db, cur.id)
+    return await service.discovery_profile(db, cur.id, _base_url(request))
 
 
 @router.post("/timeline/discovery/reset")
@@ -882,10 +884,14 @@ async def post_replies(
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    del orderDesc
     parent = await service.get_post(db, _uuid_or_404(post_id))
     rows, total = await service.list_replies(
-        db, parent_id=parent.id, offset=offset, take=take, order=order
+        db,
+        parent_id=parent.id,
+        offset=offset,
+        take=take,
+        order=order,
+        order_desc=orderDesc,
     )
     response.headers["X-Total"] = str(total)
     return await service.serialize_posts(
@@ -960,7 +966,6 @@ async def post_reactions(
     order: str | None = Query(default=None),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    del order
     post = await service.get_post(db, _uuid_or_404(post_id))
     items, total = await service.list_reactions(
         db,
@@ -969,6 +974,7 @@ async def post_reactions(
         offset=offset,
         take=take,
         base_url=_base_url(request),
+        order=order,
     )
     response.headers["X-Total"] = str(total)
     return items
@@ -1069,3 +1075,29 @@ async def post_thread(
     return await service.thread_view(
         db, post=post, base_url=_base_url(request), viewer_id=cur.id if cur else None
     )
+
+
+@router.put("/posts/{post_id}/featured")
+async def set_featured_post(
+    request: Request,
+    post_id: str,
+    payload: FeaturePostIn,
+    cur: CurrentUser = RequireLevel("admin"),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from app.err import BizError, CommonErr
+    from app.modules.rbac.permissions import Permission
+    from app.modules.rbac.service import user_has_permission
+    from app.ports.audit import record_audit
+
+    if not await user_has_permission(db, cur, Permission.admin_content_review):
+        raise BizError(CommonErr.FORBIDDEN)
+    post = await service.get_post(db, _uuid_or_404(post_id))
+    await service.feature_post(db, post=post, featured=payload.featured)
+    await record_audit(
+        db,
+        cur.id,
+        "post.feature" if payload.featured else "post.unfeature",
+        detail=str(post.id),
+    )
+    return (await service.serialize_posts(db, [post], cur.id, _base_url(request)))[0]

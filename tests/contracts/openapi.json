@@ -1411,6 +1411,19 @@
         "title": "AffiliationResultIn",
         "type": "object"
       },
+      "AnnouncementIn": {
+        "description": "群公告；空串等同撤下。长度上限由服务端再校验一次。",
+        "properties": {
+          "announcement": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Announcement",
+            "type": "string"
+          }
+        },
+        "title": "AnnouncementIn",
+        "type": "object"
+      },
       "AnswerCreate": {
         "properties": {
           "content": {
@@ -6622,12 +6635,33 @@
         "title": "BanRequest",
         "type": "object"
       },
+      "BangumiConnectIn": {
+        "properties": {
+          "access_token": {
+            "format": "password",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Access Token",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "access_token"
+        ],
+        "title": "BangumiConnectIn",
+        "type": "object"
+      },
       "BangumiPatch": {
         "properties": {
           "conflict_policy": {
             "anyOf": [
               {
-                "maxLength": 32,
+                "enum": [
+                  "remote",
+                  "local",
+                  "latest"
+                ],
                 "type": "string"
               },
               {
@@ -7707,6 +7741,19 @@
             "maxLength": 50,
             "title": "Category Id",
             "type": "string"
+          },
+          "chat_room_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Room Id"
           },
           "classification": {
             "$ref": "#/components/schemas/FileClassification",
@@ -9519,6 +9566,20 @@
           "name"
         ],
         "title": "ContactLink",
+        "type": "object"
+      },
+      "ContactVerificationCode": {
+        "properties": {
+          "code": {
+            "pattern": "^\\d{6}$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ContactVerificationCode",
         "type": "object"
       },
       "ContentCommentCreate": {
@@ -11402,6 +11463,25 @@
         "title": "ExchangeItemOut",
         "type": "object"
       },
+      "FanoutPayload": {
+        "properties": {
+          "client_message_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Client Message Id",
+            "type": "string"
+          },
+          "encryption_meta": {
+            "$ref": "#/components/schemas/MlsCiphertext"
+          }
+        },
+        "required": [
+          "encryption_meta",
+          "client_message_id"
+        ],
+        "title": "FanoutPayload",
+        "type": "object"
+      },
       "FavoriteItem": {
         "properties": {
           "board_id": {
@@ -11532,6 +11612,17 @@
           }
         },
         "title": "FavouriteIn",
+        "type": "object"
+      },
+      "FeaturePostIn": {
+        "properties": {
+          "featured": {
+            "default": true,
+            "title": "Featured",
+            "type": "boolean"
+          }
+        },
+        "title": "FeaturePostIn",
         "type": "object"
       },
       "FeatureToggle": {
@@ -11677,6 +11768,19 @@
             "title": "Category Id",
             "type": "string"
           },
+          "chat_room_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Room Id"
+          },
           "classification": {
             "$ref": "#/components/schemas/FileClassification",
             "default": "public"
@@ -11765,6 +11869,17 @@
             "title": "Category Name",
             "type": "string"
           },
+          "chat_room_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Room Id"
+          },
           "classification": {
             "$ref": "#/components/schemas/FileClassification",
             "default": "public"
@@ -11793,10 +11908,34 @@
             "title": "Download Count",
             "type": "integer"
           },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "library_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library File Id"
           },
           "mime_type": {
             "title": "Mime Type",
@@ -12435,6 +12574,62 @@
         "title": "HealthData",
         "type": "object"
       },
+      "HeartbeatIn": {
+        "properties": {
+          "app_identifier": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Identifier"
+          },
+          "device_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Device Id",
+            "type": "string"
+          },
+          "device_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Label"
+          },
+          "device_name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Device Name",
+            "type": "string"
+          },
+          "is_idle": {
+            "default": false,
+            "title": "Is Idle",
+            "type": "boolean"
+          },
+          "platform": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Platform",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device_id"
+        ],
+        "title": "HeartbeatIn",
+        "type": "object"
+      },
       "HeatmapItemOut": {
         "properties": {
           "count": {
@@ -12742,6 +12937,83 @@
           "device_id"
         ],
         "title": "KeyPackageIn",
+        "type": "object"
+      },
+      "LandingAssetIn": {
+        "properties": {
+          "background_color_value": {
+            "anyOf": [
+              {
+                "maximum": 4294967295.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Color Value"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "is_limited_time": {
+            "default": false,
+            "title": "Is Limited Time",
+            "type": "boolean"
+          },
+          "orientation": {
+            "default": "portrait",
+            "enum": [
+              "portrait",
+              "landscape"
+            ],
+            "title": "Orientation",
+            "type": "string"
+          },
+          "position": {
+            "default": 0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "url": {
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "LandingAssetIn",
         "type": "object"
       },
       "LeaderboardEntryOut": {
@@ -13281,6 +13553,21 @@
         "title": "MemberOut",
         "type": "object"
       },
+      "MemberRoleIn": {
+        "description": "升降级管理员；群主只能经转让产生，不在可直接任命的取值里。",
+        "properties": {
+          "role": {
+            "pattern": "^(admin|member)$",
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "MemberRoleIn",
+        "type": "object"
+      },
       "MemberRoleUpdate": {
         "properties": {
           "role": {
@@ -13343,6 +13630,25 @@
         "title": "MemberStateIn",
         "type": "object"
       },
+      "MessageFanoutIn": {
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/FanoutPayload"
+          },
+          "room_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Room Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "payload"
+        ],
+        "title": "MessageFanoutIn",
+        "type": "object"
+      },
       "MessagesIndexIn": {
         "properties": {
           "messages": {
@@ -13359,6 +13665,105 @@
           "messages"
         ],
         "title": "MessagesIndexIn",
+        "type": "object"
+      },
+      "MetadataIn": {
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "background_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Id"
+          },
+          "picture_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picture Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "publisher_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher Id"
+          }
+        },
+        "title": "MetadataIn",
+        "type": "object"
+      },
+      "MlsCiphertext": {
+        "properties": {
+          "ciphertext": {
+            "maxLength": 4194304,
+            "minLength": 1,
+            "title": "Ciphertext",
+            "type": "string"
+          },
+          "epoch": {
+            "minimum": 0.0,
+            "title": "Epoch",
+            "type": "integer"
+          },
+          "header": {
+            "anyOf": [
+              {
+                "maxLength": 262144,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Header"
+          }
+        },
+        "required": [
+          "ciphertext",
+          "epoch"
+        ],
+        "title": "MlsCiphertext",
         "type": "object"
       },
       "MlsDeviceJoinIn": {
@@ -13411,6 +13816,20 @@
           "next_steps"
         ],
         "title": "ModuleStatus",
+        "type": "object"
+      },
+      "MuteAllIn": {
+        "description": "全员禁言开关。",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "MuteAllIn",
         "type": "object"
       },
       "MuteToggle": {
@@ -28305,6 +28724,87 @@
         ]
       }
     },
+    "/api/v1/chat/rooms/search": {
+      "get": {
+        "operationId": "search_rooms_api_v1_chat_rooms_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Take",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Rooms",
+        "tags": [
+          "chat-messages"
+        ]
+      }
+    },
     "/api/v1/chat/rooms/{room_id}": {
       "delete": {
         "operationId": "delete_room_api_v1_chat_rooms__room_id__delete",
@@ -28496,6 +28996,72 @@
           }
         },
         "summary": "Patch Room",
+        "tags": [
+          "chat-messages"
+        ]
+      }
+    },
+    "/api/v1/chat/rooms/{room_id}/announcement": {
+      "put": {
+        "operationId": "set_announcement_api_v1_chat_rooms__room_id__announcement_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnouncementIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Announcement",
         "tags": [
           "chat-messages"
         ]
@@ -28851,6 +29417,29 @@
             }
           },
           {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "take",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Take",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "Authorization",
             "required": false,
@@ -29178,6 +29767,81 @@
         ]
       }
     },
+    "/api/v1/chat/rooms/{room_id}/members/{account_id}/role": {
+      "patch": {
+        "operationId": "set_member_role_api_v1_chat_rooms__room_id__members__account_id__role_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberRoleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Member Role",
+        "tags": [
+          "chat-messages"
+        ]
+      }
+    },
     "/api/v1/chat/rooms/{room_id}/members/{account_id}/state": {
       "patch": {
         "operationId": "patch_member_state_api_v1_chat_rooms__room_id__members__account_id__state_patch",
@@ -29400,6 +30064,83 @@
         "summary": "Set Timeout",
         "tags": [
           "chat"
+        ]
+      }
+    },
+    "/api/v1/chat/rooms/{room_id}/members/{account_id}/transfer": {
+      "post": {
+        "operationId": "transfer_ownership_api_v1_chat_rooms__room_id__members__account_id__transfer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transfer Ownership",
+        "tags": [
+          "chat-messages"
         ]
       }
     },
@@ -29690,6 +30431,72 @@
         "summary": "Enable Mls",
         "tags": [
           "chat"
+        ]
+      }
+    },
+    "/api/v1/chat/rooms/{room_id}/mute-all": {
+      "put": {
+        "operationId": "set_mute_all_api_v1_chat_rooms__room_id__mute_all_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MuteAllIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Mute All",
+        "tags": [
+          "chat-messages"
         ]
       }
     },
@@ -33102,6 +33909,61 @@
         ]
       }
     },
+    "/api/v1/develop/internal/app-metadata": {
+      "post": {
+        "operationId": "metadata_api_v1_develop_internal_app_metadata_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Authorization",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetadataIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Metadata Api V1 Develop Internal App Metadata Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Metadata",
+        "tags": [
+          "develop-internal"
+        ]
+      }
+    },
     "/api/v1/exam": {
       "get": {
         "operationId": "exam_list_api_v1_exam_get",
@@ -35775,6 +36637,40 @@
           },
           {
             "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mime_prefix",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mime Prefix"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -36497,6 +37393,77 @@
           }
         },
         "summary": "Review Uploaded File",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/api/v1/files/{file_id}/share-to-library": {
+      "post": {
+        "operationId": "share_to_library_api_v1_files__file_id__share_to_library_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_FileInfo_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Share To Library",
         "tags": [
           "files"
         ]
@@ -40721,6 +41688,67 @@
       }
     },
     "/api/v1/pulsar/bangumi/connection": {
+      "delete": {
+        "operationId": "disconnect_bangumi_api_v1_pulsar_bangumi_connection_delete",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Disconnect Bangumi Api V1 Pulsar Bangumi Connection Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disconnect Bangumi",
+        "tags": [
+          "activity"
+        ]
+      },
       "get": {
         "operationId": "get_bangumi_api_v1_pulsar_bangumi_connection_get",
         "parameters": [
@@ -40825,6 +41853,65 @@
           }
         },
         "summary": "Patch Bangumi",
+        "tags": [
+          "activity"
+        ]
+      },
+      "post": {
+        "operationId": "connect_bangumi_api_v1_pulsar_bangumi_connection_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BangumiConnectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Connect Bangumi Api V1 Pulsar Bangumi Connection Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Connect Bangumi",
         "tags": [
           "activity"
         ]
@@ -43052,7 +44139,7 @@
     },
     "/api/v1/sphere/autocomplete": {
       "post": {
-        "description": "``@`` 前缀的作者联想；``:`` 短码等无数据源时返回空列表。",
+        "description": "联想账号、发布者，以及表情和贴纸短码。",
         "operationId": "autocomplete_api_v1_sphere_autocomplete_post",
         "parameters": [
           {
@@ -43373,6 +44460,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 2000,
                   "type": "string"
                 },
                 {
@@ -43405,6 +44493,11 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "default",
+                    "fulltext",
+                    "semantic"
+                  ],
                   "type": "string"
                 },
                 {
@@ -44986,7 +46079,6 @@
         ]
       },
       "put": {
-        "description": "通知偏好暂无后端事件来源：接受写入并返回当前默认值。",
         "operationId": "put_watch_api_v1_sphere_posts_watch_put",
         "parameters": [
           {
@@ -45708,6 +46800,76 @@
           }
         },
         "summary": "Post Chain",
+        "tags": [
+          "posts"
+        ]
+      }
+    },
+    "/api/v1/sphere/posts/{post_id}/featured": {
+      "put": {
+        "operationId": "set_featured_post_api_v1_sphere_posts__post_id__featured_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "title": "Post Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeaturePostIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Featured Post Api V1 Sphere Posts  Post Id  Featured Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Featured Post",
         "tags": [
           "posts"
         ]
@@ -53988,6 +55150,67 @@
         ]
       }
     },
+    "/api/v1/stargate/accounts/me/presence": {
+      "post": {
+        "operationId": "heartbeat_api_v1_stargate_accounts_me_presence_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeartbeatIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Heartbeat Api V1 Stargate Accounts Me Presence Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Heartbeat",
+        "tags": [
+          "account-presence"
+        ]
+      }
+    },
     "/api/v1/stargate/accounts/me/statuses": {
       "delete": {
         "operationId": "delete_status_api_v1_stargate_accounts_me_statuses_delete",
@@ -55097,6 +56320,190 @@
         "summary": "Update Punishment"
       }
     },
+    "/api/v1/stargate/admin/landing": {
+      "get": {
+        "operationId": "list_assets_api_v1_stargate_admin_landing_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Assets Api V1 Stargate Admin Landing Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Assets"
+      }
+    },
+    "/api/v1/stargate/admin/landing/{asset_id}": {
+      "delete": {
+        "operationId": "delete_asset_api_v1_stargate_admin_landing__asset_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Asset Api V1 Stargate Admin Landing  Asset Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Asset"
+      },
+      "put": {
+        "operationId": "put_asset_api_v1_stargate_admin_landing__asset_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LandingAssetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Put Asset Api V1 Stargate Admin Landing  Asset Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Asset"
+      }
+    },
     "/api/v1/stargate/admin/nfc/tags": {
       "post": {
         "operationId": "admin_register_tag_api_v1_stargate_admin_nfc_tags_post",
@@ -55304,66 +56711,6 @@
           }
         },
         "summary": "Create Affiliation"
-      }
-    },
-    "/api/v1/stargate/affiliations/purchase": {
-      "post": {
-        "operationId": "purchase_affiliation_api_v1_stargate_affiliations_purchase_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {},
-                "type": "object"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Purchase Affiliation Api V1 Stargate Affiliations Purchase Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Purchase Affiliation"
       }
     },
     "/api/v1/stargate/affiliations/registration-invites/consume": {
@@ -56555,6 +57902,75 @@
           }
         },
         "summary": "Verify Contact"
+      }
+    },
+    "/api/v1/stargate/contacts/{contact_id}/verify/confirm": {
+      "post": {
+        "operationId": "confirm_contact_api_v1_stargate_contacts__contact_id__verify_confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contact_id",
+            "required": true,
+            "schema": {
+              "title": "Contact Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactVerificationCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Confirm Contact Api V1 Stargate Contacts  Contact Id  Verify Confirm Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Contact"
       }
     },
     "/api/v1/stargate/devices": {
@@ -58074,6 +59490,17 @@
         "parameters": [
           {
             "in": "header",
+            "name": "X-Device-Id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "X-Device-Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
             "name": "Authorization",
             "required": false,
             "schema": {
@@ -58093,13 +59520,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": false,
-                "properties": {},
-                "type": "object"
+                "$ref": "#/components/schemas/MessageFanoutIn"
               }
             }
           },
-          "required": false
+          "required": true
         },
         "responses": {
           "200": {
@@ -58356,7 +59781,6 @@
     },
     "/api/v1/stargate/landing": {
       "get": {
-        "description": "桌面启动页素材下发。\n\nLKM 没有云端运营素材的数据源，返回空 ``assets`` 让桌面用内置素材；\n以后接入运营配置时在这里补 ``{id,url,orientation,...}`` 列表。",
         "operationId": "landing_assets_api_v1_stargate_landing_get",
         "parameters": [
           {

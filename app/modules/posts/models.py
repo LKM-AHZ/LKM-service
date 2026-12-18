@@ -12,6 +12,7 @@ import uuid
 from typing import Any
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     Float,
     ForeignKey,
@@ -331,3 +332,31 @@ class DiscoverySignal(UUIDPrimaryKeyMixin, Base):
     updated_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso, onupdate=now_iso
     )
+
+
+class PostWatchPreference(Base):
+    """账号按关注来源设置的事件开关；无记录时全部开启。"""
+
+    __tablename__: str = "post_watch_preferences"
+
+    account_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    source: Mapped[str] = mapped_column(String(16), primary_key=True)
+    notify_reactions: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
+    notify_replies: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_chains: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_forwards: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_edits: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class PostEmbedding(Base):
+    """Provider/model/content-specific embeddings; never reuse changed text vectors."""
+
+    __tablename__: str = "post_embeddings"
+    post_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True
+    )
+    model_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    vector: Mapped[list[float]] = mapped_column(JSON, nullable=False)

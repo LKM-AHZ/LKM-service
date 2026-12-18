@@ -6,6 +6,7 @@ files 自己给出。
 
 from __future__ import annotations
 
+import datetime
 import uuid
 from typing import Any
 
@@ -67,7 +68,7 @@ def _newer_approved_exists() -> Any:
     )
 
 
-def search_select(term: str) -> Select[Any]:
+def search_select(term: str) -> Select[uuid.UUID, str, Any, datetime.datetime]:
     """文件侧的检索分支：``(id, source, rank, created_at)``，供 search 做 UNION。"""
     query = func.websearch_to_tsquery("simple", term)
     pattern = _like_pattern(term)
@@ -136,7 +137,7 @@ async def index_doc(db: AsyncSession, file_id: uuid.UUID) -> IndexDoc | None:
     return build_file_doc(row, await _display_name(db, row.uploader_id))
 
 
-def select_public_by_ids(ids: list[uuid.UUID]) -> Select[Any]:
+def select_public_by_ids(ids: list[uuid.UUID]) -> Select[LibraryFile]:
     """按 id 批量取公开文件（引擎命中后的权威回填）。
 
     与 ``search_select`` 同口径：已审核 + 公开 + 未被更高版本的已审核文件取代。
@@ -151,7 +152,7 @@ def select_public_by_ids(ids: list[uuid.UUID]) -> Select[Any]:
     )
 
 
-def select_public_batch(after_id: uuid.UUID, limit: int) -> Select[Any]:
+def select_public_batch(after_id: uuid.UUID, limit: int) -> Select[LibraryFile]:
     return (
         select(LibraryFile)
         .where(

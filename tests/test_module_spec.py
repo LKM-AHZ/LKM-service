@@ -96,6 +96,7 @@ _LEGACY_MODEL_MODULES = (
 )
 
 _LEGACY_TASK_MODULES = (
+    "app.modules.accounts.tasks",
     "app.modules.admin.tasks",
     "app.modules.chat.tasks",
     "app.modules.content.tasks",

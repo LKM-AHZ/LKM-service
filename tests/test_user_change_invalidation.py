@@ -60,7 +60,10 @@ async def _fused_realm():
     from app.db.model_registry import ensure_all_models
 
     ensure_all_models()
-    url = settings.database_url
+    # 测试 PostgreSQL bootstrap 更新业务侧配置；AUTH Settings 是独立单例。
+    from app.config import settings as app_settings
+
+    url = app_settings.database_url
     schema = f"uci_{os.getpid()}"
     boot = create_async_engine(url)
     async with boot.begin() as conn:

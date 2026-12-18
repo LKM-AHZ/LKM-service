@@ -44,6 +44,7 @@ from app.modules.files.models import (
 )
 from app.modules.files.service import _buffer_and_hash
 from app.secrets import reveal
+from app.storage.base import Readable
 from app.storage.errors import StorageErr
 from app.storage.factory import get_storage_for_settings as _get_storage
 
@@ -160,7 +161,7 @@ async def _find_by_hash(db: DbSession, content_hash: str) -> BotMediaObject | No
 
 async def create_media(
     db: DbSession,
-    stream: object,
+    stream: Readable,
     *,
     mime_type: str,
     original_name: str,

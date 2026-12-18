@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import secrets
+from typing import NoReturn
 
 from fastapi import Header
 
@@ -31,7 +32,7 @@ def bot_service_configured() -> bool:
     return bool(reveal(settings.bot_internal_token).strip())
 
 
-def _deny(reason: str) -> None:
+def _deny(reason: str) -> NoReturn:
     """统一以 ``BizError`` 拒绝：所有端点走同一全局 handler 收敛到统一信封。"""
     raise BizError(CommonErr.UNAUTHORIZED, reason)
 

@@ -4,11 +4,12 @@ import json
 
 from sqlalchemy import select
 
-from app.bus.topics import SUB_CHAT, SUB_CHAT_PUSH
+from app.bus.topics import RKEY_CLEANUP, SUB_CHAT, SUB_CHAT_PUSH
 from app.db.session import new_worker_session
+from app.messaging import SUB_JOBS
 from app.modules.chat.models import ChatMember, ChatMessage
 from app.modules.chat.realtime import broadcast, ensure_unsubscribed, publish
-from app.task_registry import register_task
+from app.task_registry import register_cron_job, register_task
 from app.worker import register_worker_subscription
 
 
@@ -47,7 +48,27 @@ async def push_chat_message(message_id: str) -> None:
     await deliver_chat_push(message_id)
 
 
+async def cleanup_expired_placeholders() -> None:
+    """墓碑化超过 TTL 仍未 finalize 的上传占位行。"""
+    from app.modules.chat import message_service
+
+    db = await new_worker_session()
+    try:
+        await message_service.expire_stale_placeholders(db)
+        await db.commit()
+    finally:
+        await db.close()
+
+
 register_task(SUB_CHAT.name, "publish_chat_realtime", publish_chat_realtime)
 register_task(SUB_CHAT_PUSH.name, "push_chat_message", push_chat_message)
 register_worker_subscription("content-index", SUB_CHAT.name)
 register_worker_subscription("notification", SUB_CHAT_PUSH.name)
+
+register_task(SUB_JOBS.name, "cleanup_expired_placeholders", cleanup_expired_placeholders)
+register_cron_job(
+    job_id="cleanup_expired_placeholders",
+    cron="*/15 * * * *",
+    routing_key=RKEY_CLEANUP,
+    fn="cleanup_expired_placeholders",
+)

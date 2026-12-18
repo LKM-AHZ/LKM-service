@@ -4,7 +4,6 @@
 - ``posts_created``：该发布者**成员账号**已发布、未软删的内容条目数；
 - ``upvote_received``：这些内容的 ``like_count`` 之和；
 - ``downvote_received``：成员账号名下帖子的点踩表情（``PostReaction.attitude == 2``）数；
-- 贴纸/问卷暂不在 LKM 后端，固定为 0；
 - 评级分数 = 收到的点赞总数，排名按分数降序，百分位为 ``(N-rank+1)/N``。
 """
 
@@ -63,6 +62,7 @@ from app.modules.publisher.schemas import (
     VerifiedDomainOut,
 )
 from app.ports import content as content_port
+from app.ports.accounts import account_data
 from app.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
 
 #: 已知发布者开关（与 desktop 的 ``publisherFeatureFlags`` 一致）。
@@ -407,6 +407,7 @@ async def publisher_quota(
 # ── 成员 / 邀请 ───────────────────────────────────────────────────────
 
 
+@account_data
 async def _member_outs(
     db: AsyncSession,
     rows: list[PublisherMember],
@@ -416,9 +417,7 @@ async def _member_outs(
 ) -> list[MemberOut]:
     account_ids = [row.account_id for row in rows]
     snapshots = (
-        await get_user_snapshot_batch(db, user_ids=account_ids)
-        if account_ids
-        else {}
+        await get_user_snapshot_batch(db, user_ids=account_ids) if account_ids else {}
     )
     out: list[MemberOut] = []
     for row in rows:
@@ -431,9 +430,7 @@ async def _member_outs(
         out.append(
             MemberOut(
                 publisher_id=str(row.publisher_id),
-                publisher=(
-                    publisher_out(publisher) if publisher is not None else None
-                ),
+                publisher=(publisher_out(publisher) if publisher is not None else None),
                 account_id=str(row.account_id),
                 account=account,
                 role=row.role,
@@ -532,6 +529,7 @@ async def invite_member(
     await db.flush()
 
 
+@account_data
 async def list_invites(
     db: AsyncSession, account_id: uuid.UUID, *, base_url: str
 ) -> list[MemberOut]:
@@ -550,12 +548,18 @@ async def list_invites(
         ).scalars()
     )
     publisher_ids = {row.publisher_id for row in rows}
-    publishers = {
-        p.id: p
-        for p in (
-            await db.execute(select(Publisher).where(Publisher.id.in_(publisher_ids)))
-        ).scalars()
-    } if publisher_ids else {}
+    publishers = (
+        {
+            p.id: p
+            for p in (
+                await db.execute(
+                    select(Publisher).where(Publisher.id.in_(publisher_ids))
+                )
+            ).scalars()
+        }
+        if publisher_ids
+        else {}
+    )
     snapshots = await get_user_snapshot_batch(db, user_ids=[account_id])
     account = _account_out(
         snapshots.get(account_id),
@@ -795,6 +799,7 @@ async def subscription_status(
     return _status_out(row, requires_approval=await is_gatekept(db, publisher))
 
 
+@account_data
 async def follow_requests(
     db: AsyncSession,
     publisher: Publisher,
@@ -819,9 +824,7 @@ async def follow_requests(
         ).scalars()
     )
     snapshots = (
-        await get_user_snapshot_batch(
-            db, user_ids=[row.account_id for row in rows]
-        )
+        await get_user_snapshot_batch(db, user_ids=[row.account_id for row in rows])
         if rows
         else {}
     )
@@ -867,6 +870,7 @@ async def review_follow_request(
     await db.flush()
 
 
+@account_data
 async def list_subscribers(
     db: AsyncSession,
     publisher: Publisher,
@@ -883,12 +887,7 @@ async def list_subscribers(
         PublisherSubscription.ended_at.is_(None),
     )
     total = int(
-        (
-            await db.scalar(
-                select(func.count()).select_from(base.subquery())
-            )
-        )
-        or 0
+        (await db.scalar(select(func.count()).select_from(base.subquery()))) or 0
     )
     rows = list(
         (
@@ -902,9 +901,7 @@ async def list_subscribers(
         ).scalars()
     )
     snapshots = (
-        await get_user_snapshot_batch(
-            db, user_ids=[row.account_id for row in rows]
-        )
+        await get_user_snapshot_batch(db, user_ids=[row.account_id for row in rows])
         if rows
         else {}
     )
@@ -1072,12 +1069,14 @@ async def get_read_status(
     db: AsyncSession, publisher: Publisher, account_id: uuid.UUID
 ) -> dict:
     row = await _get_subscription(db, publisher.id, account_id)
-    if row is None:
+    if row is None or row.state != SUB_ACCEPTED or row.ended_at is not None:
         raise BizError(CommonErr.NOT_FOUND, "未订阅该发布者")
+    latest = (await _latest_post_stats(db, [publisher.id])).get(publisher.id)
     return {
         "subscription": _subscription_out(row).model_dump(mode="json"),
-        "latest_content_at": None,
-        "has_new_content": False,
+        "latest_content_at": latest,
+        "has_new_content": latest is not None
+        and (row.last_read_at is None or latest > row.last_read_at),
     }
 
 
@@ -1088,15 +1087,14 @@ async def update_read_status(
     last_read_at: datetime.datetime | None,
 ) -> dict:
     row = await _get_subscription(db, publisher.id, account_id)
-    if row is None:
+    if row is None or row.state != SUB_ACCEPTED or row.ended_at is not None:
         raise BizError(CommonErr.NOT_FOUND, "未订阅该发布者")
-    row.last_read_at = last_read_at or now_iso()
+    read_at = last_read_at or now_iso()
+    row.last_read_at = (
+        read_at.replace(tzinfo=datetime.UTC) if read_at.tzinfo is None else read_at
+    )
     await db.flush()
-    return {
-        "subscription": _subscription_out(row).model_dump(mode="json"),
-        "latest_content_at": None,
-        "has_new_content": False,
-    }
+    return await get_read_status(db, publisher, account_id)
 
 
 async def mark_all_read(db: AsyncSession, account_id: uuid.UUID) -> dict:
@@ -1640,12 +1638,11 @@ async def set_tag_protection(
     return await _tag_out(db, tag)
 
 
+@account_data
 async def build_account(
     db: AsyncSession, account_id: uuid.UUID, *, base_url: str
 ) -> AccountOut | None:
     snapshot = await get_user_snapshot(db, user_id=account_id)
     if snapshot is None:
         return None
-    return _account_out(
-        snapshot, account_id, timestamp=now_iso(), base_url=base_url
-    )
+    return _account_out(snapshot, account_id, timestamp=now_iso(), base_url=base_url)

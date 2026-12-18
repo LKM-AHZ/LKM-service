@@ -152,3 +152,7 @@ class DiscoveryWeightIn(BaseModel):
 class DiscoveryUninterestedIn(BaseModel):
     kind: str = Field(min_length=1)
     reference_id: str = Field(min_length=1)
+
+
+class FeaturePostIn(BaseModel):
+    featured: bool = True

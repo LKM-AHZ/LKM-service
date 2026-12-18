@@ -11,6 +11,7 @@ import datetime
 import uuid
 
 from sqlalchemy import (
+    JSON,
     Float,
     Index,
     String,
@@ -83,4 +84,15 @@ class FeedFanoutState(Base):
     last_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     updated_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso, onupdate=now_iso
+    )
+
+
+class FeedRankingSnapshot(UUIDPrimaryKeyMixin, Base):
+    """Immutable ranked pages, shared by workers and bound to the requesting viewer."""
+
+    __tablename__: str = "feed_ranking_snapshots"
+    viewer_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    items: Mapped[list[dict]] = mapped_column(JSON, nullable=False)
+    expires_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, index=True
     )

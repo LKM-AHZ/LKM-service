@@ -15,15 +15,22 @@ from app.ports.registry import get
 
 
 async def list_user_grants(
-    db: AsyncSession, user_id: uuid.UUID, *, offset: int = 0, limit: int = 50
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    offset: int = 0,
+    limit: int = 50,
+    type: int | None = None,
 ) -> list[dict[str, Any]]:
     return await get("oauth_store").list_user_grants(
-        db, user_id, offset=offset, limit=limit
+        db, user_id, offset=offset, limit=limit, type=type
     )
 
 
-async def count_user_grants(db: AsyncSession, user_id: uuid.UUID) -> int:
-    return await get("oauth_store").count_user_grants(db, user_id)
+async def count_user_grants(
+    db: AsyncSession, user_id: uuid.UUID, *, type: int | None = None
+) -> int:
+    return await get("oauth_store").count_user_grants(db, user_id, type=type)
 
 
 async def update_grant_scopes(

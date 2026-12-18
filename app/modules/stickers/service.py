@@ -726,3 +726,15 @@ async def sticker_stats(
         or 0
     )
     return packs, stickers
+
+
+async def autocomplete_stickers(db: AsyncSession, prefix: str) -> list[dict[str, Any]]:
+    code = StickerPack.prefix + "+" + Sticker.slug
+    escaped = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    rows = (await db.execute(select(Sticker, StickerPack).join(
+        StickerPack, Sticker.pack_id == StickerPack.id
+    ).where(Sticker.deleted_at.is_(None), StickerPack.deleted_at.is_(None),
+            or_(code.ilike(escaped + "%", escape="\\"), Sticker.slug.ilike(escaped + "%", escape="\\")))
+      .order_by(StickerPack.prefix, Sticker.slug).limit(20))).all()
+    return [{"type": "sticker", "keyword": f":{pack.prefix}+{sticker.slug}:",
+             "data": _sticker_dict(sticker)} for sticker, pack in rows]

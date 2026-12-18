@@ -264,3 +264,8 @@ async def publish_blog_item(
 async def find_board_id(db: AsyncSession, slug: str) -> uuid.UUID | None:
     """按 slug 查板块 id（只读，不存在返回 None）；不自动建。"""
     return await get("content_read").find_board_id(db, slug)
+
+
+async def discovery_boards(db: AsyncSession) -> list[dict[str, Any]]:
+    """公开且在用的板块及其公开内容活跃度。"""
+    return await get("content_read").discovery_boards(db)

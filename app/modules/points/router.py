@@ -45,11 +45,7 @@ def _status() -> ModuleStatus:
         module="points",
         status="implemented",
         responsibility="积分核心引擎：balance+ledger 账本，reward/spend/transfer 原子原语，排行榜。",
-        next_steps=[
-            "QA 悬赏转账回接（阶段5）",
-            "竞赛积分回接（reward 接口）",
-            "事件自动挂接规则（发帖/评论/加精加分）",
-        ],
+        next_steps=[],
     )
 
 

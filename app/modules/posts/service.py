@@ -2,7 +2,7 @@
 分类/标签订阅与发布者合集。
 
 出参刻意保持 Solar ``SnPost`` 的裸 JSON 形状（字段名 snake_case，嵌套 publisher /
-account 复用 publisher 域的最小快照），desktop 直接以 SDK 模型解析。
+account 批量读取 AUTH 身份及业务侧成长/信用/联系人），desktop 直接以 SDK 模型解析。
 """
 
 from __future__ import annotations
@@ -13,7 +13,8 @@ import uuid
 from typing import Any
 
 import httpx
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import case, delete, func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +27,7 @@ from app.modules.posts.models import (
     SUB_KIND_CATEGORY,
     SUB_KIND_COLLECTION,
     SUB_KIND_TAG,
+    VISIBILITY_PUBLIC,
     DiscoverySignal,
     Post,
     PostBookmark,
@@ -36,10 +38,12 @@ from app.modules.posts.models import (
     PostFeatured,
     PostReaction,
     PostSubscription,
+    PostWatchPreference,
 )
 from app.modules.posts.schemas import (
     BatchVisibility,
     ReplyCreate,
+    WatchUpdate,
 )
 from app.modules.publisher.models import (
     ROLE_OWNER,
@@ -54,6 +58,9 @@ from app.modules.publisher.service import (
     require_role,
 )
 from app.ports import files as files_port
+from app.ports import notification as notification_port
+from app.ports import points as points_port
+from app.ports.accounts import account_data
 from app.ports.snapshot import get_user_snapshot_batch
 from app.secrets import reveal
 
@@ -188,11 +195,6 @@ def _account_dict(
             "links": [],
             "last_seen_at": None,
             "active_badge": snapshot.active_badge if snapshot is not None else None,
-            "experience": 0,
-            "level": 0,
-            "social_credits": 100,
-            "social_credits_level": 0,
-            "leveling_progress": 0,
             "picture": picture,
             "background": None,
             "verification": None,
@@ -449,7 +451,6 @@ def _post_dict(
         "downvotes": downvotes,
         "replies_count": replies.get(row.id, 0),
         "threaded_replies_count": replies.get(row.id, 0),
-        "awarded_score": 0,
         "pin_mode": row.pin_mode,
         "threaded_post_id": (
             str(row.threaded_post_id) if row.threaded_post_id else None
@@ -459,13 +460,9 @@ def _post_dict(
             if row.threaded_post_id is not None
             else None
         ),
-        "replied_post_id": (
-            str(row.replied_post_id) if row.replied_post_id else None
-        ),
+        "replied_post_id": (str(row.replied_post_id) if row.replied_post_id else None),
         "replied_post": (
-            nested.get(row.replied_post_id)
-            if row.replied_post_id is not None
-            else None
+            nested.get(row.replied_post_id) if row.replied_post_id is not None else None
         ),
         "forwarded_post_id": (
             str(row.forwarded_post_id) if row.forwarded_post_id else None
@@ -475,13 +472,9 @@ def _post_dict(
             if row.forwarded_post_id is not None
             else None
         ),
-        "chained_post_id": (
-            str(row.chained_post_id) if row.chained_post_id else None
-        ),
+        "chained_post_id": (str(row.chained_post_id) if row.chained_post_id else None),
         "chained_post": (
-            nested.get(row.chained_post_id)
-            if row.chained_post_id is not None
-            else None
+            nested.get(row.chained_post_id) if row.chained_post_id is not None else None
         ),
         "chained_posts": [],
         "chained_count": 0,
@@ -495,14 +488,10 @@ def _post_dict(
             _file_ref(fid, refs=file_refs) for fid in (row.attachments or [])
         ],
         "reactions_count": counts,
-        "reactions_made": {
-            symbol: True for symbol in made.get(row.id, set())
-        },
+        "reactions_made": {symbol: True for symbol in made.get(row.id, set())},
         "reactions": [],
         "tags": [_tag_dict(slug) for slug in (row.tags or [])],
-        "categories": [
-            _category_dict(slug, None) for slug in (row.categories or [])
-        ],
+        "categories": [_category_dict(slug, None) for slug in (row.categories or [])],
         "collections": [],
         "publisher_collections": collections.get(row.id, []),
         "featured_records": [],
@@ -513,18 +502,19 @@ def _post_dict(
     }
 
 
+@account_data
 async def serialize_posts(
     db: AsyncSession,
     rows: list[Post],
     viewer_id: uuid.UUID | None,
     base_url: str,
+    *,
+    _include_chains: bool = True,
 ) -> list[dict[str, Any]]:
     """批量序列化；被引用的一层父帖（回复/转发/链）也一并带出。"""
     if not rows:
         return []
-    publishers, reactions, replies, collections = await _context(
-        db, rows, base_url
-    )
+    publishers, reactions, replies, collections = await _context(db, rows, base_url)
 
     referenced_ids = {
         ref
@@ -538,19 +528,11 @@ async def serialize_posts(
         if ref is not None
     }
     parent_rows = (
-        list(
-            (
-                await db.scalars(
-                    select(Post).where(Post.id.in_(referenced_ids))
-                )
-            ).all()
-        )
+        list((await db.scalars(select(Post).where(Post.id.in_(referenced_ids)))).all())
         if referenced_ids
         else []
     )
-    parent_ctx = (
-        await _context(db, parent_rows, base_url) if parent_rows else None
-    )
+    parent_ctx = await _context(db, parent_rows, base_url) if parent_rows else None
 
     made: dict[uuid.UUID, set[str]] = {}
     bookmarked: set[uuid.UUID] = set()
@@ -577,19 +559,14 @@ async def serialize_posts(
         )
 
     all_rows = rows + parent_rows
-    attachment_ids = {
-        fid for row in all_rows for fid in (row.attachments or [])
-    }
-    file_refs = (
-        await files_port.file_refs(db, attachment_ids)
-        if attachment_ids
-        else {}
-    )
+    attachment_ids = {fid for row in all_rows for fid in (row.attachments or [])}
+    file_refs = await files_port.file_refs(db, attachment_ids) if attachment_ids else {}
 
     snapshots = await get_user_snapshot_batch(
-        db, user_ids=list({row.account_id for row in rows} | {
-            row.account_id for row in parent_rows
-        })
+        db,
+        user_ids=list(
+            {row.account_id for row in rows} | {row.account_id for row in parent_rows}
+        ),
     )
     authors = {
         row.id: _account_dict(
@@ -617,7 +594,7 @@ async def serialize_posts(
                 file_refs=file_refs,
             )
 
-    return [
+    result = [
         _post_dict(
             row,
             publishers=publishers,
@@ -632,6 +609,17 @@ async def serialize_posts(
         )
         for row in rows
     ]
+    from app.modules.posts.enrichment import enrich_posts
+
+    await enrich_posts(
+        db,
+        rows + parent_rows,
+        result + list(nested.values()),
+        viewer_id,
+        base_url,
+        include_chains=_include_chains,
+    )
+    return result
 
 
 # ── 查询 ──────────────────────────────────────────────────────────────
@@ -746,6 +734,8 @@ async def list_posts(
     order_desc: bool = True,
     order: str | None = None,
     shuffle: bool = False,
+    search_engine: str | None = None,
+    viewer_id: uuid.UUID | None = None,
 ) -> tuple[list[Post], int]:
     stmt = await _posts_stmt(
         publisher_id=publisher_id,
@@ -754,23 +744,39 @@ async def list_posts(
         type_=type_,
         tags=tags,
         categories=categories,
-        query=query,
+        query=None,
         media=media,
         period_start=period_start,
         period_end=period_end,
     )
-    total = int(
-        (
-            await db.scalar(
-                select(func.count()).select_from(stmt.subquery())
-            )
-        )
-        or 0
+    stmt = stmt.where(
+        Post.published_at <= now_iso(),
+        or_(Post.visibility == 0, Post.account_id == viewer_id),
     )
-    order_by = func.random() if shuffle else _resolve_order(order, order_desc)
+    relevance = None
+    if search_engine not in (None, "default", "fulltext", "semantic"):
+        raise BizError(CommonErr.INVALID_INPUT, "未知搜索引擎")
+    if query:
+        from app.modules.posts.search import apply_search
+
+        stmt, relevance = await apply_search(db, stmt, query, search_engine)
+    total = int(
+        (await db.scalar(select(func.count()).select_from(stmt.subquery()))) or 0
+    )
+    order_by = (
+        func.random()
+        if shuffle
+        else (
+            relevance
+            if relevance is not None and not order
+            else _resolve_order(order, order_desc)
+        )
+    )
     rows = (
         await db.scalars(
-            stmt.order_by(order_by).offset(offset).limit(take)
+            stmt.order_by(order_by, Post.created_at.desc(), Post.id.desc())
+            .offset(offset)
+            .limit(take)
         )
     ).all()
     return list(rows), total
@@ -870,6 +876,7 @@ async def create_post(
     db.add(row)
     await db.flush()
     await attach_collections(db, publisher, row, payload.collection_ids)
+    await _notify_post_links(db, row, account_id)
     await db.commit()
     return row
 
@@ -884,14 +891,13 @@ async def update_post(
     await require_author(db, post, account_id)
     _apply_payload(post, payload, creating=False)
     post.edited_at = now_iso()
-    if post.drafted_at is not None and post.published_at is None:
-        pass
     await attach_collections(
         db,
         await get_publisher(db, str(post.publisher_id)),
         post,
         getattr(payload, "collection_ids", None),
     )
+    await notify_watchers(db, post, account_id, "edits")
     await db.commit()
     return post
 
@@ -904,12 +910,11 @@ async def delete_post(
     await db.commit()
 
 
-async def publish_post(
-    db: AsyncSession, *, account_id: uuid.UUID, post: Post
-) -> Post:
+async def publish_post(db: AsyncSession, *, account_id: uuid.UUID, post: Post) -> Post:
     await require_author(db, post, account_id)
     post.drafted_at = None
     post.published_at = now_iso()
+    await _notify_post_links(db, post, account_id)
     await db.commit()
     return post
 
@@ -960,6 +965,7 @@ async def reply_to_post(
     )
     db.add(row)
     await db.flush()
+    await _notify_post_links(db, row, account_id)
     await db.commit()
     return row
 
@@ -971,6 +977,7 @@ async def list_replies(
     offset: int,
     take: int,
     order: str | None = None,
+    order_desc: bool = True,
 ) -> tuple[list[Post], int]:
     stmt = select(Post).where(
         Post.replied_post_id == parent_id,
@@ -978,21 +985,24 @@ async def list_replies(
         Post.drafted_at.is_(None),
     )
     total = int(
-        (await db.scalar(select(func.count()).select_from(stmt.subquery())))
-        or 0
+        (await db.scalar(select(func.count()).select_from(stmt.subquery()))) or 0
     )
     if order == "popularity":
-        rows = (
-            await db.scalars(
-                stmt.order_by(Post.created_at.desc()).offset(offset).limit(take)
+        popularity = (
+            select(
+                func.coalesce(
+                    func.sum(case((PostReaction.attitude == 2, -1), else_=1)), 0
+                )
             )
-        ).all()
-    else:
-        rows = (
-            await db.scalars(
-                stmt.order_by(Post.created_at.desc()).offset(offset).limit(take)
-            )
-        ).all()
+            .where(PostReaction.post_id == Post.id)
+            .scalar_subquery()
+        )
+        stmt = stmt.order_by(popularity.desc() if order_desc else popularity.asc())
+    stmt = stmt.order_by(
+        Post.created_at.desc() if order_desc else Post.created_at.asc(),
+        Post.id.desc() if order_desc else Post.id.asc(),
+    )
+    rows = (await db.scalars(stmt.offset(offset).limit(take))).all()
     return list(rows), total
 
 
@@ -1000,12 +1010,12 @@ async def _depth_of(db: AsyncSession, post: Post, root_id: uuid.UUID) -> int:
     """相对线程根的层级：根的直系回复为 1。"""
     depth = 0
     current = post
-    for _ in range(20):
+    seen: set[uuid.UUID] = set()
+    while current.id not in seen:
+        seen.add(current.id)
         if current.id == root_id or current.replied_post_id is None:
             break
-        parent = await db.scalar(
-            select(Post).where(Post.id == current.replied_post_id)
-        )
+        parent = await db.scalar(select(Post).where(Post.id == current.replied_post_id))
         if parent is None:
             break
         depth += 1
@@ -1044,12 +1054,12 @@ async def _root_id(db: AsyncSession, post: Post) -> uuid.UUID:
     if post.threaded_post_id is not None:
         return post.threaded_post_id
     current = post
-    for _ in range(20):
+    seen: set[uuid.UUID] = set()
+    while current.id not in seen:
+        seen.add(current.id)
         if current.replied_post_id is None:
             return current.id
-        parent = await db.scalar(
-            select(Post).where(Post.id == current.replied_post_id)
-        )
+        parent = await db.scalar(select(Post).where(Post.id == current.replied_post_id))
         if parent is None:
             return current.id
         current = parent
@@ -1066,12 +1076,10 @@ async def thread_view(
     ancestors: list[Post] = []
     current = post
     seen = {post.id}
-    for _ in range(20):
+    while True:
         if current.replied_post_id is None:
             break
-        parent = await db.scalar(
-            select(Post).where(Post.id == current.replied_post_id)
-        )
+        parent = await db.scalar(select(Post).where(Post.id == current.replied_post_id))
         if parent is None or parent.id in seen:
             break
         ancestors.append(parent)
@@ -1079,29 +1087,36 @@ async def thread_view(
         current = parent
     ancestors.reverse()
 
-    descendants = (
-        await db.scalars(
-            select(Post)
-            .where(
-                Post.threaded_post_id == post.id,
-                Post.id != post.id,
-                Post.deleted_at.is_(None),
-                Post.drafted_at.is_(None),
+    from app.modules.posts.enrichment import reply_tree
+
+    tree = reply_tree({post.id}, viewer_id)
+    descendants = list(
+        (
+            await db.scalars(
+                select(Post)
+                .join(tree, tree.c.id == Post.id)
+                .where(tree.c.depth > 0)
+                .order_by(Post.created_at.asc(), Post.id)
+                .limit(51)
             )
-            .order_by(Post.created_at.asc())
-            .limit(50)
-        )
-    ).all()
+        ).all()
+    )
+    has_more = len(descendants) > 50
+    descendants = descendants[:50]
 
     all_rows = [*ancestors, post, *descendants]
     posts = await serialize_posts(db, all_rows, viewer_id, base_url)
     by_id = {row.id: (row, data) for row, data in zip(all_rows, posts, strict=True)}
 
+    depths = {
+        row.id: await _depth_of(db, row, await _root_id(db, post)) for row in all_rows
+    }
+
     def node(row: Post) -> dict[str, Any]:
         _, data = by_id[row.id]
         return {
             "post": data,
-            "depth": 0 if row.id == post.id else 1,
+            "depth": depths[row.id],
             "parent_id": str(row.replied_post_id) if row.replied_post_id else None,
         }
 
@@ -1109,7 +1124,7 @@ async def thread_view(
         "ancestors": [node(row) for row in ancestors],
         "current": node(post),
         "descendants": [node(row) for row in descendants],
-        "has_more": False,
+        "has_more": has_more,
     }
 
 
@@ -1118,14 +1133,14 @@ async def post_chain(
 ) -> list[dict[str, Any]]:
     rows: list[Post] = [post]
     current = post
-    for _ in range(20):
+    seen = {post.id}
+    while True:
         if current.chained_post_id is None:
             break
-        parent = await db.scalar(
-            select(Post).where(Post.id == current.chained_post_id)
-        )
-        if parent is None:
+        parent = await db.scalar(select(Post).where(Post.id == current.chained_post_id))
+        if parent is None or parent.id in seen:
             break
+        seen.add(parent.id)
         rows.append(parent)
         current = parent
     return await serialize_posts(db, rows, viewer_id, base_url)
@@ -1171,6 +1186,7 @@ async def add_reaction(
             PostReaction.symbol == symbol,
         )
     )
+    inserted = False
     if row is None:
         row = PostReaction(
             post_id=post.id,
@@ -1181,6 +1197,7 @@ async def add_reaction(
         db.add(row)
         try:
             await db.flush()
+            inserted = True
         except IntegrityError:
             await db.rollback()
             row = await db.scalar(
@@ -1192,6 +1209,8 @@ async def add_reaction(
             )
             if row is None:
                 raise
+    if inserted:
+        await notify_watchers(db, post, account_id, "reactions")
     await db.commit()
     return row
 
@@ -1208,6 +1227,7 @@ async def remove_reactions(
     await db.commit()
 
 
+@account_data
 async def list_reactions(
     db: AsyncSession,
     *,
@@ -1216,19 +1236,37 @@ async def list_reactions(
     offset: int,
     take: int,
     base_url: str,
+    order: str | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     stmt = select(PostReaction).where(PostReaction.post_id == post.id)
     if symbol:
         stmt = stmt.where(PostReaction.symbol == symbol)
     total = int(
-        (await db.scalar(select(func.count()).select_from(stmt.subquery())))
-        or 0
+        (await db.scalar(select(func.count()).select_from(stmt.subquery()))) or 0
+    )
+    if order not in (
+        None,
+        "date",
+        "created_at",
+        "asc",
+        "oldest",
+        "desc",
+        "newest",
+        "symbol",
+    ):
+        raise BizError(CommonErr.INVALID_INPUT, "不支持的反应排序")
+    sort = (
+        PostReaction.symbol.asc()
+        if order == "symbol"
+        else (
+            PostReaction.created_at.asc()
+            if order in ("asc", "oldest")
+            else PostReaction.created_at.desc()
+        )
     )
     rows = (
         await db.scalars(
-            stmt.order_by(PostReaction.created_at.desc())
-            .offset(offset)
-            .limit(take)
+            stmt.order_by(sort, PostReaction.id).offset(offset).limit(take)
         )
     ).all()
     snapshots = await get_user_snapshot_batch(
@@ -1283,7 +1321,12 @@ async def unset_bookmark(
 
 
 async def list_bookmarks(
-    db: AsyncSession, *, account_id: uuid.UUID, offset: int, take: int
+    db: AsyncSession,
+    *,
+    account_id: uuid.UUID,
+    offset: int,
+    take: int,
+    order: str | None = None,
 ) -> tuple[list[Post], int]:
     stmt = (
         select(Post)
@@ -1295,14 +1338,38 @@ async def list_bookmarks(
         )
     )
     total = int(
-        (await db.scalar(select(func.count()).select_from(stmt.subquery())))
-        or 0
+        (await db.scalar(select(func.count()).select_from(stmt.subquery()))) or 0
     )
+    if order not in (
+        None,
+        "date",
+        "created_at",
+        "asc",
+        "oldest",
+        "desc",
+        "newest",
+        "published_at",
+        "popularity",
+    ):
+        raise BizError(CommonErr.INVALID_INPUT, "不支持的收藏排序")
+    sort = (
+        PostBookmark.created_at.asc()
+        if order in ("asc", "oldest")
+        else PostBookmark.created_at.desc()
+    )
+    if order == "published_at":
+        sort = Post.published_at.desc()
+    elif order == "popularity":
+        score = (
+            select(func.count())
+            .select_from(PostReaction)
+            .where(PostReaction.post_id == Post.id)
+            .scalar_subquery()
+        )
+        sort = score.desc()
     rows = (
         await db.scalars(
-            stmt.order_by(PostBookmark.created_at.desc())
-            .offset(offset)
-            .limit(take)
+            stmt.order_by(sort, PostBookmark.id).offset(offset).limit(take)
         )
     ).all()
     return list(rows), total
@@ -1336,6 +1403,7 @@ async def set_boost(
         await db.commit()
 
 
+@account_data
 async def list_boosts(
     db: AsyncSession,
     *,
@@ -1346,8 +1414,7 @@ async def list_boosts(
 ) -> tuple[list[dict[str, Any]], int]:
     stmt = select(PostBoost).where(PostBoost.post_id == post.id)
     total = int(
-        (await db.scalar(select(func.count()).select_from(stmt.subquery())))
-        or 0
+        (await db.scalar(select(func.count()).select_from(stmt.subquery()))) or 0
     )
     rows = (
         await db.scalars(
@@ -1410,6 +1477,8 @@ async def list_featured(db: AsyncSession) -> list[Post]:
                 Post.deleted_at.is_(None),
                 Post.drafted_at.is_(None),
                 Post.published_at.is_not(None),
+                Post.published_at <= now_iso(),
+                Post.visibility == 0,
             )
             .order_by(PostFeatured.featured_at.desc())
             .limit(20)
@@ -1418,24 +1487,46 @@ async def list_featured(db: AsyncSession) -> list[Post]:
     return list(rows)
 
 
-async def feature_post(
-    db: AsyncSession, *, post: Post, featured: bool
-) -> None:
+async def feature_post(db: AsyncSession, *, post: Post, featured: bool) -> None:
+    if featured and (
+        post.visibility != 0
+        or post.drafted_at is not None
+        or post.published_at is None
+        or post.published_at > now_iso()
+    ):
+        raise BizError(CommonErr.INVALID_INPUT, "仅可精选已公开发布的帖子")
+    await db.execute(
+        select(
+            func.pg_catalog.pg_advisory_xact_lock(
+                func.pg_catalog.hashtextextended(f"feature:{post.id}", 0)
+            )
+        )
+    )
     if featured:
         exists = await db.scalar(
             select(PostFeatured).where(PostFeatured.post_id == post.id)
         )
         if exists is None:
-            db.add(PostFeatured(post_id=post.id, featured_at=now_iso()))
-            try:
-                await db.commit()
-            except IntegrityError:
-                await db.rollback()
+            awarded = settings.featured_post_reward
+            already_awarded = await points_port.awarded_scores(db, [post.id])
+            if awarded and str(post.id) not in already_awarded:
+                await points_port.reward(
+                    db,
+                    post.account_id,
+                    awarded,
+                    "帖子精选奖励",
+                    "post_featured",
+                    str(post.id),
+                )
+            db.add(
+                PostFeatured(post_id=post.id, featured_at=now_iso(), social_credits=0)
+            )
+            await points_port.enqueue_event(
+                db, post.account_id, "featured", str(post.id)
+            )
     else:
-        await db.execute(
-            delete(PostFeatured).where(PostFeatured.post_id == post.id)
-        )
-        await db.commit()
+        await db.execute(delete(PostFeatured).where(PostFeatured.post_id == post.id))
+    await db.flush()
 
 
 async def list_categories(
@@ -1994,19 +2085,130 @@ async def my_drafts(db: AsyncSession, account_id: uuid.UUID) -> list[Post]:
     return list(rows)
 
 
-def default_watch_preferences() -> list[dict[str, Any]]:
-    """帖子关注偏好在 LKM 侧尚无通知来源，返回默认值（desktop 设置页可读）。"""
+WATCH_SOURCES = ("bookmark", "reaction", "reply")
+WATCH_EVENTS = ("reactions", "replies", "chains", "forwards", "edits")
+
+
+async def watch_preferences(
+    db: AsyncSession, account_id: uuid.UUID
+) -> list[dict[str, Any]]:
+    rows = (
+        await db.scalars(
+            select(PostWatchPreference).where(
+                PostWatchPreference.account_id == account_id
+            ).execution_options(populate_existing=True)
+        )
+    ).all()
+    by_source = {row.source: row for row in rows}
     return [
         {
             "source": source,
-            "notify_reactions": True,
-            "notify_replies": True,
-            "notify_chains": True,
-            "notify_forwards": True,
-            "notify_edits": True,
+            **{
+                f"notify_{event}": getattr(
+                    by_source.get(source), f"notify_{event}", True
+                )
+                for event in WATCH_EVENTS
+            },
         }
-        for source in ("bookmarks", "reactions", "replies")
+        for source in WATCH_SOURCES
     ]
+
+
+async def update_watch_preferences(
+    db: AsyncSession, account_id: uuid.UUID, payload: WatchUpdate
+) -> list[dict[str, Any]]:
+    for source in WATCH_SOURCES:
+        filters = getattr(payload, source)
+        if filters is None:
+            continue
+        values = {f"notify_{key}": value for key, value in filters.model_dump().items()}
+        stmt = insert(PostWatchPreference).values(
+            account_id=account_id, source=source, **values
+        )
+        await db.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[
+                    PostWatchPreference.account_id,
+                    PostWatchPreference.source,
+                ],
+                set_=values,
+            )
+        )
+    await db.commit()
+    return await watch_preferences(db, account_id)
+
+
+async def notify_watchers(
+    db: AsyncSession, post: Post, actor_id: uuid.UUID, event: str
+) -> None:
+    """每个命中的来源独立授权；任一开启即通知一次，排除操作者和不可见帖子。"""
+    if (
+        post.deleted_at is not None
+        or post.drafted_at is not None
+        or post.published_at is None
+        or post.visibility != VISIBILITY_PUBLIC
+        or post.published_at > now_iso()
+    ):
+        return
+    sources = {
+        "bookmark": select(PostBookmark.account_id).where(
+            PostBookmark.post_id == post.id
+        ),
+        "reaction": select(PostReaction.account_id).where(
+            PostReaction.post_id == post.id
+        ),
+        "reply": select(Post.account_id).where(
+            Post.replied_post_id == post.id,
+            Post.deleted_at.is_(None),
+            Post.drafted_at.is_(None),
+            Post.published_at.is_not(None),
+        ),
+    }
+    recipients: set[uuid.UUID] = set()
+    flag = getattr(PostWatchPreference, f"notify_{event}")
+    for source, stmt in sources.items():
+        candidates = stmt.subquery()
+        rows = await db.scalars(
+            select(candidates.c.account_id)
+            .outerjoin(
+                PostWatchPreference,
+                (PostWatchPreference.account_id == candidates.c.account_id)
+                & (PostWatchPreference.source == source),
+            )
+            .where(or_(flag.is_(None), flag.is_(True)))
+        )
+        recipients.update(rows)
+    recipients.discard(actor_id)
+    for user_id in sorted(recipients):
+        await notification_port.create_and_dispatch(
+            db,
+            user_id=user_id,
+            type=notification_port.type_value("POST_WATCH_ACTIVITY"),
+            actor_id=actor_id,
+            target_id=post.id,
+            payload={
+                "post_id": str(post.id),
+                "actor_id": str(actor_id),
+                "url": f"/posts/{post.id}",
+                "title": post.title or "帖子有新动态",
+                "event": event,
+            },
+        )
+
+
+async def _notify_post_links(db: AsyncSession, post: Post, actor_id: uuid.UUID) -> None:
+    if (post.drafted_at is not None or post.published_at is None
+        or post.visibility != VISIBILITY_PUBLIC or post.published_at > now_iso()):
+        return
+    for parent_id, event in (
+        (post.replied_post_id, "replies"),
+        (post.chained_post_id, "chains"),
+        (post.forwarded_post_id, "forwards"),
+    ):
+        if parent_id is not None:
+            parent = await db.get(Post, parent_id)
+            if parent is not None:
+                await notify_watchers(db, parent, actor_id, event)
 
 
 async def publisher_subscription_post_stats(
@@ -2054,17 +2256,32 @@ async def publisher_subscription_post_stats(
 async def autocomplete(
     db: AsyncSession, content: str, base_url: str
 ) -> list[dict[str, Any]]:
-    """作者联想：``@`` 前缀按 publisher handle 前缀匹配，返回 SDK 可解析的裸 JSON。
+    """账号/发布者提及与表情、贴纸短码联想。"""
+    from app.modules.stickers import autocomplete_stickers
+    from app.ports.chat_identity import search_users
 
-    ``:`` 触发符（表情/贴纸短码）与账号补全暂无数据源（账号在 auth 库、贴纸短码
-    未建模），返回空列表让编辑器静默降级。
-    """
     token = (content or "").strip()
+    if token.startswith(":"):
+        return await autocomplete_stickers(db, token[1:].rstrip(":"))
     if not token.startswith("@"):
         return []
     prefix = token[1:]
     if not prefix or len(prefix) > 64:
         return []
+    users = await search_users(db, prefix, limit=10)
+    from app.ports.accounts import account_profiles
+
+    profiles = await account_profiles(
+        db, [uuid.UUID(str(u["user_id"])) for u in users], base_url
+    )
+    accounts = [
+        {
+            "type": "user",
+            "keyword": f"@{user['username']}",
+            "data": profiles[uuid.UUID(str(user["user_id"]))],
+        }
+        for user in users
+    ]
     publishers = (
         await db.scalars(
             select(Publisher)
@@ -2076,7 +2293,7 @@ async def autocomplete(
             .limit(10)
         )
     ).all()
-    return [
+    return accounts + [
         {
             "type": "publisher",
             "keyword": f"@{publisher.name}",
@@ -2149,15 +2366,15 @@ async def _get_or_create_signal(
     return signal
 
 
+@account_data
 async def discovery_profile(
-    db: AsyncSession, account_id: uuid.UUID
+    db: AsyncSession, account_id: uuid.UUID, base_url: str = ""
 ) -> dict[str, Any]:
     signals = (
         await db.scalars(
             select(DiscoverySignal)
             .where(DiscoverySignal.account_id == account_id)
             .order_by(DiscoverySignal.score.desc())
-            .limit(200)
         )
     ).all()
     interests = [
@@ -2178,12 +2395,13 @@ async def discovery_profile(
         for s in signals
         if s.uninterested
     ]
+    from app.modules.posts.discovery import suggestions
+
+    recommended = await suggestions(db, account_id, signals, base_url)
     return {
         "generated_at": datetime.datetime.now(datetime.UTC),
         "interests": interests,
-        "suggested_publishers": [],
-        "suggested_accounts": [],
-        "suggested_realms": [],
+        **recommended,
         "suppressed": suppressed,
     }
 

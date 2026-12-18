@@ -8,7 +8,8 @@ and the provider dispatch itself is grouped by platform per batch.
 
 import uuid
 
-from sqlalchemy import select, text
+from sqlalchemy import String, cast, column, func, literal, select
+from sqlalchemy.dialects.postgresql import ARRAY
 
 from app.db.base import now_iso
 from app.db.session import new_worker_session
@@ -119,16 +120,14 @@ async def deliver_chat_push(message_id: str) -> None:
             # Claim locks last until the provider results are durably recorded.
             # One statement for the whole chunk, in a stable order so two workers
             # racing on the same message cannot deadlock each other.
+            devices = func.unnest(
+                cast(sorted(str(d) for d in device_ids), ARRAY(String))
+            ).table_valued(column("device_id", String)).render_derived(name="devices")
+            lock_key = literal("chat-push:") + message_id + ":" + devices.c.device_id
             await db.execute(
-                text(
-                    "SELECT pg_advisory_xact_lock(hashtextextended("
-                    "'chat-push:' || :message_id || ':' || d::text, 0)) "
-                    "FROM unnest(CAST(:device_ids AS text[])) AS d"
-                ),
-                {
-                    "message_id": message_id,
-                    "device_ids": sorted(str(d) for d in device_ids),
-                },
+                select(func.pg_advisory_xact_lock(func.hashtextextended(lock_key, 0)))
+                .select_from(devices)
+                .order_by(devices.c.device_id)
             )
             delivered = set((await db.scalars(select(ChatPushDelivery.device_id).where(
                 ChatPushDelivery.message_id == message_id,

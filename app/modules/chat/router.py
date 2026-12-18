@@ -45,7 +45,9 @@ from app.ports.authz import RequireLevel, get_current_user
 from app.ports_http.session import auth_read_session as get_chat_auth_read_session
 from app.ports_http.session import auth_write_session as get_chat_auth_session
 
-router = APIRouter(prefix="/chat", tags=["chat"], dependencies=[Depends(require_chat_access)])
+router = APIRouter(
+    prefix="/chat", tags=["chat"], dependencies=[Depends(require_chat_access)]
+)
 admin_router = APIRouter(prefix="/admin/chat", tags=["admin-chat"])
 
 
@@ -65,11 +67,14 @@ async def search_users(
     limit: int = Query(default=20, ge=1, le=50),
     _cur: CurrentUser = Depends(get_current_user),
     auth: AsyncSession = Depends(get_chat_auth_read_session),
+    db: AsyncSession = Depends(get_read_session),
 ) -> JSONResponse:
     rows = await service.search_users(
         auth, query, base_url=str(request.base_url), limit=limit
     )
-    return _json(rows)
+    from app.ports.accounts import hydrate_accounts
+
+    return _json(await hydrate_accounts(db, rows, str(request.base_url)))
 
 
 @router.post("/uids/resolve")
@@ -330,6 +335,7 @@ async def clear_timeout(
 # ── 置顶消息 ────────────────────────────────────────────────────────────
 @router.get("/rooms/{room_id}/pins")
 async def list_pins(
+    request: Request,
     room_id: str,
     include_expired: bool = Query(default=False),
     _cur: CurrentUser = Depends(get_current_user),
@@ -337,19 +343,28 @@ async def list_pins(
 ) -> JSONResponse:
     return _json(
         await service.list_pins(
-            db, room_id, include_expired=include_expired, account_id=_cur.id
+            db,
+            room_id,
+            include_expired=include_expired,
+            account_id=_cur.id,
+            base_url=str(request.base_url),
         )
     )
 
 
 @router.post("/rooms/{room_id}/pins")
 async def pin_message(
+    request: Request,
     room_id: str,
     payload: ChatPinIn,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
-    return _json(await service.upsert_pin(db, cur.id, room_id, payload))
+    return _json(
+        await service.upsert_pin(
+            db, cur.id, room_id, payload, base_url=str(request.base_url)
+        )
+    )
 
 
 @router.delete("/rooms/{room_id}/pins/{pin_id}")
@@ -375,6 +390,7 @@ async def index_messages(
 
 @router.get("/messages/search")
 async def search_messages(
+    request: Request,
     query: str = Query(..., min_length=1, max_length=200),
     room_ids: list[str] | None = Query(default=None),
     sender: str | None = Query(default=None),
@@ -395,6 +411,7 @@ async def search_messages(
         before=before,
         offset=offset,
         take=take,
+        base_url=str(request.base_url),
     )
     return JSONResponse(
         content=jsonable_encoder(items), headers={"X-Total": str(total)}

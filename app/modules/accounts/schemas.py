@@ -6,7 +6,7 @@ import datetime
 import uuid
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class StatusIn(BaseModel):
@@ -22,6 +22,21 @@ class StatusIn(BaseModel):
 class ContactIn(BaseModel):
     type: int = Field(default=0, ge=0, le=2)
     content: str = Field(min_length=1, max_length=300)
+
+    @model_validator(mode="after")
+    def validate_content(self) -> ContactIn:
+        self.content = self.content.strip()
+        if not self.content or (
+            self.type < 2 and ("\r" in self.content or "\n" in self.content)
+        ):
+            raise ValueError("Invalid contact")
+        if self.type == 0 and (len(self.content) > 200 or "@" not in self.content):
+            raise ValueError("Invalid email contact")
+        if self.type == 1 and (
+            len(self.content) > 20 or not self.content.removeprefix("+").isdigit()
+        ):
+            raise ValueError("Invalid phone contact")
+        return self
 
 
 class VisibilityIn(BaseModel):

@@ -413,6 +413,22 @@ async def list_achievements(
         for ua in ua_rows:
             progress_map[ua.achievement_id] = (ua.progress, ua.unlocked)
         stat = await UserBehaviorStatRepository(db).get(user_id)
+        from types import SimpleNamespace
+
+        from app.ports import contribution
+
+        actual = await contribution.counts(db, user_id)
+        stat = SimpleNamespace(stats={**(stat.stats if stat else {}), **actual})
+        # Historical rows also use authoritative totals; an already earned achievement stays unlocked.
+        for achievement in achievements:
+            if achievement.type in actual:
+                progress = actual[achievement.type]
+                old = progress_map.get(achievement.id, (0, False))
+                progress_map[achievement.id] = (
+                    min(max(old[0], progress), achievement.threshold),
+                    old[1] or progress >= achievement.threshold,
+                )
+
     out: list[AchievementOut] = []
     for a in achievements:
         if a.id in progress_map:
@@ -520,9 +536,21 @@ _CHECKIN_LINES = {
     "direction": ("东南", "正北", "西南", "正东", "西北"),
     "time": ("午后三时", "清晨", "黄昏", "夜半之前", "正午前后"),
     "item": ("一支笔", "一枚硬币", "旧书", "钥匙", "一片叶子"),
-    "action": ("整理桌面", "深呼吸三次", "给朋友发条消息", "散步十分钟", "写下一个目标"),
+    "action": (
+        "整理桌面",
+        "深呼吸三次",
+        "给朋友发条消息",
+        "散步十分钟",
+        "写下一个目标",
+    ),
     "avoid": ("拖延决定", "情绪化表达", "熬夜", "空腹赶路", "在气头上回消息"),
-    "ritual": ("沏一杯热茶，静坐三分钟再开始今天。", "出门前回望一眼房间，把要带的都看一眼。", "把今天最重要的一件事写在纸上。", "听一首熟悉的歌，再进入工作。", "临睡前写一句今天值得记住的事。"),
+    "ritual": (
+        "沏一杯热茶，静坐三分钟再开始今天。",
+        "出门前回望一眼房间，把要带的都看一眼。",
+        "把今天最重要的一件事写在纸上。",
+        "听一首熟悉的歌，再进入工作。",
+        "临睡前写一句今天值得记住的事。",
+    ),
 }
 
 

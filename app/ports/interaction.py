@@ -120,3 +120,7 @@ async def watch_post(
 def favorite_count_subquery(outer_column: Any) -> Any:
     """「该内容被收藏次数」的标量子查询（``outer_column`` 为调用方的关联列）。"""
     return get("interaction_read").favorite_count_subquery(outer_column)
+
+
+async def list_friends(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
+    return await get("interaction_read").list_friends(db, user_id)

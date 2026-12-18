@@ -56,12 +56,11 @@ from app.ports.audit import record_audit
 
 def get_column_plan() -> dict[str, Any]:
     return {
-        "status": "implemented_minimal",
+        "status": "implemented",
         "tables": COLUMN_TABLE_PLAN,
         "next_steps": [
-            "Add authentication before write operations",
-            "Restrict review APIs to administrators",
-            "Add pagination, search, and board relation",
+            "连载与统一内容表的数据收敛",
+            "扩展专栏检索能力",
         ],
     }
 
@@ -286,6 +285,9 @@ async def create_post(
         status=ColumnPostStatus.PUBLISHED,
         published_at=now_iso(),
     )
+    from app.ports import points
+
+    await points.enqueue_event(db, author_id, "column_published", str(post.id))
     post_created_total.labels("column_post_native").inc()
     return ColumnPostInfo.model_validate(post)
 

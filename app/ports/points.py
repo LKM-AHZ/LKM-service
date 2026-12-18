@@ -80,3 +80,21 @@ async def earned_ledger_page(
     return await get("points_reader").earned_ledger_page(
         db, user_id=user_id, offset=offset, limit=limit
     )
+
+
+async def checkin_history(
+    db: AsyncSession, user_id: uuid.UUID, *, year: int, month: int
+) -> list[Any]:
+    return await get("points_reader").checkin_history(
+        db, user_id, year=year, month=month
+    )
+
+
+async def experience_batch(
+    db: AsyncSession, ids: list[uuid.UUID]
+) -> dict[uuid.UUID, tuple[int, int, float]]:
+    return await get("points_reader").experience_batch(db, ids)
+
+
+async def awarded_scores(db: AsyncSession, ids: list[uuid.UUID]) -> dict[str, int]:
+    return await get("points_reader").awarded_scores(db, ids)

@@ -21,3 +21,17 @@ def __getattr__(name: str) -> Any:
     if name == "GRAPHQL":
         return []
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+async def developer_publisher(
+    db: Any, publisher_id: Any, actor_id: Any
+) -> dict[str, Any]:
+    from app.err import BizError, CommonErr
+    from app.modules.publisher.models import ROLE_OWNER, Publisher
+    from app.modules.publisher.service import publisher_out, require_role
+
+    publisher = await db.get(Publisher, publisher_id)
+    if publisher is None or publisher.deleted_at is not None:
+        raise BizError(CommonErr.NOT_FOUND, "publisher not found")
+    await require_role(db, publisher, actor_id, ROLE_OWNER)
+    return publisher_out(publisher).model_dump(mode="json")

@@ -161,6 +161,7 @@ class Settings(BaseSettings):
     qa_image_max_bytes: int = 20 * 1024 * 1024
     qa_webp_max_bytes: int = 5 * 1024 * 1024
     qa_image_max_pixels: int = 16_000_000
+    featured_post_reward: int = Field(default=20, ge=0, le=10000)
     onboarding_data_max_bytes: int = 16 * 1024
     admission_list_max: int = 200
 
@@ -276,6 +277,12 @@ class Settings(BaseSettings):
 
     # ---- 检索 ----
     # 检索引擎三选一，默认使用 pg。
+    semantic_embedding_url: str = ""
+    semantic_embedding_model: str = ""
+    semantic_embedding_api_key: SecretStr = SecretStr("")
+    semantic_similarity_threshold: float = Field(default=0.25, ge=-1, le=1)
+    notable_calendar_path: str = ""
+    feed_hot_window_days: int = Field(default=30, ge=1, le=3650)
     search_engine: Literal["pg", "meilisearch", "opensearch"] = "pg"
     # 事件驱动索引同步开关：
     search_sync_enabled: bool = True
@@ -326,9 +333,7 @@ class Settings(BaseSettings):
     huawei_push_private_key: SecretStr = SecretStr("")
     huawei_push_category: str = "SUBSCRIPTION"
     huawei_push_test_message: bool = False
-    huawei_push_token_url: str = (
-        "https://oauth-login.cloud.huawei.com/oauth2/v3/token"
-    )
+    huawei_push_token_url: str = "https://oauth-login.cloud.huawei.com/oauth2/v3/token"
     huawei_push_api_base_url: str = "https://push-api.cloud.huawei.com/v3"
     huawei_push_token_ttl_s: int = 3600
 

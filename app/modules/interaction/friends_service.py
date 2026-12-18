@@ -5,7 +5,7 @@
 ``status`` 阶梯：``-100`` 屏蔽、``-50`` 静音、``0`` 待接受、``100`` 好友、``200`` 亲密好友。
 
 desktop 直接按 Stargate 契约解析响应（``SnRelationship``），故本模块负责把内部行 +
-身份快照组装成兼容出参；账户字段只填解析必需的子集。
+身份资料组装成兼容出参；成长、信用、联系人和在线状态读取真实业务数据。
 """
 
 from __future__ import annotations
@@ -41,8 +41,8 @@ from app.modules.interaction.schemas import (
     StargateFriendOverviewOut,
     StargateRelationshipOut,
 )
+from app.ports.accounts import account_data
 from app.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
-from app.ws.manager import manager
 
 #: 待接受请求的有效期（与 desktop 的 requestExpiredIn 展示一致）。
 _FRIEND_REQUEST_TTL = datetime.timedelta(days=7)
@@ -449,6 +449,7 @@ def _build_account(
     )
 
 
+@account_data
 async def build_relationships(
     db: DbSession,
     views: list[RelationshipView],
@@ -484,6 +485,7 @@ async def build_relationships(
     return out
 
 
+@account_data
 async def build_friend_overview(
     db: DbSession,
     me: uuid.UUID,
@@ -494,12 +496,17 @@ async def build_friend_overview(
     """好友概览：在线状态取 ``/ws/events`` 长连接（多 worker 经 Redis 计数共享）。
 
     ``include_offline=False``（SDK 默认调用）只返回在线好友；desktop 的完整列表传
-    ``includeOffline=true`` 拿全量。活动列表后端暂无 presence activity，保持为空。
+    ``includeOffline=true`` 拿全量。合并设备心跳、自定义状态和公开活动，隐身账号不披露在线信息。
     """
     friend_ids = await list_friends(db, me)
     if not friend_ids:
         return []
-    online = await manager.are_online(friend_ids)
+    from app.modules.activity import public_activities
+    from app.ports.accounts import current_statuses
+
+    statuses = await current_statuses(db, friend_ids)
+    activities = await public_activities(db, friend_ids)
+    online = {uid for uid, value in statuses.items() if value["is_online"]}
     if not include_offline:
         friend_ids = [user_id for user_id in friend_ids if user_id in online]
         if not friend_ids:
@@ -515,17 +522,14 @@ async def build_friend_overview(
             timestamp=now,
             base_url=base_url,
         )
-        status = StargateAccountStatusOut(
-            id=str(user_id),
-            account_id=str(user_id),
-            account=account,
-            is_online=user_id in online,
-            created_at=now,
-            updated_at=now,
+        status = StargateAccountStatusOut.model_validate(
+            {**statuses[user_id], "account": account}
         )
         out.append(
             StargateFriendOverviewOut(
-                account=account, status=status, activities=[]
+                account=account,
+                status=status,
+                activities=[] if status.type == 3 else activities.get(user_id, []),
             )
         )
     return out

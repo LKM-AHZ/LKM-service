@@ -65,7 +65,7 @@ logger = logging.getLogger(__name__)
 async def files_status() -> ModuleStatus:
     return ModuleStatus(
         module="files",
-        status="implemented_minimal",
+        status="implemented",
         responsibility="Manage shared academic files and downloads.",
         next_steps=get_files_plan()["next_steps"],
     )

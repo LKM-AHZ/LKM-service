@@ -58,9 +58,8 @@ def _run_upgrade() -> None:
     """
     from pathlib import Path
 
-    from alembic.config import Config
-
     from alembic import command
+    from alembic.config import Config
 
     # 业务迁移链（alembic.ini/alembic/）留在 LKM-service，core 已拆到 LKM-auth，
     # 不能再用本文件的路径推仓根。后端进程的 cwd 是镜像 /app 或本地 LKM-service。

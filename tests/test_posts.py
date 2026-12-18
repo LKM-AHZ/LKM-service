@@ -209,11 +209,11 @@ async def test_post_listing_order_and_shuffle(
         first["id"], second["id"], third["id"]
     }
 
-    # 未知检索引擎要接受，不能 422。
+    # 不支持的检索引擎应明确拒绝，不能静默伪装成执行了所选引擎。
     engine = await client.get(
         "/api/v1/sphere/posts", params={"searchEngine": "meilisearch"}
     )
-    assert engine.status_code == 200
+    assert engine.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -543,3 +543,67 @@ async def test_collections_flow(
         "/api/v1/sphere/publishers/pub/collections/series", headers=_h(alice)
     )
     assert deleted.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_watch_preferences_persist_and_isolate_accounts(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    bob = await _user(auth_db, "bob")
+    path = "/api/v1/sphere/posts/watch"
+    defaults = (await client.get(path, headers=_h(alice))).json()
+    assert [x["source"] for x in defaults] == ["bookmark", "reaction", "reply"]
+    updated = await client.put(path, headers=_h(alice), json={"bookmark": {"reactions": False}})
+    assert updated.status_code == 200
+    assert updated.json()[0]["notify_reactions"] is False
+    await client.put(path, headers=_h(alice), json={"reaction": {"edits": False}})
+    saved = (await client.get(path, headers=_h(alice))).json()
+    assert saved[0]["notify_reactions"] is False
+    assert saved[1]["notify_edits"] is False
+    assert saved[2] == defaults[2]
+    assert (await client.get(path, headers=_h(bob))).json() == defaults
+    assert (await client.put(path, headers=_h(alice), json={})).json() == saved
+    assert (await client.get(path)).status_code in {401, 403}
+
+
+@pytest.mark.asyncio
+async def test_watch_notifications_respect_source_filters_and_deduplicate(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    from sqlalchemy import select
+
+    from app.modules.notification.models import Notification
+    from app.modules.posts import service
+    from app.modules.posts.models import PostBookmark, PostReaction
+    from app.modules.posts.schemas import WatchUpdate
+
+    alice = await _user(auth_db, "alice")
+    bob = await _user(auth_db, "bob")
+    await _publisher(client, alice)
+    item = await _create_post(client, alice, "pub")
+    post = await db.get(Post, uuid.UUID(item["id"]))
+    assert post is not None
+    db.add_all([
+        PostBookmark(post_id=post.id, account_id=bob.id),
+        PostReaction(post_id=post.id, account_id=bob.id, symbol="like"),
+        PostBookmark(post_id=post.id, account_id=alice.id),
+    ])
+    await db.flush()
+    await service.update_watch_preferences(db, bob.id, WatchUpdate.model_validate({
+        "bookmark": {"edits": False}, "reaction": {"edits": False}
+    }))
+    await service.notify_watchers(db, post, alice.id, "edits")
+    assert (await db.scalars(select(Notification))).all() == []
+    await service.update_watch_preferences(db, bob.id, WatchUpdate.model_validate({
+        "reaction": {"edits": True}
+    }))
+    await service.notify_watchers(db, post, alice.id, "edits")
+    rows = (await db.scalars(select(Notification))).all()
+    assert len(rows) == 1
+    assert rows[0].user_id == bob.id
+    assert rows[0].type == "post_watch_activity"
+    assert rows[0].payload["event"] == "edits"
+    post.visibility = 1
+    await service.notify_watchers(db, post, alice.id, "replies")
+    assert len((await db.scalars(select(Notification))).all()) == 1

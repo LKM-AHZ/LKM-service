@@ -18,6 +18,16 @@ async def fanout_feed_items() -> None:
 
     db = await new_session()
     try:
+        from sqlalchemy import delete
+
+        from app.db.base import now_iso
+        from app.modules.feed.models import FeedRankingSnapshot
+
+        await db.execute(
+            delete(FeedRankingSnapshot).where(
+                FeedRankingSnapshot.expires_at <= now_iso()
+            )
+        )
         processed = await fanout_batch(db)
         await db.commit()
         if processed:

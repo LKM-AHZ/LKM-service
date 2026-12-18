@@ -5,7 +5,16 @@ import uuid
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import (
+    JSON,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, UTCDateTime, UUIDPrimaryKeyMixin, now_iso
@@ -84,6 +93,9 @@ class LibraryFile(UUIDPrimaryKeyMixin, Base):
         ),
     )
 
+    media_meta: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict, server_default="{}"
+    )
     uploader_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)  # auth user_id
     chat_room_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     expires_at: Mapped[datetime.datetime | None] = mapped_column(

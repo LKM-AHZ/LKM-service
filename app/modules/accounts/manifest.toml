@@ -3,3 +3,4 @@ name = "accounts"
 models = [
     "app.modules.accounts.models",
 ]
+tasks = ["app.modules.accounts.tasks"]

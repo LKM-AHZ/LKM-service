@@ -32,7 +32,6 @@ from app.modules.files.service import (
     _register_from_upload,
     delete_file,
 )
-from app.modules.files.thumbnails import generate_variants_for_library_file
 from app.task_registry import register_cron_job, register_task
 from app.ws.broker import publish_upload_bound
 
@@ -71,8 +70,6 @@ async def notify_upload(upload_id: str) -> None:
             with suppress(Exception):
                 await db.commit()
             raise
-        if reg is not None:
-            await generate_variants_for_library_file(db, reg.id, storage)
         # 登记成功后广播给 uploader 的 WebSocket(仅成功路径；失败走上方恢复会话+重试)。
         # 广播自身 fail-open(见 broker),异常被吞,不影响任务成功语义。
         await publish_upload_bound(

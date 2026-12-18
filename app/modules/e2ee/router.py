@@ -21,6 +21,7 @@ from app.modules.e2ee.schemas import (
     GroupInfoIn,
     GroupResetIn,
     KeyPackageIn,
+    MessageFanoutIn,
     ReadyBatchIn,
     ReshareIn,
     WelcomeFanoutIn,
@@ -204,7 +205,7 @@ async def pending_envelopes(
     device = header_device or device_id
     if not device:
         return []
-    return await service.pending_envelopes(db, device)
+    return await service.pending_envelopes(db, device, _cur.id)
 
 
 @router.post("/envelopes/{envelope_id}/ack")
@@ -217,13 +218,15 @@ async def ack_envelope(
 ) -> dict[str, Any]:
     device = header_device or device_id
     if device:
-        await service.ack_envelope(db, envelope_id, device)
+        await service.ack_envelope(db, envelope_id, device, _cur.id)
     return {}
 
 
 @router.post("/messages/fanout")
 async def message_fanout(
-    _cur: CurrentUser = Depends(get_current_user),
+    payload: MessageFanoutIn,
+    device_id: str = Header(alias="X-Device-Id", min_length=1, max_length=128),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    # 桌面从不调用；保留路径以兼容 SDK 定义。
-    return {}
+    return await service.message_fanout(db, cur.id, device_id, payload.room_id, payload.payload.model_dump())

@@ -378,3 +378,38 @@ async def daily_published_counts(
         )
     ).all()
     return {row[0].date(): int(row[1]) for row in rows}
+
+
+async def discovery_boards(db: AsyncSession) -> list[dict[str, Any]]:
+    count = func.count(ContentItem.id)
+    rows = (
+        await db.execute(
+            select(
+                Board.id,
+                Board.slug,
+                Board.title,
+                Board.description,
+                count.label("activity"),
+            )
+            .outerjoin(
+                ContentItem,
+                (ContentItem.board_id == Board.id)
+                & (ContentItem.status == "published")
+                & ContentItem.deleted_at.is_(None),
+            )
+            .where(Board.is_public.is_(True), Board.status == "active")
+            .group_by(Board.id)
+            .order_by(count.desc(), Board.id)
+            .limit(200)
+        )
+    ).all()
+    return [
+        dict(
+            id=str(r.id),
+            slug=r.slug,
+            title=r.title,
+            description=r.description,
+            activity=r.activity,
+        )
+        for r in rows
+    ]

@@ -2,6 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from app.api.capabilities import capabilities_payload
 from app.api.compat import router as compat_router
 from app.api.quota import router as quota_router
 from app.modules import registry
@@ -13,12 +14,7 @@ api_router = APIRouter()
 @api_router.get("/meta")
 async def meta() -> dict[str, Any]:
     """能力声明（Solar `/meta` 兼容面）。桌面只据此决定 affiliations 入口是否显示。"""
-    return {
-        "capabilities": {
-            "affiliations": {"enabled": True, "revision": 1},
-            "chat_files": {"enabled": True, "revision": 1},
-        }
-    }
+    return capabilities_payload()
 
 # 业务 REST 出口由 registry.MODULES 汇总；模型与任务另在 app.bootstrap 登记。
 for _name in registry.MODULES:

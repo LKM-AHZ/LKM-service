@@ -266,7 +266,7 @@ class ChatRoom(Base):
     last_seq: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # 群成员上限；入群与拉人都要在房间行锁内校验，防止并发超卖。
     max_members: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=DEFAULT_MAX_MEMBERS, server_default=sa.text(f"{DEFAULT_MAX_MEMBERS}")
+        Integer, nullable=False, default=DEFAULT_MAX_MEMBERS, server_default=str(DEFAULT_MAX_MEMBERS)
     )
     # 群公告：群主与管理员可编辑，清空即撤下。单独成列而不是塞进 ``public``，
     # 是为了能随房间广播变更并保留「谁改的 / 什么时候改的」。
@@ -279,7 +279,7 @@ class ChatRoom(Base):
     )
     # 全员禁言：打开后普通成员不能发言，群主与管理员不受影响。
     mute_all: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=sa.text("false")
+        Boolean, nullable=False, default=False, server_default="false"
     )
     # 群号：短数字，只有群聊分配；私密房间一样有号，但不会出现在搜索结果里。
     room_number: Mapped[int | None] = mapped_column(BigInteger, nullable=True)

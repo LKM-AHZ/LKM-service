@@ -68,3 +68,19 @@ class GroupResetIn(BaseModel):
     new_epoch: int = 0
     state_version: int = 0
     reason: str | None = Field(default=None, max_length=100)
+
+
+class MlsCiphertext(BaseModel):
+    ciphertext: str = Field(min_length=1, max_length=4 * 1024 * 1024)
+    header: str | None = Field(default=None, max_length=256 * 1024)
+    epoch: int = Field(ge=0)
+
+
+class FanoutPayload(BaseModel):
+    encryption_meta: MlsCiphertext
+    client_message_id: str = Field(min_length=1, max_length=128)
+
+
+class MessageFanoutIn(BaseModel):
+    room_id: str = Field(min_length=1, max_length=200)
+    payload: FanoutPayload

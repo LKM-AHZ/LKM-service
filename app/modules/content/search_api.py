@@ -6,6 +6,7 @@ search 模块不再读 ``content.models``：文档形状与可见性口径（已
 
 from __future__ import annotations
 
+import datetime
 import uuid
 from typing import Any, cast
 
@@ -81,7 +82,7 @@ def _match(term: str, content_type: str | None) -> tuple[Any, list[Any]]:
     return query, conditions
 
 
-def search_select(term: str, content_type: str | None) -> Select[Any]:
+def search_select(term: str, content_type: str | None) -> Select[uuid.UUID, str, Any, datetime.datetime]:
     """内容侧的检索分支：``(id, source, rank, created_at)``，供 search 做 UNION。"""
     query, conditions = _match(term, content_type)
     return select(
@@ -155,7 +156,7 @@ async def index_docs_batch(
     return docs, rows[-1].id
 
 
-def select_published_by_ids(ids: list[uuid.UUID]) -> Select[Any]:
+def select_published_by_ids(ids: list[uuid.UUID]) -> Select[ContentItem]:
     """按 id 批量取**已发布**行（引擎命中后的权威回填）。"""
     return select(ContentItem).where(
         ContentItem.id.in_(ids),
@@ -170,7 +171,7 @@ def select_matching(
     *,
     offset: int = 0,
     limit: int = 20,
-) -> Select[Any]:
+) -> Select[ContentItem]:
     """PG 路径的命中行：按 ``ts_rank`` 倒序、再按 id 倒序分页。"""
     query, conditions = _match(term, content_type)
     rank = func.ts_rank(ContentItem.search_vector, query)

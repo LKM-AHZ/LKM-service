@@ -1,6 +1,6 @@
 """notable day / fortune 的 ``/stargate`` 兼容面（桌面 check-in 与日历详情）。
 
-数据全部来自内置表，无需数据库；出参是裸 JSON 的 ``SnNotableDay`` /
+数据来自公历纪念日、农历/节气计算及年度放假调休表；出参是裸 JSON 的 ``SnNotableDay`` /
 ``SnNotableDayDetail`` / ``SnFortuneSaying`` 形状。
 """
 

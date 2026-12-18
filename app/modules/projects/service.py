@@ -302,11 +302,7 @@ async def review_application(
         members: list[ProjectMember] = []
         seen_users: set[uuid.UUID] = set()
         for i, c in enumerate(claims):
-            uid = (
-                uuid.UUID(c["user_id"])
-                if isinstance(c.get("user_id"), str)
-                else None
-            )
+            uid = uuid.UUID(c["user_id"]) if isinstance(c.get("user_id"), str) else None
             if uid == app_.applicant_id or (uid is not None and uid in seen_users):
                 continue
             if uid is not None:
@@ -327,6 +323,11 @@ async def review_application(
         await member_repo.add_all(members)
         await member_repo.flush()
         await _apply_incubation(db, app_.applicant_id)
+        from app.ports import points
+
+        await points.enqueue_event(
+            db, app_.applicant_id, "project_created", str(project.id)
+        )
 
     await record_audit(
         db,
