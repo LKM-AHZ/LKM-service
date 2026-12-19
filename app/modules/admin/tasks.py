@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import logging
 
-from app.messaging import RKEY_REVIEW_DIGEST, SUB_JOBS
+from app.bus.topics import (
+    RKEY_REVIEW_DIGEST,
+    SUB_JOBS,
+)
 from app.task_registry import register_cron_job, register_task
 
 logger = logging.getLogger(__name__)

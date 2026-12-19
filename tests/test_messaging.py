@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from prometheus_client import REGISTRY
 
-from app import messaging, worker_dlq
+from app import worker_dlq
 from app.bus import consumer as bus_consumer
 from app.bus import runtime as bus_runtime
 from app.bus import schema as bus_schema
@@ -23,9 +23,9 @@ from tests.fakes import InMemoryTransport
 
 @pytest.fixture(autouse=True)
 def _reset_transport() -> Iterator[None]:
-    messaging.set_transport(None)
+    bus_runtime.set_transport(None)
     yield
-    messaging.set_transport(None)
+    bus_runtime.set_transport(None)
 
 
 def _failed_count() -> float:
@@ -40,8 +40,8 @@ def test_event_schema_omits_legacy_required_field() -> None:
     schema 注册被拒（``Invalid schema definition data for JSON schema``）——清空 pulsar 数据后
     所有「多订阅 topic」的消费者将全部起不来（2026-09-17 真机定位）。
     """
-    assert "required" not in messaging.EVENT_SCHEMA
-    for topic, schema in messaging.TOPIC_SCHEMAS.items():
+    assert "required" not in bus_schema.EVENT_SCHEMA
+    for topic, schema in bus_schema.TOPIC_SCHEMAS.items():
         assert "required" not in schema, topic
 
 
@@ -54,11 +54,11 @@ def test_event_schema_is_avro_record_form() -> None:
     ``SchemaParseException: Type not supported: object`` → producer 创建超时
     （2026-09-18 真机定位：outbox relay 投不出事件，M6.8 通知链路断）。
     """
-    assert messaging.EVENT_SCHEMA["type"] == "record"
-    assert messaging.EVENT_SCHEMA["fields"], "record 形式必须声明 fields"
-    for topic, schema in messaging.TOPIC_SCHEMAS.items():
+    assert bus_schema.EVENT_SCHEMA["type"] == "record"
+    assert bus_schema.EVENT_SCHEMA["fields"], "record 形式必须声明 fields"
+    for topic, schema in bus_schema.TOPIC_SCHEMAS.items():
         assert schema["type"] == "record", topic
-    assert set(messaging.ROUTING_KEY_TOPICS.values()) <= set(messaging.TOPIC_SCHEMAS)
+    assert set(bus_topics.ROUTING_KEY_TOPICS.values()) <= set(bus_schema.TOPIC_SCHEMAS)
 
 
 def test_receive_loop_retries_when_consumer_creation_fails(
@@ -87,7 +87,7 @@ def test_receive_loop_retries_when_consumer_creation_fails(
     monkeypatch.setattr(bus_consumer, "_create_consumer_sync", _create)
 
     bus_consumer._receive_loop(
-        messaging.SUB_POINTS_STATS,
+        bus_topics.SUB_POINTS_STATS,
         lambda *_: None,
         None,
         stop,  # type: ignore[arg-type]
@@ -126,7 +126,7 @@ def test_receive_loop_rebuilds_broken_consumer(
     monkeypatch.setattr(bus_consumer, "_handle_message", lambda *_args: None)
 
     bus_consumer._receive_loop(
-        messaging.SUB_POINTS_STATS,
+        bus_topics.SUB_POINTS_STATS,
         lambda *_: None,
         None,
         stop,  # type: ignore[arg-type]
@@ -138,24 +138,24 @@ def test_receive_loop_rebuilds_broken_consumer(
 
 async def test_publish_routes_to_mapped_topic() -> None:
     transport = InMemoryTransport()
-    messaging.set_transport(transport)
-    ok = await messaging.publish(
-        messaging.RKEY_NOTIFY, {"fn": "notify_upload", "args": ["u1"]}
+    bus_runtime.set_transport(transport)
+    ok = await bus_runtime.publish(
+        bus_topics.RKEY_NOTIFY, {"fn": "notify_upload", "args": ["u1"]}
     )
     assert ok is True
     topic, data, props = transport.published[0]
-    assert topic == messaging.TOPIC_NOTIFY
-    assert props["routing_key"] == messaging.RKEY_NOTIFY
+    assert topic == bus_topics.TOPIC_NOTIFY
+    assert props["routing_key"] == bus_topics.RKEY_NOTIFY
     assert props["fn"] == "notify_upload"
     assert json.loads(data) == {"fn": "notify_upload", "args": ["u1"]}
 
 
 async def test_publish_transport_failure_is_fail_open() -> None:
     transport = InMemoryTransport(fail=True)
-    messaging.set_transport(transport)
+    bus_runtime.set_transport(transport)
     before = _failed_count()
-    ok = await messaging.publish(
-        messaging.RKEY_POINTS,
+    ok = await bus_runtime.publish(
+        bus_topics.RKEY_POINTS,
         {
             "fn": "apply_point_event",
             "args": ["01890000-0000-7000-8000-000000000001", "post", "p1"],
@@ -170,8 +170,8 @@ async def test_publish_unconfigured_returns_false(
 ) -> None:
     monkeypatch.setattr(settings, "pulsar_url", "")
     before = _failed_count()
-    ok = await messaging.publish(
-        messaging.RKEY_NOTIFY, {"fn": "notify_upload", "args": ["up-1"]}
+    ok = await bus_runtime.publish(
+        bus_topics.RKEY_NOTIFY, {"fn": "notify_upload", "args": ["up-1"]}
     )
     assert ok is False
     # 未配置 fail-open 不计数（对齐迁移前「ch None 不计」语义）
@@ -180,8 +180,8 @@ async def test_publish_unconfigured_returns_false(
 
 async def test_publish_unknown_routing_key_returns_false() -> None:
     transport = InMemoryTransport()
-    messaging.set_transport(transport)
-    assert await messaging.publish("event.nope", {"fn": "x"}) is False
+    bus_runtime.set_transport(transport)
+    assert await bus_runtime.publish("event.nope", {"fn": "x"}) is False
     assert transport.published == []
 
 
@@ -211,30 +211,30 @@ async def test_publish_uses_pulsar_producer(
     # still asserting that publish crosses the to_thread boundary.
     monkeypatch.setattr(asyncio, "to_thread", _inline_to_thread)
     payload = {"fn": "send_code", "args": ["email", "a@b.c", "1234"]}
-    ok = await messaging.publish(messaging.RKEY_SEND_CODE, payload)
+    ok = await bus_runtime.publish(bus_topics.RKEY_SEND_CODE, payload)
     assert ok is True
-    assert sent[0] == ("topic", messaging.TOPIC_EMAIL)
+    assert sent[0] == ("topic", bus_topics.TOPIC_EMAIL)
     assert sent[1] == ("thread", "send")
     _, content, properties = sent[2]
-    assert properties["routing_key"] == messaging.RKEY_SEND_CODE
+    assert properties["routing_key"] == bus_topics.RKEY_SEND_CODE
     assert properties["fn"] == "send_code"
     assert content == payload
 
 
 def test_event_schema_roundtrip() -> None:
-    schema = bus_schema.make_event_schema(messaging.TOPIC_POINTS)
+    schema = bus_schema.make_event_schema(bus_topics.TOPIC_POINTS)
     payload = {"fn": "apply_point_event", "args": [7, "post", "p1"], "event_id": "e1"}
     assert schema.decode(schema.encode(payload)) == payload
 
 
 def test_subscription_index_unique_and_points_fanout() -> None:
-    assert len(messaging.SUBSCRIPTIONS) == len(
-        {s.name for s in messaging.SUBSCRIPTIONS.values()}
+    assert len(bus_topics.SUBSCRIPTIONS) == len(
+        {s.name for s in bus_topics.SUBSCRIPTIONS.values()}
     )
     points_topics = {
-        messaging.SUB_POINTS_REWARD.topic,
-        messaging.SUB_POINTS_STATS.topic,
-        messaging.SUB_POINTS_TASKS.topic,
+        bus_topics.SUB_POINTS_REWARD.topic,
+        bus_topics.SUB_POINTS_STATS.topic,
+        bus_topics.SUB_POINTS_TASKS.topic,
     }
     assert len(points_topics) == 1
 
@@ -305,7 +305,7 @@ def test_shutdown_discards_producer_created_in_flight(monkeypatch) -> None:
 
     def create_in_thread() -> None:
         try:
-            bus_runtime._create_producer_cached(messaging.TOPIC_NOTIFY)
+            bus_runtime._create_producer_cached(bus_topics.TOPIC_NOTIFY)
         except Exception as exc:
             errors.append(exc)
 
@@ -313,7 +313,7 @@ def test_shutdown_discards_producer_created_in_flight(monkeypatch) -> None:
     thread.start()
     try:
         assert started.wait(3)
-        asyncio.run(messaging.shutdown())
+        asyncio.run(bus_runtime.shutdown())
     finally:
         finish.set()
         thread.join(3)
@@ -341,7 +341,7 @@ def test_shutdown_discards_consumer_created_in_flight(monkeypatch) -> None:
     monkeypatch.setattr(bus_runtime, "make_event_schema", lambda _: object())
 
     with pytest.raises(RuntimeError, match="closed while creating consumer"):
-        bus_consumer._create_consumer_sync(messaging.SUB_DLQ)
+        bus_consumer._create_consumer_sync(bus_topics.SUB_DLQ)
     consumer.close.assert_called_once_with()
 
 
@@ -374,7 +374,7 @@ def test_receive_timeout_is_not_logged_as_exception(
 
     with caplog.at_level(logging.ERROR, logger="lkm.messaging"):
         bus_consumer._receive_loop(
-            messaging.SUB_POINTS_STATS,
+            bus_topics.SUB_POINTS_STATS,
             lambda *_: None,
             None,
             stop,  # type: ignore[arg-type]
@@ -394,40 +394,40 @@ def test_namespace_isolation_is_enforced_at_assembly() -> None:
         bus_topics._topic("bizz", "x")
 
     # ② 每个逻辑键都落在一个已知命名空间，且 namespace_of 能正确切段
-    for routing_key, topic in messaging.ROUTING_KEY_TOPICS.items():
-        assert messaging.namespace_of(topic) in messaging.NAMESPACES, routing_key
+    for routing_key, topic in bus_topics.ROUTING_KEY_TOPICS.items():
+        assert bus_topics.namespace_of(topic) in bus_topics.NAMESPACES, routing_key
 
     # ③ 无订阅跨命名空间：订阅声明的 routing_key 必须与订阅 topic 同命名空间
-    for sub in messaging.SUBSCRIPTIONS.values():
-        sub_ns = messaging.namespace_of(sub.topic)
+    for sub in bus_topics.SUBSCRIPTIONS.values():
+        sub_ns = bus_topics.namespace_of(sub.topic)
         for routing_key in sub.routing_keys:
-            topic = messaging.ROUTING_KEY_TOPICS[routing_key]
-            assert messaging.namespace_of(topic) == sub_ns, (sub.name, routing_key)
+            topic = bus_topics.ROUTING_KEY_TOPICS[routing_key]
+            assert bus_topics.namespace_of(topic) == sub_ns, (sub.name, routing_key)
 
 
 def test_namespace_isolation_validation_rejects_cross_namespace() -> None:
     """把一条订阅改成跨命名空间，`_validate_namespace_isolation` 必须报错（证明校验有牙）。"""
-    bogus = messaging.Subscription(
-        "bogus", messaging.TOPIC_CONTENT, (messaging.RKEY_AUDIT_LOGIN_FAIL,)
+    bogus = bus_topics.Subscription(
+        "bogus", bus_topics.TOPIC_CONTENT, (bus_topics.RKEY_AUDIT_LOGIN_FAIL,)
     )
-    messaging.SUBSCRIPTIONS[bogus.name] = bogus
+    bus_topics.SUBSCRIPTIONS[bogus.name] = bogus
     try:
         with pytest.raises(ValueError, match="跨命名空间"):
             bus_topics._validate_namespace_isolation()
     finally:
-        del messaging.SUBSCRIPTIONS[bogus.name]
+        del bus_topics.SUBSCRIPTIONS[bogus.name]
 
 
 def test_subscription_validation_rejects_wrong_topic_in_same_namespace() -> None:
-    bogus = messaging.Subscription(
-        "bogus", messaging.TOPIC_USER_EVENTS, (messaging.RKEY_AUDIT_LOGIN_FAIL,)
+    bogus = bus_topics.Subscription(
+        "bogus", bus_topics.TOPIC_USER_EVENTS, (bus_topics.RKEY_AUDIT_LOGIN_FAIL,)
     )
-    messaging.SUBSCRIPTIONS[bogus.name] = bogus
+    bus_topics.SUBSCRIPTIONS[bogus.name] = bogus
     try:
         with pytest.raises(ValueError, match="topic 不匹配"):
             bus_topics._validate_namespace_isolation()
     finally:
-        del messaging.SUBSCRIPTIONS[bogus.name]
+        del bus_topics.SUBSCRIPTIONS[bogus.name]
 
 
 def test_invalid_envelope_is_negative_acked_for_dead_letter() -> None:
@@ -436,7 +436,7 @@ def test_invalid_envelope_is_negative_acked_for_dead_letter() -> None:
     msg.data.return_value = b"not-json"
 
     bus_consumer._handle_message(
-        consumer, msg, AsyncMock(), None, messaging.SUB_NOTIFY.name
+        consumer, msg, AsyncMock(), None, bus_topics.SUB_NOTIFY.name
     )
 
     consumer.negative_acknowledge.assert_called_once_with(msg)
@@ -447,7 +447,7 @@ def test_dlq_persists_invalid_envelope_as_base64(monkeypatch) -> None:
     consumer = Mock()
     msg = Mock()
     msg.data.return_value = b"not-json"
-    msg.properties.return_value = {"routing_key": messaging.RKEY_NOTIFY}
+    msg.properties.return_value = {"routing_key": bus_topics.RKEY_NOTIFY}
     msg.redelivery_count.return_value = 3
     msg.message_id.side_effect = ValueError("missing message id")
     persist = AsyncMock()
@@ -466,7 +466,7 @@ def test_dlq_persists_invalid_envelope_as_base64(monkeypatch) -> None:
         msg,
         worker_dlq._on_dlq,
         None,
-        messaging.SUB_DLQ.name,
+        bus_topics.SUB_DLQ.name,
     )
 
     consumer.acknowledge.assert_called_once_with(msg)
@@ -474,10 +474,10 @@ def test_dlq_persists_invalid_envelope_as_base64(monkeypatch) -> None:
     saved = persist.await_args.args[0]
     assert saved.reason == "invalid envelope"
     assert saved.payload_json == {
-        "payload": {messaging.RAW_MESSAGE_KEY: "bm90LWpzb24="}
+        "payload": {bus_runtime.RAW_MESSAGE_KEY: "bm90LWpzb24="}
     }
 
 
 def test_namespace_of_rejects_malformed_topic() -> None:
     with pytest.raises(ValueError, match="malformed pulsar topic"):
-        messaging.namespace_of("lkm/biz/points.apply")
+        bus_topics.namespace_of("lkm/biz/points.apply")

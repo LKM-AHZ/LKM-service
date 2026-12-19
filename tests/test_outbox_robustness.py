@@ -23,7 +23,10 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.pool import NullPool
 
 import app.db.outbox  # noqa: F401  # 确保 OutboxMessage 入 Base.metadata
-from app import messaging, outbox_relay, worker, worker_dlq
+from app import outbox_relay, worker, worker_dlq
+from app.bus import contracts as bus_contracts
+from app.bus import runtime as bus_runtime
+from app.bus import topics as bus_topics
 from app.config import settings
 from app.db.base import Base
 from app.db.dlq import DlqMessage
@@ -164,7 +167,7 @@ async def test_dlq_redelivery_persists_one_row(fact, monkeypatch) -> None:
                 attempts=1,
                 reason="dead-lettered",
                 status="pending",
-                topic=messaging.TOPIC_DLQ,
+                topic=bus_topics.TOPIC_DLQ,
                 source_message_id="broker-message-1",
             )
         )
@@ -186,7 +189,7 @@ async def test_fresh_claim_lock_blocks_other_poller(fact, monkeypatch) -> None:
         calls.append(rk)
         return True
 
-    monkeypatch.setattr(messaging, "publish", _pub)
+    monkeypatch.setattr(bus_runtime, "publish", _pub)
     await _seed(fact, locked_at=datetime.now(UTC), locked_by="other:999")
 
     assert await outbox_relay.relay_poll(session_factory=fact) == 0
@@ -202,7 +205,7 @@ async def test_stale_lock_is_reclaimed(fact, monkeypatch) -> None:
     async def _pub(_rk: str, _payload: dict) -> bool:
         return True
 
-    monkeypatch.setattr(messaging, "publish", _pub)
+    monkeypatch.setattr(bus_runtime, "publish", _pub)
     stale = datetime.now(UTC) - timedelta(seconds=settings.outbox_lock_ttl_s + 30)
     await _seed(fact, locked_at=stale, locked_by="dead:1")
 
@@ -220,7 +223,7 @@ async def test_skip_locked_does_not_block_on_concurrently_locked_row(
     async def _pub(_rk: str, _payload: dict) -> bool:
         raise AssertionError("不应投递被别的事务锁住的行")
 
-    monkeypatch.setattr(messaging, "publish", _pub)
+    monkeypatch.setattr(bus_runtime, "publish", _pub)
     await _seed(fact)
 
     maker = async_sessionmaker(bind=engine, expire_on_commit=False)
@@ -243,7 +246,7 @@ async def test_lock_cleared_after_retryable_failure(fact, monkeypatch) -> None:
     async def _fail(_rk: str, _payload: dict) -> bool:
         return False
 
-    monkeypatch.setattr(messaging, "publish", _fail)
+    monkeypatch.setattr(bus_runtime, "publish", _fail)
     await _seed(fact)
 
     assert await outbox_relay.relay_poll(session_factory=fact) == 0
@@ -258,11 +261,11 @@ async def test_lock_cleared_after_retryable_failure(fact, monkeypatch) -> None:
 
 def test_permanent_failure_reason_classification() -> None:
     """分类器只看确定性错误：未知 routing_key / 不可 JSON 编码；有效事件返回 None。"""
-    assert messaging.permanent_failure_reason(_RK, _PAYLOAD) is None
-    unknown = messaging.permanent_failure_reason("bogus.topic", _PAYLOAD)
+    assert bus_contracts.permanent_failure_reason(_RK, _PAYLOAD) is None
+    unknown = bus_contracts.permanent_failure_reason("bogus.topic", _PAYLOAD)
     assert unknown is not None and "unknown routing_key" in unknown
     # set 不是 JSON 可序列化对象 → 永久失败（线上编码路径直接抛，重试无意义）
-    bad = messaging.permanent_failure_reason(_RK, {"fn": "x", "args": {1, 2}})
+    bad = bus_contracts.permanent_failure_reason(_RK, {"fn": "x", "args": {1, 2}})
     assert bad is not None and "json-encodable" in bad
 
 
@@ -276,7 +279,7 @@ async def test_unknown_routing_key_folds_without_consuming_retries(
         published.append(rk)
         return True
 
-    monkeypatch.setattr(messaging, "publish", _pub)
+    monkeypatch.setattr(bus_runtime, "publish", _pub)
     await _seed(fact, event_id="bad-rk", routing_key="bogus.topic", attempt_count=2)
 
     assert await outbox_relay.relay_poll(session_factory=fact) == 0

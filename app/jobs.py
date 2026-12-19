@@ -8,8 +8,8 @@ import asyncio
 import logging
 from typing import Any
 
-from app import messaging
-from app.messaging import (
+from app.bus import runtime as bus_runtime
+from app.bus.topics import (
     RKEY_NOTIFY,
     RKEY_POINTS,
     RKEY_SEND_CODE,
@@ -40,7 +40,7 @@ _SEND_TIMEOUT_S = 10.0
 async def _enqueue(fn: str, *args: Any, routing_key: str) -> bool:
     """发 JSON 消息到消息总线。不可用/异常返回 False（由调用方降级）。"""
     try:
-        return await messaging.publish(routing_key, {"fn": fn, "args": list(args)})
+        return await bus_runtime.publish(routing_key, {"fn": fn, "args": list(args)})
     except Exception:
         logger.exception("enqueue %s failed", fn)
         return False

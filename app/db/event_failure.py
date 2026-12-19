@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app import messaging
+from app.bus import contracts as bus_contracts
 from app.config import settings
 from app.db.base import Base, UTCDateTime, UUIDPrimaryKeyMixin, now_iso
 from app.db.outbox import OUTBOX_PENDING, OutboxMessage, enqueue_outbox
@@ -74,7 +74,7 @@ async def replay_failure(
         return False
     rk = row.routing_key if routing_key is None else routing_key
     body = dict(row.payload_json) if payload is None else dict(payload)
-    if messaging.permanent_failure_reason(rk, {**body, "event_id": row.event_id}):
+    if bus_contracts.permanent_failure_reason(rk, {**body, "event_id": row.event_id}):
         return False
     queued = await enqueue_outbox(db, rk, body, event_id=row.event_id, replay=True)
     if not queued:

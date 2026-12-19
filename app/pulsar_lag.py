@@ -13,8 +13,8 @@ from typing import Any, cast
 
 import httpx
 
+from app.bus.topics import SUBSCRIPTIONS
 from app.config import settings
-from app.messaging import SUBSCRIPTIONS
 from app.metrics import message_subscription_backlog, pulsar_subscription_backlog
 from app.secrets import reveal
 

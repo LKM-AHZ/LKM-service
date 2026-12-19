@@ -7,7 +7,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app import messaging, pulsar_lag
+from app import pulsar_lag
+from app.bus import runtime as bus_runtime
+from app.bus import topics as bus_topics
 from app.bus.transports import rabbitmq
 from app.config import settings
 
@@ -19,14 +21,14 @@ async def test_publish_selects_rabbitmq(
     monkeypatch.setattr(settings, "rabbitmq_url", "amqp://test:secret@localhost/")
     publish = AsyncMock()
     monkeypatch.setattr(rabbitmq, "publish", publish)
-    assert await messaging.publish(
-        messaging.RKEY_NOTIFY, {"fn": "notify_upload", "args": ["u1"]}
+    assert await bus_runtime.publish(
+        bus_topics.RKEY_NOTIFY, {"fn": "notify_upload", "args": ["u1"]}
     )
     assert publish.await_count == 1
     topic, data, props = publish.await_args.args
-    assert topic == messaging.TOPIC_NOTIFY
+    assert topic == bus_topics.TOPIC_NOTIFY
     assert json.loads(data)["fn"] == "notify_upload"
-    assert props["routing_key"] == messaging.RKEY_NOTIFY
+    assert props["routing_key"] == bus_topics.RKEY_NOTIFY
 
 
 async def test_health_uses_selected_broker(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -69,11 +71,11 @@ async def test_topology_predeclares_every_points_subscription(
             return queue
 
     channel = Channel()
-    await rabbitmq._topology(channel, messaging.TOPIC_POINTS)
+    await rabbitmq._topology(channel, bus_topics.TOPIC_POINTS)
     names = {
         f"lkm.{sub.name}"
-        for sub in messaging.SUBSCRIPTIONS.values()
-        if sub.topic == messaging.TOPIC_POINTS
+        for sub in bus_topics.SUBSCRIPTIONS.values()
+        if sub.topic == bus_topics.TOPIC_POINTS
     }
     assert names <= channel.queues.keys()
     for name in names:
@@ -91,7 +93,7 @@ async def test_failed_delivery_requeues_and_dlq_keeps_source(
         message_id = "event-1"
 
         def __init__(self) -> None:
-            self.headers = {"routing_key": messaging.RKEY_POINTS, "x-delivery-count": 1}
+            self.headers = {"routing_key": bus_topics.RKEY_POINTS, "x-delivery-count": 1}
             self.ack = AsyncMock()
             self.reject = AsyncMock()
 
@@ -99,21 +101,21 @@ async def test_failed_delivery_requeues_and_dlq_keeps_source(
         raise RuntimeError("handler failure")
 
     message = Message()
-    await rabbitmq._consume_message(message, messaging.SUB_POINTS_STATS, fail)
+    await rabbitmq._consume_message(message, bus_topics.SUB_POINTS_STATS, fail)
     message.reject.assert_awaited_once_with(requeue=True)
     message.ack.assert_not_awaited()
 
-    seen: list[messaging.MessageMeta] = []
+    seen: list[bus_runtime.MessageMeta] = []
 
-    async def persist(_payload: dict[str, object], meta: messaging.MessageMeta) -> None:
+    async def persist(_payload: dict[str, object], meta: bus_runtime.MessageMeta) -> None:
         seen.append(meta)
 
     message = Message()
     message.headers = {
-        "routing_key": messaging.RKEY_POINTS,
+        "routing_key": bus_topics.RKEY_POINTS,
         "x-death": [{"queue": "lkm.points-stats"}],
     }
-    await rabbitmq._consume_message(message, messaging.SUB_DLQ, persist)
+    await rabbitmq._consume_message(message, bus_topics.SUB_DLQ, persist)
     message.ack.assert_awaited_once()
     assert seen[0].message_id == "event-1:lkm.points-stats"
     assert seen[0].redelivery_count >= 1

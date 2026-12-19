@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app import messaging, worker
+from app import worker
 from app.bus import topics
 
 
@@ -13,7 +13,6 @@ def _isolate_registries(monkeypatch: pytest.MonkeyPatch):
     """注册表是进程级可变状态：每个用例用独立副本，避免互相污染。"""
     subs = dict(topics.SUBSCRIPTIONS)
     monkeypatch.setattr(topics, "SUBSCRIPTIONS", subs)
-    monkeypatch.setattr(messaging, "SUBSCRIPTIONS", subs)
     monkeypatch.setattr(topics, "ROUTING_KEY_TOPICS", dict(topics.ROUTING_KEY_TOPICS))
     monkeypatch.setattr(worker, "_EXTRA_SUBSCRIPTIONS", {})
 

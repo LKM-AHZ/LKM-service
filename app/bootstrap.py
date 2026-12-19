@@ -3,7 +3,7 @@
 装配根 ``boot.assemble`` 调用 :func:`register`。core 因而不知道任何业务模块名，
 app 也不需要 import auth。
 
-模型与任务清单来自 :mod:`app.modules.spec`（单一事实源），本模块不再维护第二份字面量。
+模型与任务清单来自 :mod:`app.modules.spec`
 """
 
 from __future__ import annotations

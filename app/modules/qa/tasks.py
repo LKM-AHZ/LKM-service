@@ -6,8 +6,11 @@
 
 from __future__ import annotations
 
+from app.bus.topics import (
+    RKEY_CLEANUP,
+    SUB_JOBS,
+)
 from app.db.session import new_worker_session as new_session
-from app.messaging import RKEY_CLEANUP, SUB_JOBS
 from app.task_registry import register_cron_job, register_task
 
 

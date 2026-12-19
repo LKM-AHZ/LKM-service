@@ -20,9 +20,13 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import aliased
 
+from app.bus.topics import (
+    RKEY_CLEANUP,
+    SUB_JOBS,
+    SUB_NOTIFY,
+)
 from app.config import settings
 from app.db.session import new_worker_session as new_session
-from app.messaging import RKEY_CLEANUP, SUB_JOBS, SUB_NOTIFY
 from app.modules.files.models import FileStatus, LibraryFile, UploadSession
 from app.modules.files.repository import LibraryFileRepository, UploadSessionRepository
 from app.modules.files.retention import archive_file, backup_file

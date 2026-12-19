@@ -4,7 +4,8 @@ import asyncio
 import logging
 from uuid import uuid4
 
-from app import messaging, task_registry
+from app import task_registry
+from app.bus import runtime as bus_runtime
 from app.logging import log_exceptions
 
 logger = logging.getLogger("lkm.scheduler")
@@ -19,7 +20,7 @@ async def _fire(routing_key: str, fn: str) -> None:
     payload = {"fn": fn, "event_id": str(uuid4())}
     for attempt in range(1, _PUBLISH_ATTEMPTS + 1):
         try:
-            if await messaging.publish(routing_key, payload):
+            if await bus_runtime.publish(routing_key, payload):
                 return
         except Exception:
             logger.exception(

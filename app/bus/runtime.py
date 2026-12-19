@@ -3,17 +3,11 @@
 
 一次发布 = 编码 → 事件契约校验 → 组装 properties → 选 transport → 投递。
 
-发布/消费哲学沿用旧 ``amqp`` 层：**fail-open**——未配置 broker 或投递异常时不阻塞请求
-（返回 False 由调用方降级），异常计数 ``notify_failed_total``。
-
-传输选择（本层是唯一选点）：
+传输选择：
 1. 测试注入的 ``_transport``（``set_transport``）优先；
 2. ``settings.message_bus == "rabbitmq"`` → ``core.bus.transports.rabbitmq``；
 3. 否则 Pulsar：producer 懒建缓存，``producer.send`` 经 ``asyncio.to_thread``
    （官方 Python 客户端是同步阻塞 API）。
-
-Pulsar 的 client/producer 缓存与「已关闭」标记留在本模块：它是默认传输实现的内部状态，
-消费侧（``core.bus.consumer``）也经 ``runtime._get_client_sync`` 复用同一 client。
 """
 
 from __future__ import annotations

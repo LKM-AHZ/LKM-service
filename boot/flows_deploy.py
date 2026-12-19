@@ -1,14 +1,5 @@
 """注册 Prefect deployment（prefect-worker 每次启动时调用）。
-
-cron 任务也注册为 Prefect deployment；deployment 在 server 就绪后注册一次即可。重复执行同名
-deployment 会更新而非报错，故该服务可安全重跑。process 型 work pool 直接在 prefect-worker
-容器内以本地源码执行 flow，不需要构建/推送镜像（build/push=False）。
-
-注册清单列表驱动：新增 flow 只需在 ``DEPLOYMENTS`` 追加一行（flow 对象 / deployment 名 /
-本地 entrypoint），无需改 main 逻辑。
-
-**entrypoint 一律指向 ``boot/flows.py``**（其模块导入即装配）：flow 内部经 ``core.ports``
-取能力，直接指向 ``app/flows/*.py`` 会因缺装配而取不到实现。
+可安全重复调用。
 """
 
 from __future__ import annotations

@@ -18,6 +18,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.redis as redis_mod
+from app.bus.topics import SUB_JOBS
+from app.config import settings
 from app.modules.content.boards.schemas import BoardCreate
 from app.modules.content.boards.service import create_board_ex
 from app.modules.content.schemas import ContentItemCreate
@@ -31,8 +33,6 @@ from app.modules.interaction.service import (
     unfollow_board,
     unfollow_user,
 )
-from app.config import settings
-from app.messaging import SUB_JOBS
 from app.task_registry import cron_jobs, ensure_tasks_registered, handlers_for
 from tests.conftest import AuthUser, auth_user_uid
 

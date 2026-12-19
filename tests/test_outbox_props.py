@@ -18,7 +18,8 @@ from hypothesis import settings as hsettings
 from hypothesis import strategies as st
 from sqlalchemy import delete, func, select, update
 
-from app import messaging, outbox_relay
+from app import outbox_relay
+from app.bus import runtime as bus_runtime
 from app.config import settings
 from app.db.event_failure import EventFailure
 from app.db.outbox import (
@@ -134,8 +135,8 @@ async def _relay_scenario(pg: PropPG, specs: list[tuple[str, list[bool]]]) -> No
 
     # 不经 monkeypatch fixture：@given 与 pytest fixture 混用受限，直接在模块级
     # messaging.publish 上替换并在 finally 还原。
-    original = messaging.publish
-    messaging.publish = _pub  # type: ignore[assignment]
+    original = bus_runtime.publish
+    bus_runtime.publish = _pub  # type: ignore[assignment]
     try:
         # 每轮前把所有 pending 的 next_retry_at 拨回过去，让退避中的事件下一轮立即可领。
         for _ in range(MAX_TRIES + 2):
@@ -151,7 +152,7 @@ async def _relay_scenario(pg: PropPG, specs: list[tuple[str, list[bool]]]) -> No
                 await db.close()
             await outbox_relay.relay_poll(session_factory=pg.session_factory)
     finally:
-        messaging.publish = original  # type: ignore[assignment]
+        bus_runtime.publish = original  # type: ignore[assignment]
 
     db = pg.session()
     try:
@@ -237,12 +238,12 @@ async def _claim_lock_scenario(pg: PropPG, spec: list[tuple[str, bool]]) -> None
         seen.append(payload["event_id"])
         return True
 
-    original = messaging.publish
-    messaging.publish = _pub  # type: ignore[assignment]
+    original = bus_runtime.publish
+    bus_runtime.publish = _pub  # type: ignore[assignment]
     try:
         await outbox_relay.relay_poll(session_factory=pg.session_factory)
     finally:
-        messaging.publish = original  # type: ignore[assignment]
+        bus_runtime.publish = original  # type: ignore[assignment]
 
     expected = {eid for eid, fresh in spec if not fresh}
     assert sorted(seen) == sorted(expected), "只应投出陈旧锁行，各恰好一次"

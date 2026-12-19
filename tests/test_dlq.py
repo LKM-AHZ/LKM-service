@@ -2,7 +2,8 @@ from typing import Any
 
 from sqlalchemy import select
 
-from app import messaging, worker_dlq
+from app import worker_dlq
+from app.bus import topics as bus_topics
 from app.config import settings
 from app.db.dlq import DlqMessage
 from app.db.outbox import OUTBOX_PENDING, OUTBOX_PUBLISHED, OutboxMessage
@@ -17,13 +18,13 @@ def test_make_model_maps_payload() -> None:
         attempts=2,
         reason="dead-lettered",
         status="pending",
-        topic=messaging.TOPIC_DLQ,
+        topic=bus_topics.TOPIC_DLQ,
     )
     assert m.routing_key == "event.send_code"
     assert m.payload_json["payload"] == payload
     assert m.attempts == 2
     assert m.status == "pending"
-    assert m.exchange == messaging.TOPIC_DLQ
+    assert m.exchange == bus_topics.TOPIC_DLQ
 
 
 async def test_persist_writes_row(db: Any) -> None:
@@ -34,7 +35,7 @@ async def test_persist_writes_row(db: Any) -> None:
         attempts=1,
         reason="dead-lettered",
         status="pending",
-        topic=messaging.TOPIC_DLQ,
+        topic=bus_topics.TOPIC_DLQ,
     )
     db.add(m)
     await db.commit()
@@ -47,7 +48,7 @@ async def test_requeue_enqueues_and_marks_requeued(db: Any, monkeypatch: Any) ->
     monkeypatch.setattr(settings, "pulsar_url", "pulsar://test:6650")
 
     m = DlqMessage(
-        routing_key=messaging.RKEY_POINTS,
+        routing_key=bus_topics.RKEY_POINTS,
         payload_json={
             "payload": {
                 "fn": "apply_point_event",
@@ -65,7 +66,7 @@ async def test_requeue_enqueues_and_marks_requeued(db: Any, monkeypatch: Any) ->
     assert m.status == "requeued"
     assert m.requeued_at is not None
     queued = (await db.execute(select(OutboxMessage))).scalars().one()
-    assert queued.routing_key == messaging.RKEY_POINTS
+    assert queued.routing_key == bus_topics.RKEY_POINTS
     assert queued.payload_json["fn"] == "apply_point_event"
     assert queued.event_id == m.id.hex
 
@@ -83,13 +84,13 @@ async def test_requeue_after_original_outbox_was_published(
     db.add(
         OutboxMessage(
             event_id="dead-letter-1",
-            routing_key=messaging.RKEY_POINTS,
+            routing_key=bus_topics.RKEY_POINTS,
             payload_json=payload,
             status=OUTBOX_PUBLISHED,
         )
     )
     dead = DlqMessage(
-        routing_key=messaging.RKEY_POINTS,
+        routing_key=bus_topics.RKEY_POINTS,
         payload_json={"payload": payload},
     )
     db.add(dead)

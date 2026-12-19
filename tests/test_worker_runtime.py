@@ -117,7 +117,7 @@ async def test_one_failed_shutdown_step_does_not_skip_other_resources(monkeypatc
     monkeypatch.setattr(
         runtime.metrics_relay, "stop_publisher", step("metrics", fail=True),
     )
-    monkeypatch.setattr(runtime.messaging, "shutdown", step("messaging"))
+    monkeypatch.setattr(runtime.bus_runtime, "shutdown", step("messaging"))
     monkeypatch.setattr(runtime.clickhouse, "close", step("clickhouse"))
     monkeypatch.setattr(runtime.redis_client, "close_redis", step("redis"))
     monkeypatch.setattr(runtime, "dispose_engine", step("database"))

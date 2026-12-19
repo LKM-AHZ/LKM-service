@@ -116,7 +116,7 @@ async def test_fire_retries_with_one_event_id(monkeypatch: pytest.MonkeyPatch) -
     async def _sleep(delay: float) -> None:
         delays.append(delay)
 
-    monkeypatch.setattr(scheduler.messaging, "publish", _publish)
+    monkeypatch.setattr(scheduler.bus_runtime, "publish", _publish)
     monkeypatch.setattr(scheduler.asyncio, "sleep", _sleep)
     await scheduler._fire("cron.reconcile", "reconcile_content_counts")
 
@@ -135,7 +135,7 @@ async def test_fire_failure_marks_flow_failed(monkeypatch: pytest.MonkeyPatch) -
     async def _sleep(_delay: float) -> None:
         return None
 
-    monkeypatch.setattr(scheduler.messaging, "publish", _publish)
+    monkeypatch.setattr(scheduler.bus_runtime, "publish", _publish)
     monkeypatch.setattr(scheduler.asyncio, "sleep", _sleep)
     with pytest.raises(RuntimeError, match="发布失败"):
         await scheduler._fire("cron.reconcile", "reconcile_content_counts")

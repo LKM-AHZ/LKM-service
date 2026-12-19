@@ -14,7 +14,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app import messaging, metrics_relay
+from app import metrics_relay
+from app.bus import consumer as bus_consumer
+from app.bus import contracts as bus_contracts
+from app.bus import runtime as bus_runtime
+from app.bus import topics as bus_topics
 from app.config import settings
 from app.db.base import now_iso
 from app.db.dlq import DlqMessage
@@ -99,7 +103,7 @@ async def requeue(
     if not settings.message_bus_enabled:
         return False
     rk = m.routing_key if routing_key is None else routing_key
-    if messaging.permanent_failure_reason(rk, parsed) is not None:
+    if bus_contracts.permanent_failure_reason(rk, parsed) is not None:
         logger.error("死信 routing_key/payload 无效 id=%s，拒绝重投", dlq_id)
         return False
     event_id = parsed.get("event_id")
@@ -121,7 +125,7 @@ async def requeue(
     return True
 
 
-async def _on_dlq(payload: dict[str, Any], meta: messaging.MessageMeta) -> None:
+async def _on_dlq(payload: dict[str, Any], meta: bus_runtime.MessageMeta) -> None:
     """死信消息回调：落库（失败抛出 → 负确认，broker 重投）。"""
     model = _make_model(
         routing_key=meta.properties.get("routing_key", ""),
@@ -129,7 +133,7 @@ async def _on_dlq(payload: dict[str, Any], meta: messaging.MessageMeta) -> None:
         attempts=meta.redelivery_count,
         reason=(
             "invalid envelope"
-            if messaging.RAW_MESSAGE_KEY in payload
+            if bus_runtime.RAW_MESSAGE_KEY in payload
             else "dead-lettered"
         ),
         status="pending",
@@ -148,4 +152,4 @@ async def consume_dlq() -> None:
     setup_tracing(service_suffix="-dlq")
     # 指标快照交给 API 进程上报。
     metrics_relay.start_publisher()
-    await messaging.run_subscription(messaging.SUB_DLQ.name, _on_dlq)
+    await bus_consumer.run_subscription(bus_topics.SUB_DLQ.name, _on_dlq)

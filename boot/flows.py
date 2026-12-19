@@ -1,8 +1,4 @@
 """Prefect flow 入口模块：装配后重导出各 flow 对象。
-
-process 型 work pool 按 deployment 的 entrypoint 字符串在 worker 容器内 import 模块，
-因此 entrypoint 必须指向**本模块**——flow 内部会经 ``core.ports`` 取能力（端口在
-``assemble()`` 里绑定），直接指向 ``app/flows/*.py`` 会缺装配。
 """
 
 from __future__ import annotations

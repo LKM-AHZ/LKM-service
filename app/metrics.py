@@ -1,9 +1,7 @@
 """
 可观测基座 · Prometheus metrics。
-- 默认开启（本地无副作用收集器，成本极低）；`LKM_METRICS_ENABLED=false` 可整体关闭；
-  关闭/挂载失败一律 fail-open（仅记日志，不阻塞应用启动）。
-- 幂等：同一 app 重复装配不重复注册（prometheus_client 用全局默认 REGISTRY，同名 metric
-  重复注册会抛 ValueError）。
+- 默认开启；`LKM_METRICS_ENABLED=false` 可整体关闭；关闭/挂载失败一律 fail-open（仅记日志，不阻塞应用启动）。
+- 幂等：同一 app 重复装配不重复注册（prometheus_client 用全局默认 REGISTRY，同名 metric重复注册会抛 ValueError）。
 - **依赖口径**：`prometheus_client` 是硬依赖——下面的指标对象在 import 期就登记到全局
   REGISTRY，缺它会让 import `core.metrics`（进而 `app.main`）失败；fail-open 只覆盖
   `/metrics` 与自动埋点的**挂载**（prometheus_fastapi_instrumentator 延迟 import）。
