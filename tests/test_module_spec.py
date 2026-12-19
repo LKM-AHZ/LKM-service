@@ -45,6 +45,7 @@ _LEGACY_MODULES = (
     "search",
     "stickers",
     "surveys",
+    "weather",
 )
 
 _LEGACY_ERROR_MODULES = (

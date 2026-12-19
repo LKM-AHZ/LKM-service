@@ -7,8 +7,12 @@
 
 from typing import Any
 
+from app.config import settings
+
 # 每项能力必须指向真实实现；"enabled" 为 False 表示服务端明确未提供。
 CAPABILITIES: dict[str, dict[str, Any]] = {
+    # Anonymous POST /weather/snapshot; optional in older desktop deployments.
+    "weather": {"enabled": True, "revision": 1},
     # 账号组织关系：app/modules/accounts/router.py 的 /stargate/affiliations*。
     "affiliations": {"enabled": True, "revision": 1},
     # 聊天文件分享：app/modules/chat 的附件上传与 messages.sync.file 事件行。
@@ -21,4 +25,14 @@ CAPABILITIES: dict[str, dict[str, Any]] = {
 
 def capabilities_payload() -> dict[str, Any]:
     """`/meta` 返回的能力声明载荷。"""
-    return {"capabilities": CAPABILITIES}
+    return {
+        "capabilities": {
+            **CAPABILITIES,
+            "weather": {
+                "enabled": settings.weather_enabled,
+                "revision": 1,
+                "direct_fallback": settings.weather_enabled
+                and settings.weather_open_meteo_mode == "noncommercial",
+            },
+        }
+    }

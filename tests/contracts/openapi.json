@@ -5314,6 +5314,43 @@
         "title": "ApiResp[list[BoardApplicationOut]]",
         "type": "object"
       },
+      "ApiResp_list_BoardOut__": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "integer"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BoardOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "default": "",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ApiResp[list[BoardOut]]",
+        "type": "object"
+      },
       "ApiResp_list_ColumnApplicationInfo__": {
         "properties": {
           "code": {
@@ -6560,6 +6597,24 @@
           "time_limit_min"
         ],
         "title": "AttemptStartResp",
+        "type": "object"
+      },
+      "Attribution": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url"
+        ],
+        "title": "Attribution",
         "type": "object"
       },
       "AutocompleteIn": {
@@ -8143,6 +8198,20 @@
         "title": "ChatPinIn",
         "type": "object"
       },
+      "ChatPlaceholderIn": {
+        "properties": {
+          "kind": {
+            "pattern": "^(uploading|streaming)$",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "ChatPlaceholderIn",
+        "type": "object"
+      },
       "ChatReadIn": {
         "properties": {
           "seq": {
@@ -9437,6 +9506,7 @@
         "type": "object"
       },
       "ColumnPostStatus": {
+        "description": "对外连载 DTO 的兼容状态（连载本体已收敛进 ``content_items``）。\n\n``content_items.status`` 另有 ``pending`` / ``rejected``：一并映射为 ``draft``\n（都不在公开读口暴露），``archived`` 读回为 ``draft``。",
         "enum": [
           "draft",
           "published",
@@ -10080,6 +10150,115 @@
         "title": "ContentReportCreate",
         "type": "object"
       },
+      "DailyForecast": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "precipitation_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precipitation Probability"
+          },
+          "precipitation_sum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precipitation Sum"
+          },
+          "sunrise": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sunrise"
+          },
+          "sunset": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sunset"
+          },
+          "temp_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp Max"
+          },
+          "temp_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp Min"
+          },
+          "uv_index_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uv Index Max"
+          },
+          "weather_code": {
+            "default": -1,
+            "title": "Weather Code",
+            "type": "integer"
+          },
+          "wind_speed_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Speed Max"
+          }
+        },
+        "required": [
+          "date"
+        ],
+        "title": "DailyForecast",
+        "type": "object"
+      },
       "DependencyStatus": {
         "properties": {
           "detail": {
@@ -10627,6 +10806,18 @@
             "title": "Attempt Period Days",
             "type": "integer"
           },
+          "board_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
           "config": {
             "anyOf": [
               {
@@ -10840,6 +11031,18 @@
             "title": "Attempt Period Days",
             "type": "integer"
           },
+          "board_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
           "config": {
             "anyOf": [
               {
@@ -11030,6 +11233,18 @@
             "title": "Attempt Period Days",
             "type": "integer"
           },
+          "board_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
           "config": {
             "anyOf": [
               {
@@ -11218,6 +11433,18 @@
               }
             ],
             "title": "Attempt Period Days"
+          },
+          "board_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
           },
           "config": {
             "anyOf": [
@@ -12726,6 +12953,58 @@
           "viewed_at"
         ],
         "title": "HistoryItem",
+        "type": "object"
+      },
+      "HourlyForecast": {
+        "properties": {
+          "is_day": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Day"
+          },
+          "precipitation_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precipitation Probability"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "time": {
+            "format": "date-time",
+            "title": "Time",
+            "type": "string"
+          },
+          "weather_code": {
+            "default": -1,
+            "title": "Weather Code",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "time"
+        ],
+        "title": "HourlyForecast",
         "type": "object"
       },
       "ImportQuestionsRequest": {
@@ -15702,6 +15981,18 @@
       },
       "ProjectApplicationCreate": {
         "properties": {
+          "board_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
           "description": {
             "maxLength": 500,
             "minLength": 1,
@@ -15743,6 +16034,18 @@
             "format": "uuid",
             "title": "Applicant Id",
             "type": "string"
+          },
+          "board_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
           },
           "created_at": {
             "format": "date-time",
@@ -16125,6 +16428,18 @@
             ],
             "title": "Background"
           },
+          "board_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -16276,6 +16591,18 @@
               }
             ],
             "title": "Background"
+          },
+          "board_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
           },
           "description": {
             "anyOf": [
@@ -16835,6 +17162,18 @@
             "title": "Author Name",
             "type": "string"
           },
+          "board_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
           "bounty_distributed": {
             "title": "Bounty Distributed",
             "type": "integer"
@@ -16934,6 +17273,11 @@
           "difficulty": {
             "title": "Difficulty",
             "type": "integer"
+          },
+          "grading_mode": {
+            "default": "auto",
+            "title": "Grading Mode",
+            "type": "string"
           },
           "id": {
             "format": "uuid",
@@ -20919,6 +21263,276 @@
         "title": "WatchUpdate",
         "type": "object"
       },
+      "WeatherRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "country_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country Code"
+          },
+          "language": {
+            "default": "en",
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "latitude": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Longitude",
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "WeatherRequest",
+        "type": "object"
+      },
+      "WeatherSnapshot": {
+        "properties": {
+          "apparent_temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apparent Temperature"
+          },
+          "attributions": {
+            "items": {
+              "$ref": "#/components/schemas/Attribution"
+            },
+            "title": "Attributions",
+            "type": "array"
+          },
+          "cloud_cover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloud Cover"
+          },
+          "current_expires_at": {
+            "format": "date-time",
+            "title": "Current Expires At",
+            "type": "string"
+          },
+          "current_stale_until": {
+            "format": "date-time",
+            "title": "Current Stale Until",
+            "type": "string"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/DailyForecast"
+            },
+            "title": "Daily",
+            "type": "array"
+          },
+          "fetched_at": {
+            "format": "date-time",
+            "title": "Fetched At",
+            "type": "string"
+          },
+          "forecast_expires_at": {
+            "format": "date-time",
+            "title": "Forecast Expires At",
+            "type": "string"
+          },
+          "forecast_stale_until": {
+            "format": "date-time",
+            "title": "Forecast Stale Until",
+            "type": "string"
+          },
+          "hourly": {
+            "items": {
+              "$ref": "#/components/schemas/HourlyForecast"
+            },
+            "title": "Hourly",
+            "type": "array"
+          },
+          "humidity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Humidity"
+          },
+          "is_day": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Day"
+          },
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "licence_url": {
+            "title": "Licence Url",
+            "type": "string"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "precipitation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precipitation"
+          },
+          "pressure": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pressure"
+          },
+          "provider_id": {
+            "enum": [
+              "open-meteo",
+              "qweather"
+            ],
+            "title": "Provider Id",
+            "type": "string"
+          },
+          "schema_version": {
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "weather_code": {
+            "default": -1,
+            "title": "Weather Code",
+            "type": "integer"
+          },
+          "wind_direction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Direction"
+          },
+          "wind_gusts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Gusts"
+          },
+          "wind_speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Speed"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude",
+          "timezone",
+          "provider_id",
+          "attributions",
+          "licence_url",
+          "fetched_at",
+          "current_expires_at",
+          "current_stale_until",
+          "forecast_expires_at",
+          "forecast_stale_until"
+        ],
+        "title": "WeatherSnapshot",
+        "type": "object"
+      },
       "WelcomeFanoutIn": {
         "properties": {
           "payloads": {
@@ -21918,6 +22532,18 @@
       },
       "app__modules__qa__schemas__QuestionCreate": {
         "properties": {
+          "board_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
           "bounty_days": {
             "default": 7,
             "maximum": 90.0,
@@ -22018,6 +22644,18 @@
             "title": "Author Name",
             "type": "string"
           },
+          "board_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
           "bounty_distributed": {
             "title": "Bounty Distributed",
             "type": "integer"
@@ -22103,7 +22741,7 @@
   },
   "info": {
     "title": "LKM-API",
-    "version": "0.0.1"
+    "version": "0.0.2"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -30310,6 +30948,72 @@
         ]
       }
     },
+    "/api/v1/chat/rooms/{room_id}/messages/placeholder": {
+      "post": {
+        "operationId": "create_placeholder_api_v1_chat_rooms__room_id__messages_placeholder_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatPlaceholderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Placeholder",
+        "tags": [
+          "chat-messages"
+        ]
+      }
+    },
     "/api/v1/chat/rooms/{room_id}/mls": {
       "get": {
         "operationId": "get_mls_api_v1_chat_rooms__room_id__mls_get",
@@ -31098,6 +31802,28 @@
       }
     },
     "/api/v1/content/boards": {
+      "get": {
+        "description": "公开板块列表（板块广场）：仅在用且公开的板块，按 id 升序。\n\n与 GraphQL ``boards`` 字段的全量口径不同——那里含停用与私有板块，供管理端使用。",
+        "operationId": "public_list_boards_api_v1_content_boards_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_list_BoardOut__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Public List Boards",
+        "tags": [
+          "content",
+          "content",
+          "boards"
+        ]
+      },
       "post": {
         "operationId": "admin_create_board_api_v1_content_boards_post",
         "parameters": [
@@ -31489,6 +32215,50 @@
       }
     },
     "/api/v1/content/boards/{board_id}": {
+      "get": {
+        "description": "公开板块详情；不存在或不可见统一 404（不泄露「该 id 存在但你看不见」）。",
+        "operationId": "public_get_board_api_v1_content_boards__board_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "board_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Board Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_BoardOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Get Board",
+        "tags": [
+          "content",
+          "content",
+          "boards"
+        ]
+      },
       "patch": {
         "operationId": "owner_update_board_api_v1_content_boards__board_id__patch",
         "parameters": [
@@ -33289,6 +34059,23 @@
           },
           {
             "in": "query",
+            "name": "board_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Board Id"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -33987,6 +34774,23 @@
           },
           {
             "in": "query",
+            "name": "board_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Board Id"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -34299,6 +35103,23 @@
                 }
               ],
               "title": "Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "board_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Board Id"
             }
           },
           {
@@ -40262,8 +41083,27 @@
     },
     "/api/v1/projects": {
       "get": {
-        "description": "项目广场列表（只读）：全部展示型项目，pinned 置顶。",
+        "description": "项目广场列表（只读）：全部展示型项目，pinned 置顶；可按板块筛。",
         "operationId": "project_list_api_v1_projects_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "board_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Board Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -40274,6 +41114,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Project List",
@@ -62606,6 +63456,47 @@
         "summary": "User Relationship",
         "tags": [
           "follow"
+        ]
+      }
+    },
+    "/api/v1/weather/snapshot": {
+      "post": {
+        "operationId": "snapshot_api_v1_weather_snapshot_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeatherRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeatherSnapshot"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Snapshot",
+        "tags": [
+          "weather"
         ]
       }
     },

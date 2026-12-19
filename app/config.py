@@ -63,8 +63,44 @@ class Settings(BaseSettings):
     env: str = "dev"
 
     app_name: str = "LKM-API"
-    app_version: str = "0.0.1"
+    app_version: str = "0.0.2"
     api_prefix: str = "/api/v1"
+
+    # Weather: shared credentials stay on the server. Zero domestic budget disables
+    # upstream calls until the operator confirms their actual account allowance.
+    weather_enabled: bool = True
+    weather_open_meteo_mode: Literal["disabled", "noncommercial", "licensed"] = (
+        "noncommercial"
+    )
+    weather_open_meteo_url: str = "https://api.open-meteo.com/v1/forecast"
+    weather_open_meteo_key: SecretStr = SecretStr("")
+    weather_open_meteo_monthly_limit: int = Field(250_000, ge=0)
+    weather_open_meteo_daily_limit: int = Field(9_000, ge=0)
+    weather_qweather_host: str = ""
+    weather_qweather_key: SecretStr = SecretStr("")
+    weather_qweather_private_key: SecretStr = SecretStr("")
+    weather_qweather_key_id: str = ""
+    weather_qweather_project_id: str = ""
+    weather_qweather_developer_id: str = ""
+    weather_qweather_monthly_limit: int = Field(0, ge=0)
+    weather_qweather_daily_limit: int = Field(0, ge=0)
+    weather_qweather_rps: int = Field(1, ge=1, le=100)
+    weather_allow_paid: bool = False
+    weather_paid_monthly_requests: int = Field(0, ge=0)
+    weather_paid_max_cents: int = Field(0, ge=0)
+    weather_paid_request_cost_cents: int = Field(0, ge=0)
+    weather_request_timeout_s: float = Field(8.0, ge=1, le=30)
+    weather_anonymous_per_minute: int = Field(30, ge=1, le=300)
+
+    @model_validator(mode="after")
+    def _weather_endpoint_policy(self) -> "Settings":
+        if self.weather_open_meteo_mode == "licensed":
+            host = urllib.parse.urlsplit(self.weather_open_meteo_url).hostname
+            if host == "api.open-meteo.com":
+                raise ValueError(
+                    "licensed weather requires a licensed customer or self-hosted endpoint"
+                )
+        return self
 
     # HTTP 服务进程（backend / auth）的 Host 头白名单，逗号分隔；"*" = 不校验。
     allowed_hosts: str = ""
@@ -696,19 +732,7 @@ class Settings(BaseSettings):
         self._assert_site_identity_configured()
 
     def _assert_site_identity_configured(self) -> None:
-        """生产禁止站点身份停留在示例 / 本地段，并要求几项之间自洽。
-
-        为什么单独一组：``rp_id`` / ``origin`` / ``github_redirect_uri`` /
-        ``frontend_callback`` / ``s3_public_endpoint_url`` 描述「站点认为自己是哪个
-        origin」。它们写成占位时进程照常启动，故障全部落在用户侧且**不报错**：
-
-        - RP ID 不是页面 origin 的可注册域后缀 → 浏览器直接拒绝 Passkey 注册/登录；
-        - OAuth 回跳 / 前端回调指向示例域 → 跳到不可达地址；
-        - 预签名 URL 的 host 与页面 origin 不一致 → 混合内容拦截 / 签名不匹配。
-
-        一致性同样要查：只改 ``LKM_COMMUNITY_DOMAINS`` 而漏改身份组，是换域名时
-        最常见的漏改方式，症状与占位完全一样。
-        """
+        """生产禁止站点身份停留在示例 / 本地段，并要求几项之间自洽。"""
         placeholders = [
             name
             for name, value in (
@@ -822,9 +846,7 @@ def is_test_env() -> bool:
 
 def env_value(name: str, default: str | None = None) -> str | None:
     """读取**动态命名**的环境变量（插件配置等无法预先枚举进 Settings 的键）。
-
-    静态配置仍必须加 ``Settings`` 字段；这里是唯一允许绕过字段声明的通道，避免各插件
-    各自 ``os.environ`` 形成第二事实源。插件键的合法性由 ``registry.plugin_config``
+    静态配置仍必须加 ``Settings`` 字段；插件键的合法性由 ``registry.plugin_config``
     对照 manifest 的 ``config`` 声明校验。
     """
     return os.environ.get(name, default)

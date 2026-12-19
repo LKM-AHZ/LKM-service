@@ -26,7 +26,13 @@ logger = logging.getLogger(__name__)
 # 关联结构化访问日志（见 app.main 的 _log_requests），X-API-Version 供前端/日志确认
 # GraphQL 多端点版本化实际命中的版本，X-Total 供裸列表端点（日历）在浏览器里读到分页总数。
 _ALLOW_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
-_EXPOSE_HEADERS = ["X-Request-ID", "X-API-Version", "X-Total"]
+_EXPOSE_HEADERS = [
+    "X-Request-ID",
+    "X-API-Version",
+    "X-Total",
+    "Retry-After",
+    "X-Weather-Direct-Fallback",
+]
 _MAX_AGE_S = 3600
 
 _HSTS_VALUE = "max-age=31536000; includeSubDomains"
@@ -47,6 +53,7 @@ class MetricsPathTrustedHostMiddleware(TrustedHostMiddleware):
             await self.app(scope, receive, send)
             return
         await super().__call__(scope, receive, send)
+
 
 # 入站 X-Request-ID 仅采纳单个安全字符集内的短值，避免歧义和日志/响应头膨胀。
 _MAX_REQUEST_ID_LEN = 128
