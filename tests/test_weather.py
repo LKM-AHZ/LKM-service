@@ -396,3 +396,19 @@ def test_licensed_mode_rejects_the_public_free_endpoint() -> None:
         weather_open_meteo_mode="licensed",
         weather_open_meteo_url="https://customer-api.open-meteo.com/v1/forecast",
     )
+
+
+async def test_vendor_request_urls_and_keys_are_not_logged(caplog: Any) -> None:
+    caplog.set_level("INFO", logger="httpx")
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"ok": True})
+        )
+    ) as client:
+        await adapters.get_json(
+            client,
+            "https://example.com/private/39.92/116.41",
+            params={"apikey": "test-weather-secret"},
+        )
+    assert "test-weather-secret" not in caplog.text
+    assert "39.92/116.41" not in caplog.text
