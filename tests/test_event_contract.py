@@ -15,15 +15,18 @@ from typing import Any
 import pytest
 from prometheus_client import REGISTRY
 
-from app import event_contract, messaging, task_registry, worker
+from app import event_contract, task_registry, worker
+from app.bus import contracts as bus_contracts
+from app.bus import runtime as bus_runtime
+from app.bus import topics as bus_topics
 from tests.fakes import InMemoryTransport
 
 
 @pytest.fixture(autouse=True)
 def _reset_transport():
-    messaging.set_transport(None)
+    bus_runtime.set_transport(None)
     yield
-    messaging.set_transport(None)
+    bus_runtime.set_transport(None)
 
 
 def _violations(fn: str, side: str) -> float:
@@ -68,7 +71,7 @@ def test_every_routing_key_is_carried_by_some_contract() -> None:
     covered = {
         rk for c in event_contract.EVENT_CONTRACTS.values() for rk in c.routing_keys
     }
-    assert set(messaging.ROUTING_KEY_TOPICS) - covered == set()
+    assert set(bus_topics.ROUTING_KEY_TOPICS) - covered == set()
 
 
 def test_cron_declarations_conform_to_contracts() -> None:
@@ -92,7 +95,7 @@ def test_registry_selfcheck_rejects_optional_before_required() -> None:
     bogus = {
         "x": event_contract.EventContract(
             "x",
-            (messaging.RKEY_NOTIFY,),
+            (bus_topics.RKEY_NOTIFY,),
             (
                 event_contract.Arg("a", "str", optional=True),
                 event_contract.Arg("b", "str"),
@@ -106,7 +109,7 @@ def test_registry_selfcheck_rejects_optional_before_required() -> None:
 def test_registry_selfcheck_rejects_unknown_kind() -> None:
     bogus = {
         "x": event_contract.EventContract(
-            "x", (messaging.RKEY_NOTIFY,), (event_contract.Arg("a", "uuid"),)
+            "x", (bus_topics.RKEY_NOTIFY,), (event_contract.Arg("a", "uuid"),)
         )
     }
     with pytest.raises(ValueError, match="类型未知"):
@@ -277,7 +280,7 @@ def test_validator_rejects_violations(
 def test_bool_is_not_accepted_where_int_expected() -> None:
     """``bool`` 是 ``int`` 的子类，但线上 True/1 语义不同，必须拒绝（避免静默跑错分支）。"""
     contract = event_contract.EventContract(
-        "x", (messaging.RKEY_NOTIFY,), (event_contract.Arg("n", "int"),)
+        "x", (bus_topics.RKEY_NOTIFY,), (event_contract.Arg("n", "int"),)
     )
     assert event_contract._value_matches(True, contract.args[0]) is False
     assert event_contract._value_matches(1, contract.args[0]) is True
@@ -328,11 +331,11 @@ def test_violation_label_is_bounded() -> None:
 async def test_publish_rejects_violation_and_counts_it() -> None:
     """发布期：违约 → 不发（transport 收不到）、返回 False、记 produce 侧违约指标。"""
     transport = InMemoryTransport()
-    messaging.set_transport(transport)
+    bus_runtime.set_transport(transport)
     before = _violations("notify_upload", "produce")
 
-    ok = await messaging.publish(
-        messaging.RKEY_NOTIFY, {"fn": "notify_upload", "args": [123]}
+    ok = await bus_runtime.publish(
+        bus_topics.RKEY_NOTIFY, {"fn": "notify_upload", "args": [123]}
     )
 
     assert ok is False
@@ -342,11 +345,11 @@ async def test_publish_rejects_violation_and_counts_it() -> None:
 
 async def test_publish_unknown_fn_counts_under_unknown_label() -> None:
     transport = InMemoryTransport()
-    messaging.set_transport(transport)
+    bus_runtime.set_transport(transport)
     before = _violations("<unknown>", "produce")
 
     assert (
-        await messaging.publish(messaging.RKEY_NOTIFY, {"fn": "rogue", "args": []})
+        await bus_runtime.publish(bus_topics.RKEY_NOTIFY, {"fn": "rogue", "args": []})
         is False
     )
     assert _violations("<unknown>", "produce") == before + 1
@@ -354,14 +357,14 @@ async def test_publish_unknown_fn_counts_under_unknown_label() -> None:
 
 def test_permanent_failure_reason_flags_contract_violation() -> None:
     """relay 侧：违约判永久失败（一次折叠进 event_failures，不空耗 5 次退避重试）。"""
-    reason = messaging.permanent_failure_reason(
-        messaging.RKEY_NOTIFY, {"fn": "notify_upload", "args": [123]}
+    reason = bus_contracts.permanent_failure_reason(
+        bus_topics.RKEY_NOTIFY, {"fn": "notify_upload", "args": [123]}
     )
     assert reason is not None and "event contract violation" in reason
     # 合规事件不得被误判（否则正常事件会被折叠归档）
     assert (
-        messaging.permanent_failure_reason(
-            messaging.RKEY_NOTIFY,
+        bus_contracts.permanent_failure_reason(
+            bus_topics.RKEY_NOTIFY,
             {"fn": "notify_upload", "args": ["u1"], "event_id": "e"},
         )
         is None
@@ -381,7 +384,7 @@ async def test_worker_dead_letters_violating_message(
     async def _fake_run_subscription(name: str, handler: Any) -> None:
         captured["handler"] = handler
 
-    monkeypatch.setattr(worker.messaging, "run_subscription", _fake_run_subscription)
+    monkeypatch.setattr(worker.bus_consumer, "run_subscription", _fake_run_subscription)
     monkeypatch.setattr(worker.metrics_relay, "start_publisher", lambda: None)
     monkeypatch.setattr(worker, "setup_tracing", lambda **_: None)
     # handlers_for 在 _consume 里被取**副本**，故必须在 _consume 之前替换掉它，
@@ -393,10 +396,10 @@ async def test_worker_dead_letters_violating_message(
     await worker._consume(worker.NOTIFY_SUBSCRIPTION)
     handler = captured["handler"]
 
-    meta = messaging.MessageMeta(
-        topic=messaging.TOPIC_NOTIFY,
+    meta = bus_runtime.MessageMeta(
+        topic=bus_topics.TOPIC_NOTIFY,
         subscription="notify",
-        properties={"routing_key": messaging.RKEY_NOTIFY},
+        properties={"routing_key": bus_topics.RKEY_NOTIFY},
     )
     before = _violations("notify_upload", "consume")
 

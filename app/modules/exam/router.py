@@ -121,11 +121,18 @@ async def create_exam(
 @respond
 async def exam_list(
     type_: str | None = Query(default=None, alias="type", max_length=20),
+    board_id: uuid.UUID | None = Query(default=None),
     pag: PaginateParams = Depends(PaginateDep()),
     db: AsyncSession = Depends(get_read_session),
 ) -> PageData[ExamOut]:
     async def load() -> dict[str, Any]:
-        items, total = await list_exams(db, page=pag.page, limit=pag.limit, type_=type_)
+        items, total = await list_exams(
+            db,
+            page=pag.page,
+            limit=pag.limit,
+            type_=type_,
+            board_id=board_id,
+        )
         return PageData(
             items=items,
             total=total,
@@ -134,7 +141,7 @@ async def exam_list(
         ).model_dump(mode="json")
 
     ver = await collection_version("exam")
-    key = make_key("exam:list", ver, pag.page, pag.limit, type_)
+    key = make_key("exam:list", ver, pag.page, pag.limit, type_, board_id or "")
     return PageData[ExamOut].model_validate(await cached_read(key, 60, load))
 
 
@@ -208,9 +215,7 @@ async def trial_start(
 
 
 # ————— 报名 —————
-@router.post(
-    "/{exam_id}/registrations", response_model=ApiResp[RegistrationOut]
-)
+@router.post("/{exam_id}/registrations", response_model=ApiResp[RegistrationOut])
 @respond
 async def exam_register(
     exam_id: uuid.UUID,
@@ -220,9 +225,7 @@ async def exam_register(
     return await register_exam(db, exam_id, cur.id)
 
 
-@router.delete(
-    "/{exam_id}/registrations/me", response_model=ApiResp[RegistrationOut]
-)
+@router.delete("/{exam_id}/registrations/me", response_model=ApiResp[RegistrationOut])
 @respond
 async def exam_cancel_registration(
     exam_id: uuid.UUID,
@@ -232,9 +235,7 @@ async def exam_cancel_registration(
     return await cancel_registration(db, exam_id, cur.id)
 
 
-@router.get(
-    "/registrations/me", response_model=ApiResp[ListData[MyRegistrationOut]]
-)
+@router.get("/registrations/me", response_model=ApiResp[ListData[MyRegistrationOut]])
 @respond
 async def my_registrations(
     cur: CurrentUser = Depends(get_current_user),
@@ -469,13 +470,14 @@ async def admin_review_question(
 @respond
 async def admin_list_exams(
     type_: str | None = Query(default=None, alias="type", max_length=20),
+    board_id: uuid.UUID | None = Query(default=None),
     pag: PaginateParams = Depends(PaginateDep()),
     _cur: CurrentUser = RequireLevel("admin"),
     db: AsyncSession = Depends(get_read_session),
 ) -> PageData[ExamOut]:
     """后台试卷列表：含草稿/已归档，供发布与归档操作。"""
     items, total = await list_admin_exams(
-        db, page=pag.page, limit=pag.limit, type_=type_
+        db, page=pag.page, limit=pag.limit, type_=type_, board_id=board_id
     )
     return PageData(
         items=items, total=total, page=pag.page, pages=ceil(total / pag.limit)
@@ -557,9 +559,7 @@ async def admin_create_trial(
     return trial
 
 
-@router.post(
-    "/admin/exams/{exam_id}/publish-practice", response_model=ApiResp[ExamOut]
-)
+@router.post("/admin/exams/{exam_id}/publish-practice", response_model=ApiResp[ExamOut])
 @respond
 async def admin_publish_practice(
     exam_id: uuid.UUID,

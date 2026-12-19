@@ -11,6 +11,8 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import task_registry
+from app.bus import topics as bus_topics
 from app.modules.points.engine import (
     apply_stats_side_effects,
     apply_task_side_effects,
@@ -21,21 +23,20 @@ from app.modules.points.tasks import (
     apply_point_reward,
     apply_point_stats,
 )
-from app import messaging, task_registry
 from tests.conftest import auth_user_uid
 
 _SUB_NAMES = (
-    messaging.SUB_POINTS_REWARD.name,
-    messaging.SUB_POINTS_STATS.name,
-    messaging.SUB_POINTS_TASKS.name,
+    bus_topics.SUB_POINTS_REWARD.name,
+    bus_topics.SUB_POINTS_STATS.name,
+    bus_topics.SUB_POINTS_TASKS.name,
 )
 
 
 def test_three_subscriptions_same_topic_distinct_handlers() -> None:
     """三订阅同 topic、同 fn，但 handler 实现互异（扇出核心断言，无需 broker/DB）。"""
     task_registry.import_task_modules()
-    topics = {messaging.SUBSCRIPTIONS[n].topic for n in _SUB_NAMES}
-    assert topics == {messaging.TOPIC_POINTS}
+    topics = {bus_topics.SUBSCRIPTIONS[n].topic for n in _SUB_NAMES}
+    assert topics == {bus_topics.TOPIC_POINTS}
     handlers = [task_registry.handlers_for(n)["apply_point_event"] for n in _SUB_NAMES]
     assert handlers[0] is apply_point_reward
     assert handlers[1] is apply_point_stats

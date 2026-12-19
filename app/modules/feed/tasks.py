@@ -5,8 +5,11 @@
 
 import logging
 
+from app.bus.topics import (
+    RKEY_RECONCILE,
+    SUB_JOBS,
+)
 from app.db.session import new_worker_session as new_session
-from app.messaging import RKEY_RECONCILE, SUB_JOBS
 from app.task_registry import register_cron_job, register_task
 
 logger = logging.getLogger(__name__)

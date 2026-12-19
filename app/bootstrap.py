@@ -3,7 +3,7 @@
 装配根 ``boot.assemble`` 调用 :func:`register`。core 因而不知道任何业务模块名，
 app 也不需要 import auth。
 
-模型与任务清单来自 :mod:`app.modules.spec`（单一事实源），本模块不再维护第二份字面量。
+模型与任务清单来自 :mod:`app.modules.spec`
 """
 
 from __future__ import annotations
@@ -87,7 +87,6 @@ class _ContributionReaderImpl:
     async def counts(self, db: AsyncSession, uid: uuid.UUID) -> dict[str, int]:
         from sqlalchemy import func, select
 
-        from app.modules.columns.models import ColumnPost
         from app.modules.content.models import ContentItem
         from app.modules.posts.models import Post, PostFeatured
         from app.modules.projects.models import Project
@@ -130,9 +129,12 @@ class _ContributionReaderImpl:
             "column_articles": int(
                 await db.scalar(
                     select(func.count())
-                    .select_from(ColumnPost)
+                    .select_from(ContentItem)
                     .where(
-                        ColumnPost.author_id == uid, ColumnPost.status == "published"
+                        ContentItem.author_id == uid,
+                        ContentItem.content_type == "column_post",
+                        ContentItem.status == "published",
+                        ContentItem.deleted_at.is_(None),
                     )
                 )
                 or 0
@@ -259,9 +261,7 @@ class _PointsReaderImpl:
     ) -> tuple[list[dict[str, Any]], int]:
         from app.modules.points.service import list_experience
 
-        rows, total = await list_experience(
-            db, user_id, offset=offset, limit=limit
-        )
+        rows, total = await list_experience(db, user_id, offset=offset, limit=limit)
         return (
             [
                 {
@@ -311,14 +311,19 @@ class _NotificationWriterImpl:
 
     async def list_push_devices(self, db: Any, user_id: uuid.UUID) -> Any:
         from app.modules.notification.push_service import list_push_devices
+
         return await list_push_devices(db, user_id)
 
     async def list_push_devices_for_users(self, db: Any, user_ids: Any) -> Any:
         from app.modules.notification.push_service import list_push_devices_for_users
+
         return await list_push_devices_for_users(db, user_ids)
 
-    async def send_chat_push_many(self, db: Any, devices: Any, payload: dict[str, Any]) -> Any:
+    async def send_chat_push_many(
+        self, db: Any, devices: Any, payload: dict[str, Any]
+    ) -> Any:
         from app.modules.notification.push_service import send_chat_push_many
+
         return await send_chat_push_many(db, devices, payload)
 
     async def create_and_dispatch(self, db: AsyncSession, **kwargs: Any) -> Any:
@@ -611,7 +616,9 @@ class _InteractionReadImpl:
 
         return await list_board_follower_ids(db, board_id, limit=limit)
 
-    async def list_friends(self, db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
+    async def list_friends(
+        self, db: AsyncSession, user_id: uuid.UUID
+    ) -> list[uuid.UUID]:
         from app.modules.interaction.friends_service import list_friends
 
         return await list_friends(db, user_id)
@@ -705,9 +712,7 @@ class _ContentReadImpl:
     ) -> tuple[list[dict[str, Any]], int]:
         from app.modules.content.read_api import list_liked_items
 
-        return await list_liked_items(
-            db, user_id, offset=offset, limit=limit
-        )
+        return await list_liked_items(db, user_id, offset=offset, limit=limit)
 
     async def get_item_info(self, db: AsyncSession, item_id: uuid.UUID) -> Any:
         from app.modules.content.read_api import get_item_info
@@ -738,14 +743,22 @@ class _ContentReadImpl:
     ) -> dict[Any, int]:
         from app.modules.content.read_api import daily_published_counts
 
-        return await daily_published_counts(
-            db, author_ids, start=start, end=end
-        )
+        return await daily_published_counts(db, author_ids, start=start, end=end)
 
     async def find_board_id(self, db: AsyncSession, slug: str) -> uuid.UUID | None:
         from app.modules.content.read_api import find_board_id
 
         return await find_board_id(db, slug)
+
+    async def visible_board_exists(self, db: AsyncSession, board_id: uuid.UUID) -> bool:
+        from app.modules.content.read_api import visible_board_exists
+
+        return await visible_board_exists(db, board_id)
+
+    def visible_board_ids_select(self) -> Any:
+        from app.modules.content.read_api import visible_board_ids_select
+
+        return visible_board_ids_select()
 
     async def count_discussions(self, db: AsyncSession) -> int:
         from app.modules.content.read_api import count_discussions
@@ -841,6 +854,28 @@ class _ContentReadImpl:
 
         return await liked_by(db, content_id, user_id)
 
+    async def list_column_posts(
+        self,
+        db: AsyncSession,
+        column_id: uuid.UUID,
+        *,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> tuple[list[dict[str, Any]], int]:
+        from app.modules.content.read_api import list_column_posts
+
+        return await list_column_posts(db, column_id, offset=offset, limit=limit)
+
+    async def get_column_post(
+        self,
+        db: AsyncSession,
+        post_id: uuid.UUID,
+        column_id: uuid.UUID | None = None,
+    ) -> dict[str, Any] | None:
+        from app.modules.content.read_api import get_column_post
+
+        return await get_column_post(db, post_id, column_id)
+
     def select_feed_source(self, kind: str, **kwargs: Any) -> Any:
         from app.modules.content.feed_api import select_source
 
@@ -859,6 +894,7 @@ class _ContentWriteImpl:
         title: str,
         content: str,
         excerpt: str,
+        board_id: uuid.UUID | None = None,
     ) -> None:
         from app.modules.content.write_api import publish_qa_item
 
@@ -869,6 +905,30 @@ class _ContentWriteImpl:
             title=title,
             content=content,
             excerpt=excerpt,
+            board_id=board_id,
+        )
+
+    async def create_column_post(
+        self,
+        db: AsyncSession,
+        *,
+        column_id: uuid.UUID,
+        author_id: uuid.UUID,
+        title: str,
+        summary: str | None,
+        content: str,
+        cover_image: str | None = None,
+    ) -> dict[str, Any]:
+        from app.modules.content.write_api import create_column_post
+
+        return await create_column_post(
+            db,
+            column_id=column_id,
+            author_id=author_id,
+            title=title,
+            summary=summary,
+            content=content,
+            cover_image=cover_image,
         )
 
     async def ensure_board(self, db: AsyncSession, slug: str) -> uuid.UUID:
@@ -1013,6 +1073,20 @@ class _ColumnsApiImpl:
         from app.modules.columns.read_api import column_titles
 
         return await column_titles(db, column_ids)
+
+    async def column_board_ids(
+        self, db: AsyncSession, column_ids: set[uuid.UUID]
+    ) -> dict[uuid.UUID, uuid.UUID | None]:
+        from app.modules.columns.read_api import column_board_ids
+
+        return await column_board_ids(db, column_ids)
+
+    async def column_board_id(
+        self, db: AsyncSession, column_id: uuid.UUID
+    ) -> uuid.UUID | None:
+        from app.modules.columns.read_api import column_board_id
+
+        return await column_board_id(db, column_id)
 
     async def column_exists(self, db: AsyncSession, column_id: uuid.UUID) -> bool:
         from app.modules.columns.read_api import column_exists

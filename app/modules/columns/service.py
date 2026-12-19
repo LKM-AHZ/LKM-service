@@ -4,8 +4,9 @@
 申请同一用户仅一条 pending、被拒后 24h 冷却（429 + Retry-After）、审核通过自动建专栏
 并 bump 集合版本、列表读缓存按集合版本失效。
 
-专栏连载仍写自己的 ``column_posts`` 表（与 ``content_items`` 的 column_post 并列，
-历史「同篇两表」现状未变，见 ``ColumnPost`` 的 docstring）。
+专栏连载已收敛到统一内容表 ``content_items``（``content_type='column_post'``）：
+本域不持有连载 ORM，发布/列表/详情均经 ``app.ports.content`` 端口，与论坛、搜索、
+评论、订阅共用同一份内容。
 """
 
 from __future__ import annotations
@@ -30,17 +31,14 @@ from app.common import PageData, paginate_offset, paginate_pages
 from app.db.base import now_iso
 from app.db.repository import DbSession
 from app.err import BizError, ErrCode
-from app.metrics import post_created_total
 from app.modules.columns.column_models import (
     COLUMN_TABLE_PLAN,
     ColumnApplicationStatus,
-    ColumnPostStatus,
 )
 from app.modules.columns.errors import ColumnErr
-from app.modules.columns.models import Column, ColumnApplication, ColumnPost
+from app.modules.columns.models import Column, ColumnApplication
 from app.modules.columns.repository import (
     ColumnApplicationRepository,
-    ColumnPostRepository,
     ColumnRepository,
 )
 from app.modules.columns.schemas import (
@@ -51,6 +49,7 @@ from app.modules.columns.schemas import (
     ColumnPostCreate,
     ColumnPostInfo,
 )
+from app.ports import content as content_port
 from app.ports.audit import record_audit
 
 
@@ -59,7 +58,6 @@ def get_column_plan() -> dict[str, Any]:
         "status": "implemented",
         "tables": COLUMN_TABLE_PLAN,
         "next_steps": [
-            "连载与统一内容表的数据收敛",
             "扩展专栏检索能力",
         ],
     }
@@ -253,9 +251,7 @@ async def get_column_by_slug(db: DbSession, slug: str) -> ColumnInfo:
     return ColumnInfo.model_validate(payload)
 
 
-async def get_column_features(
-    db: DbSession, column_id: uuid.UUID
-) -> dict[str, bool]:
+async def get_column_features(db: DbSession, column_id: uuid.UUID) -> dict[str, bool]:
     """专栏资源级功能开关；不存在抛 ``ColumnErr.NOT_FOUND``（404）。"""
     column = await ColumnRepository(db).get_or_raise(column_id, ColumnErr.NOT_FOUND)
     return dict(column.features or {})
@@ -274,37 +270,36 @@ async def update_column_features(
 async def create_post(
     db: DbSession, column_id: uuid.UUID, info: ColumnPostCreate, author_id: uuid.UUID
 ) -> ColumnPostInfo:
+    """发布专栏连载：写统一内容表（content_items），并保留专栏发布积分事件。"""
     await ColumnRepository(db).get_or_raise(column_id, ColumnErr.NOT_FOUND)
-
-    post = await ColumnPostRepository(db).create(
+    # 连载本体落 content_items（含板块发言准入/内容事件/指标），本域只保留专栏侧积分事件。
+    payload = await content_port.create_column_post(
+        db,
         column_id=column_id,
         author_id=author_id,
         title=info.title,
         summary=info.summary,
         content=info.content,
-        status=ColumnPostStatus.PUBLISHED,
-        published_at=now_iso(),
     )
     from app.ports import points
 
-    await points.enqueue_event(db, author_id, "column_published", str(post.id))
-    post_created_total.labels("column_post_native").inc()
-    return ColumnPostInfo.model_validate(post)
+    await points.enqueue_event(db, author_id, "column_published", str(payload["id"]))
+    return ColumnPostInfo.model_validate(payload)
 
 
 async def list_posts(
     db: DbSession, column_id: uuid.UUID, page: int = 1, limit: int | None = None
 ) -> PageData[ColumnPostInfo]:
+    """专栏下连载分页（不传 limit 时为全量，沿用既有语义）。"""
     await ColumnRepository(db).get_or_raise(column_id, ColumnErr.NOT_FOUND)
-    repo = ColumnPostRepository(db)
-    total = await repo.count(ColumnPost.column_id == column_id)
-    posts = await repo.list_in_column(
-        column_id,
-        offset=paginate_offset(page, limit) if limit is not None else None,
-        limit=limit,
+    offset = paginate_offset(page, limit) if limit is not None else 0
+    # 全量调用（limit None）时取一个足够大的上限，避免 Postgres 无 LIMIT 的无限读。
+    fetch_limit = limit if limit is not None else max(1, 10_000)
+    rows, total = await content_port.list_column_posts(
+        db, column_id, offset=offset, limit=fetch_limit
     )
     return PageData(
-        items=[ColumnPostInfo.model_validate(p) for p in posts],
+        items=[ColumnPostInfo.model_validate(p) for p in rows],
         total=total,
         page=page,
         pages=paginate_pages(total, limit) if limit else (1 if total else 0),
@@ -314,14 +309,10 @@ async def list_posts(
 async def get_post(
     db: DbSession, post_id: uuid.UUID, column_id: uuid.UUID | None = None
 ) -> ColumnPostInfo:
-    filters = [ColumnPost.id == post_id]
-    if column_id is not None:
-        filters.append(ColumnPost.column_id == column_id)
-    return ColumnPostInfo.model_validate(
-        await ColumnPostRepository(db).get_one_or_raise(
-            ColumnErr.POST_NOT_FOUND, *filters
-        )
-    )
+    payload = await content_port.get_column_post(db, post_id, column_id)
+    if payload is None:
+        raise BizError(ColumnErr.POST_NOT_FOUND)
+    return ColumnPostInfo.model_validate(payload)
 
 
 async def _ensure_column_for_application(

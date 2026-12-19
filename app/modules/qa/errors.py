@@ -11,6 +11,7 @@ class QaErr(ErrCode):
     SELF_ACCEPT_FORBIDDEN = NS_QA.err(7)
     BOUNTY_EXPIRED = NS_QA.err(8)
     SELF_ANSWER_FORBIDDEN = NS_QA.err(9)
+    BOARD_NOT_FOUND = NS_QA.err(10)
 
 
 register(
@@ -24,5 +25,6 @@ register(
         QaErr.SELF_ACCEPT_FORBIDDEN: (403, "不能采纳自己的回答"),
         QaErr.BOUNTY_EXPIRED: (409, "悬赏已到期，等待自动退还"),
         QaErr.SELF_ANSWER_FORBIDDEN: (403, "不能回答自己的问题"),
+        QaErr.BOARD_NOT_FOUND: (404, "板块不存在或不可见"),
     }
 )

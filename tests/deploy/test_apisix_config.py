@@ -759,3 +759,82 @@ def test_k8s_private_key_secret_is_auth_only_and_required() -> None:
     assert "optional: true" not in auth.split("lkm-jwt-signing", 1)[1][:40]
     assert "lkm-jwt-signing" not in gateway  # 网关只拿公钥
     assert "APISIX_JWT_PUBLIC_KEY_FILE" in gateway
+
+
+# ── 严格 TLS 模式（APISIX_REQUIRE_TLS）─────────────────────────────────────
+#: 严格模式要求真实域名；`_COMMUNITY`（community.example）本身就是要被拒的占位。
+_REAL_DOMAIN = "lkm.test"
+# 缺证书时 render.sh 默认生成 1 天自签占位并只告警：APISIX 能起来，但浏览器报证书
+# 不受信——等于把「证书没配好」这件事从部署侧留到用户侧。生产应置 APISIX_REQUIRE_TLS=1
+# 让它直接失败。
+
+
+def _run_render_expect_fail(cert_root: Path, out_dir: Path, extra_env: dict) -> str:
+    env = {
+        **os.environ,
+        "APISIX_SRC": str(_APISIX_DIR / "apisix.yaml"),
+        "APISIX_OUT": str(out_dir / "apisix.yaml"),
+        "APISIX_SRC_CONFIG": str(_APISIX_DIR / "config.yaml"),
+        "APISIX_OUT_CONFIG": str(out_dir / "config.yaml"),
+        "APISIX_CERT_ROOT": str(cert_root),
+        "APISIX_RENDER_ONCE": "1",
+        "APISIX_COMMUNITY_DOMAINS": _COMMUNITY,
+        **extra_env,
+    }
+    result = subprocess.run(
+        ["sh", str(_APISIX_DIR / "render.sh")],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0, f"应当失败却成功了：{result.stdout}"
+    return result.stderr
+
+
+def test_strict_tls_refuses_placeholder_domain(tmp_path: Path) -> None:
+    """占位域名在严格模式下必须直接拒绝，而不是渲染出永不解析的路由。"""
+    (tmp_path / "out").mkdir()
+    _fake_certs(tmp_path / "certs")
+    err = _run_render_expect_fail(
+        tmp_path / "certs", tmp_path / "out", {"APISIX_REQUIRE_TLS": "1"}
+    )
+    assert "占位" in err
+
+
+def test_strict_tls_refuses_missing_certificate(tmp_path: Path) -> None:
+    """缺证书时不再自签兜底：自签能骗过 APISIX 启动，但浏览器会报不受信。"""
+    (tmp_path / "out").mkdir()
+    err = _run_render_expect_fail(
+        tmp_path / "empty",
+        tmp_path / "out",
+        {"APISIX_REQUIRE_TLS": "1", "APISIX_COMMUNITY_DOMAINS": _REAL_DOMAIN},
+    )
+    assert "缺少" in err and "fullchain.pem" in err
+
+
+def test_strict_tls_accepts_real_domain_with_certificate(tmp_path: Path) -> None:
+    """真实域名 + 证书齐备时严格模式正常渲染（不能误杀正常部署）。"""
+    (tmp_path / "out").mkdir()
+    certs = tmp_path / "certs"
+    _fake_certs(certs, [_REAL_DOMAIN])
+    _run_render(
+        certs,
+        tmp_path / "out",
+        {
+            "APISIX_REQUIRE_TLS": "1",
+            "APISIX_COMMUNITY_DOMAINS": _REAL_DOMAIN,
+        },
+    )
+
+
+def test_default_mode_still_falls_back_to_self_signed(tmp_path: Path) -> None:
+    """默认（未置严格）必须保留自签兜底：本地开发与 kind 验收依赖它。"""
+    (tmp_path / "out").mkdir()
+    _run_render(tmp_path / "empty", tmp_path / "out")
+
+
+def test_strict_tls_rejects_invalid_flag(tmp_path: Path) -> None:
+    err = _run_render_expect_fail(
+        tmp_path / "certs", tmp_path / "out", {"APISIX_REQUIRE_TLS": "yes"}
+    )
+    assert "must be 0 or 1" in err

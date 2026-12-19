@@ -11,9 +11,9 @@ import pytest
 from auth.task_registry import handlers_for
 
 from app import clickhouse
+from app.bus.topics import SUB_JOBS
 from app.flows import ops_daily_body
 from app.flows.ops_daily import _collect, orchestrate_ops_daily
-from app.messaging import SUB_JOBS
 
 
 async def test_collect_calls_moved_report_body(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -36,6 +36,7 @@ from app.modules.exam.schemas import (
     TrialCreate,
     TrialOut,
 )
+from app.ports import content as content_port
 
 
 def _options(q: ExamQuestion) -> list[dict[str, str]]:
@@ -120,9 +121,7 @@ async def list_groups(
         offset=offset,
         limit=limit,
     )
-    return [
-        _group_out(g, await repo.question_count(g.id)) for g in groups
-    ], total
+    return [_group_out(g, await repo.question_count(g.id)) for g in groups], total
 
 
 async def update_group(
@@ -248,8 +247,7 @@ async def import_questions(
     await _require_group(db, group_id)
     repo = ExamQuestionRepository(db)
     rows = [
-        ExamQuestion(group_id=group_id, **_question_values(info))
-        for info in questions
+        ExamQuestion(group_id=group_id, **_question_values(info)) for info in questions
     ]
     await repo.add_all(rows)
     return len(rows)
@@ -295,21 +293,22 @@ async def assign_groups(
     for order, group_id in enumerate(info.group_ids):
         row = by_group.get(group_id)
         if row is None:
-            await repo.create(
-                exam_id=exam_id, group_id=group_id, sort_order=order
-            )
+            await repo.create(exam_id=exam_id, group_id=group_id, sort_order=order)
         else:
             await repo.update(row, sort_order=order)
     count = await ExamRepository(db).count_questions(exam_id)
-    return ExamOut.model_validate(exam).model_copy(
-        update={"question_count": count}
-    )
+    return ExamOut.model_validate(exam).model_copy(update={"question_count": count})
 
 
 async def patch_exam(db: DbSession, exam_id: uuid.UUID, info: ExamUpdate) -> ExamOut:
     repo = ExamRepository(db)
     exam = await repo.get_or_raise(exam_id, ExamErr.EXAM_NOT_FOUND)
     values = info.model_dump(exclude_unset=True)
+    new_board_id = values.get("board_id")
+    if new_board_id is not None and not await content_port.visible_board_exists(
+        db, new_board_id
+    ):
+        raise BizError(ExamErr.BOARD_NOT_FOUND)
     await repo.update(exam, **values)
     if exam.pass_score > 0:
         total = await _total_question_score(db, exam.id)

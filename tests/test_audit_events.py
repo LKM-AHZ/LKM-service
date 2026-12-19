@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 from auth.config import settings
 from auth.err import BizError
-from auth.messaging import (
+from auth.bus.topics import (
     RKEY_AUDIT_LOGIN_FAIL,
     RKEY_AUDIT_PERMISSION_CHANGE,
     SUBSCRIPTIONS,

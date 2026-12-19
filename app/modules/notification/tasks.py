@@ -24,9 +24,12 @@ from typing import Any, NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bus.topics import (
+    SUB_NOTIFICATION,
+    SUB_NOTIFY,
+)
 from app.config import settings
 from app.db.session import new_worker_session as new_session
-from app.messaging import SUB_NOTIFICATION, SUB_NOTIFY
 from app.modules.notification.huawei import push_to_user
 from app.modules.notification.service import (
     NotificationType,

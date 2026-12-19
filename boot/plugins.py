@@ -4,10 +4,6 @@
 
 - ``plugin_startup()``：进程开始服务前调用（按清单依赖顺序）；
 - ``plugin_shutdown()``：进程退出/取消时调用（逆序）。
-
-启动失败直接抛错（半初始化运行比启动失败更危险）；关闭失败只记日志，不阻断其余插件
-与进程清理。钩子只在调用 :func:`boot.assemble.assemble` 的进程里注册；``auth.main``
-不装配业务插件，``run_startup`` 是 no-op。
 """
 
 from __future__ import annotations

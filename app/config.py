@@ -14,6 +14,42 @@ _DEV_CORS_ORIGINS: tuple[str, ...] = (
     "http://localhost:5173",
 )
 
+#: 站点身份里一旦出现这些片段，说明部署还停在「示例 / 本地」阶段。
+#: 与密钥占位（change-me 之类）分开判断：域名占位不会让进程起不来，只会让
+#: WebAuthn / OAuth / 预签名 URL 在**真实用户面前静默失败**，故必须同样拦在生产之外。
+_SITE_PLACEHOLDER_MARKERS: tuple[str, ...] = (
+    "localhost",
+    "127.0.0.1",
+    "example",
+    "change-me",
+    "changeme",
+    "your-",
+    "placeholder",
+)
+
+
+def _site_host(value: str) -> str:
+    """取 URL / 裸主机名的小写 host；解析失败返回空串（交给调用方判占位）。"""
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    if "://" not in raw:
+        raw = "//" + raw
+    try:
+        return (urllib.parse.urlsplit(raw).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def _is_placeholder_site(value: str) -> bool:
+    """站点身份值是否仍是占位（空 / 本地回环 / .example 示例域 / change-me 之类）。"""
+    raw = (value or "").strip().lower()
+    if not raw:
+        return True
+    host = _site_host(raw)
+    probe = host or raw
+    return any(marker in probe for marker in _SITE_PLACEHOLDER_MARKERS)
+
 
 class Settings(BaseSettings):
     # 支持项目根目录的 .env 加载（本地开发）；生产无 .env 时走环境变量/默认值
@@ -27,8 +63,44 @@ class Settings(BaseSettings):
     env: str = "dev"
 
     app_name: str = "LKM-API"
-    app_version: str = "0.0.1"
+    app_version: str = "0.0.2"
     api_prefix: str = "/api/v1"
+
+    # Weather: shared credentials stay on the server. Zero domestic budget disables
+    # upstream calls until the operator confirms their actual account allowance.
+    weather_enabled: bool = True
+    weather_open_meteo_mode: Literal["disabled", "noncommercial", "licensed"] = (
+        "noncommercial"
+    )
+    weather_open_meteo_url: str = "https://api.open-meteo.com/v1/forecast"
+    weather_open_meteo_key: SecretStr = SecretStr("")
+    weather_open_meteo_monthly_limit: int = Field(250_000, ge=0)
+    weather_open_meteo_daily_limit: int = Field(9_000, ge=0)
+    weather_qweather_host: str = ""
+    weather_qweather_key: SecretStr = SecretStr("")
+    weather_qweather_private_key: SecretStr = SecretStr("")
+    weather_qweather_key_id: str = ""
+    weather_qweather_project_id: str = ""
+    weather_qweather_developer_id: str = ""
+    weather_qweather_monthly_limit: int = Field(0, ge=0)
+    weather_qweather_daily_limit: int = Field(0, ge=0)
+    weather_qweather_rps: int = Field(1, ge=1, le=100)
+    weather_allow_paid: bool = False
+    weather_paid_monthly_requests: int = Field(0, ge=0)
+    weather_paid_max_cents: int = Field(0, ge=0)
+    weather_paid_request_cost_cents: int = Field(0, ge=0)
+    weather_request_timeout_s: float = Field(8.0, ge=1, le=30)
+    weather_anonymous_per_minute: int = Field(30, ge=1, le=300)
+
+    @model_validator(mode="after")
+    def _weather_endpoint_policy(self) -> "Settings":
+        if self.weather_open_meteo_mode == "licensed":
+            host = urllib.parse.urlsplit(self.weather_open_meteo_url).hostname
+            if host == "api.open-meteo.com":
+                raise ValueError(
+                    "licensed weather requires a licensed customer or self-hosted endpoint"
+                )
+        return self
 
     # HTTP 服务进程（backend / auth）的 Host 头白名单，逗号分隔；"*" = 不校验。
     allowed_hosts: str = ""
@@ -591,13 +663,9 @@ class Settings(BaseSettings):
             insecure.append("bot_internal_token(too short or placeholder)")
         # LiveKit 签名密钥：启用通话即必须达到 HS256 推荐强度。
         livekit_secret = reveal(self.livekit_api_secret)
-        if livekit_secret and (
-            len(livekit_secret) < 32 or _bad(livekit_secret)
-        ):
+        if livekit_secret and (len(livekit_secret) < 32 or _bad(livekit_secret)):
             insecure.append("livekit_api_secret(too short or placeholder)")
-        if self.livekit_url and not (
-            self.livekit_api_key and livekit_secret
-        ):
+        if self.livekit_url and not (self.livekit_api_key and livekit_secret):
             insecure.append(
                 "livekit_api_key/livekit_api_secret(required with livekit_url)"
             )
@@ -659,8 +727,80 @@ class Settings(BaseSettings):
         if not self.allowed_hosts.strip():
             raise ValueError(
                 "公网安全面未配置（生产必填）：LKM_ALLOWED_HOSTS；"
-                "示例 LKM_ALLOWED_HOSTS=community.example,www.community.example,backend,auth,127.0.0.1"
+                "示例 LKM_ALLOWED_HOSTS=<你的域名>,www.<你的域名>,backend,auth,127.0.0.1"
             )
+        self._assert_site_identity_configured()
+
+    def _assert_site_identity_configured(self) -> None:
+        """生产禁止站点身份停留在示例 / 本地段，并要求几项之间自洽。"""
+        placeholders = [
+            name
+            for name, value in (
+                ("LKM_RP_ID", self.rp_id),
+                ("LKM_ORIGIN", self.origin),
+                ("LKM_GITHUB_REDIRECT_URI", self.github_redirect_uri),
+                ("LKM_FRONTEND_CALLBACK", self.frontend_callback),
+            )
+            if _is_placeholder_site(value)
+        ]
+        # 存储对外地址与 LiveKit 公网地址可留空（未启用对应能力），只在给了值时查。
+        for name, value in (
+            ("LKM_S3_PUBLIC_ENDPOINT_URL", self.s3_public_endpoint_url),
+            ("LKM_LIVEKIT_PUBLIC_URL", self.livekit_public_url),
+        ):
+            if value.strip() and _is_placeholder_site(value):
+                placeholders.append(name)
+        if placeholders:
+            raise ValueError(
+                "站点身份仍是占位（生产必填真实域名）："
+                f"{', '.join(placeholders)}。"
+                "占位不会阻止启动，但会让 Passkey / OAuth / 回跳 / 预签名 URL 在用户侧静默失败。"
+            )
+
+        origin_host = _site_host(self.origin)
+        rp_id = self.rp_id.strip().lower()
+        if (
+            origin_host
+            and rp_id
+            and not (origin_host == rp_id or origin_host.endswith("." + rp_id))
+        ):
+            raise ValueError(
+                "LKM_RP_ID 必须是 LKM_ORIGIN 主机名的可注册域后缀，否则 WebAuthn 会拒绝"
+                f"所有 Passkey 注册/登录：RP_ID={rp_id!r} origin_host={origin_host!r}"
+            )
+        for name, value in (
+            ("LKM_GITHUB_REDIRECT_URI", self.github_redirect_uri),
+            ("LKM_FRONTEND_CALLBACK", self.frontend_callback),
+        ):
+            host = _site_host(value)
+            if origin_host and host and host != origin_host:
+                raise ValueError(
+                    f"{name} 的 host 与 LKM_ORIGIN 不一致（换域名漏改）："
+                    f"{name}_host={host!r} origin_host={origin_host!r}"
+                )
+        s3_host = _site_host(self.s3_public_endpoint_url)
+        if origin_host and s3_host and s3_host != origin_host:
+            raise ValueError(
+                "LKM_S3_PUBLIC_ENDPOINT_URL 的 host 必须等于浏览器访问的 host"
+                f"（即 LKM_ORIGIN），否则预签名 URL 报 403 SignatureDoesNotMatch："
+                f"s3_host={s3_host!r} origin_host={origin_host!r}"
+            )
+        # 公网身份必须是 https/wss：明文会让 Secure cookie 与 WebAuthn 整体失效。
+        for name, value, schemes in (
+            ("LKM_ORIGIN", self.origin, ("https",)),
+            ("LKM_GITHUB_REDIRECT_URI", self.github_redirect_uri, ("https",)),
+            ("LKM_FRONTEND_CALLBACK", self.frontend_callback, ("https",)),
+            ("LKM_S3_PUBLIC_ENDPOINT_URL", self.s3_public_endpoint_url, ("https",)),
+            ("LKM_LIVEKIT_PUBLIC_URL", self.livekit_public_url, ("wss",)),
+        ):
+            raw = value.strip()
+            if not raw:
+                continue
+            scheme = raw.split("://", 1)[0].lower() if "://" in raw else ""
+            if scheme not in schemes:
+                raise ValueError(
+                    f"{name} 在生产必须是 {'/'.join(schemes)}：当前 {raw!r}"
+                )
 
     @property
     def message_bus_enabled(self) -> bool:
@@ -706,9 +846,7 @@ def is_test_env() -> bool:
 
 def env_value(name: str, default: str | None = None) -> str | None:
     """读取**动态命名**的环境变量（插件配置等无法预先枚举进 Settings 的键）。
-
-    静态配置仍必须加 ``Settings`` 字段；这里是唯一允许绕过字段声明的通道，避免各插件
-    各自 ``os.environ`` 形成第二事实源。插件键的合法性由 ``registry.plugin_config``
+    静态配置仍必须加 ``Settings`` 字段；插件键的合法性由 ``registry.plugin_config``
     对照 manifest 的 ``config`` 声明校验。
     """
     return os.environ.get(name, default)

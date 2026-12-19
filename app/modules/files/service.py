@@ -14,6 +14,7 @@ from urllib.parse import quote
 
 from fastapi.responses import StreamingResponse
 
+from app.bus.topics import RKEY_FILE_CHANGED
 from app.common import PageData, paginate_offset, paginate_pages, parse_tags
 from app.config import settings
 from app.contracts import CurrentUser
@@ -21,7 +22,6 @@ from app.db.outbox import enqueue_outbox
 from app.db.repo import get_or_raise
 from app.db.repository import DbSession
 from app.err import BizError
-from app.messaging import RKEY_FILE_CHANGED
 from app.modules.files.errors import FileErr
 from app.modules.files.models import FILES_TABLE_PLAN, FileStatus, LibraryFile
 from app.modules.files.processing import is_office, process_upload

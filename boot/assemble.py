@@ -1,10 +1,4 @@
 """进程装配：把 app 侧注册项汇总进 core，并校验端口齐备。
-
-**跨仓库只走网络，不走 import。** 本模块**不再** import ``auth``——auth 域的 9 个
-端口由 service 侧的 HTTP 缝实现提供（``app/ports_http/ports_impl.py``），跨仓能力
-一律经网络调用 auth 的 ``/auth/internal/*``。
-
-幂等：同一进程内重复调用只执行一次（``_assembled``）。测试可在会话级 fixture 调一次。
 """
 
 from __future__ import annotations

@@ -20,9 +20,7 @@ async def search_users(
     return await get("chat_identity").search_users(db, query, limit=limit)
 
 
-async def profiles_by_chat_uids(
-    db: Any, chat_uids: list[str]
-) -> list[dict[str, Any]]:
+async def profiles_by_chat_uids(db: Any, chat_uids: list[str]) -> list[dict[str, Any]]:
     """按聊天 uid 批量取 LKM 展示资料。"""
     return await get("chat_identity").profiles_by_chat_uids(db, chat_uids)
 
@@ -34,9 +32,7 @@ async def profiles_by_user_ids(
     return await get("chat_identity").profiles_by_user_ids(db, user_ids)
 
 
-async def resolve_uids(
-    db: Any, user_ids: list[uuid.UUID]
-) -> dict[uuid.UUID, str]:
+async def resolve_uids(db: Any, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
     """批量账号 id → 裸聊天 uid（没有映射的 id 不出现）。"""
     return await get("chat_identity").resolve_uids(db, user_ids)
 

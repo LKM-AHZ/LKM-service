@@ -165,6 +165,7 @@ async def _fetch_column(
     )
 
     rows = (await db.execute(stmt)).scalars().all()
+    # 连载已收敛进 content_items：板块归属直接就在行上（原为 column_posts → columns.board_id）。
     return [
         FeedItem(
             item_type="column",
@@ -177,7 +178,7 @@ async def _fetch_column(
             or getattr(r, "published", None)
             or r.created_at,
             sort_score=_column_heat(r),
-            board_id=None,
+            board_id=r.board_id,
             url=f"/columns/{r.column_id}/posts/{r.id}",
         )
         for r in rows
@@ -226,7 +227,7 @@ async def _fetch_qa(
             or getattr(r, "published", None)
             or r.created_at,
             sort_score=0.0,
-            board_id=None,
+            board_id=r.board_id,
             url=f"/qa/{r.id}",
         )
         for r in rows
@@ -271,7 +272,7 @@ async def _fetch_project(
             or getattr(r, "published", None)
             or r.created_at,
             sort_score=0.0,
-            board_id=None,
+            board_id=r.board_id,
             url=f"/projects/{r.id}",
         )
         for r in rows
@@ -338,7 +339,13 @@ SOURCES: dict[str, Any] = {
     "blog": _fetch_blog,
 }
 
-# follow 模式参与的源（按关注作者过滤；discussion 额外按关注版块）
+#: 具备板块归属、``board_ids`` 过滤真正生效的源（其余源该形参只是签名对齐）。
+#: article 无板块概念（articles 表无 board_id），blog 的板块过滤在 content 域内单独处理。
+BOARD_AWARE_SOURCES: frozenset[str] = frozenset(
+    {"discussion", "column", "qa", "project"}
+)
+
+# follow 模式参与的源（按关注作者过滤；板块感知源额外按关注版块）
 FOLLOW_SOURCES: list[str] = ["discussion", "column", "qa", "project", "blog"]
 # hot 模式参与的源（全站、不按关注过滤、包含无作者外键的 Article）
 HOT_SOURCES: list[str] = ["discussion", "article", "column", "qa", "project", "blog"]

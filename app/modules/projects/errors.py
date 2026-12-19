@@ -20,6 +20,7 @@ class ProjectErr(ErrCode):
     CANNOT_REMOVE_OWNER = NS_PROJECTS.err(15)
     OWNER_CANNOT_LEAVE = NS_PROJECTS.err(16)
     INVALID_ROLE = NS_PROJECTS.err(17)
+    BOARD_NOT_FOUND = NS_PROJECTS.err(18)
 
 
 register(
@@ -41,6 +42,7 @@ register(
         ProjectErr.CANNOT_REMOVE_OWNER: (409, "不能移除项目负责人"),
         ProjectErr.OWNER_CANNOT_LEAVE: (409, "负责人不能直接退出，请先转让或归档"),
         ProjectErr.INVALID_ROLE: (422, "无效的项目角色"),
+        ProjectErr.BOARD_NOT_FOUND: (404, "板块不存在或不可见"),
     }
 )
 
@@ -52,6 +54,4 @@ register_unique_constraint("uq_project_invites_pending", ProjectErr.DUPLICATE_IN
 register_unique_constraint(
     "uq_project_join_requests_pending", ProjectErr.DUPLICATE_JOIN_REQUEST
 )
-register_unique_constraint(
-    "uq_project_members_active_user", ProjectErr.ALREADY_MEMBER
-)
+register_unique_constraint("uq_project_members_active_user", ProjectErr.ALREADY_MEMBER)

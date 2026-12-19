@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import worker_dlq
+from app.bus import contracts as bus_contracts
 from app.common import ApiResp, ListData
 from app.config import settings
 from app.contracts import CurrentUser
@@ -115,7 +116,7 @@ async def requeue_dlq(
         )
         if not isinstance(payload, dict):
             raise BizError(CommonErr.INVALID_INPUT, "死信 payload 无效")
-        reason = worker_dlq.messaging.permanent_failure_reason(rk, payload)
+        reason = bus_contracts.permanent_failure_reason(rk, payload)
         if reason:
             raise BizError(CommonErr.INVALID_INPUT, f"死信重投事件无效：{reason}")
         raise BizError(CommonErr.CONFLICT, "死信重投状态已变化")

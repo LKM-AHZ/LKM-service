@@ -16,7 +16,10 @@ from typing import Any
 
 from sqlalchemy import func, select
 
-from app import event_contract, lifecycle, messaging, metrics_relay, task_registry
+from app import event_contract, lifecycle, metrics_relay, task_registry
+from app.bus import consumer as bus_consumer
+from app.bus import runtime as bus_runtime
+from app.bus import topics as bus_topics
 from app.db.event_processed import DEFAULT_SCOPE, already_processed, record_processed
 from app.db.session import new_worker_session as new_session
 from app.logging import log_exceptions
@@ -24,20 +27,20 @@ from app.tracing import setup_tracing
 
 logger = logging.getLogger("lkm.worker")
 
-SEND_SUBSCRIPTION = messaging.SUB_SEND.name
-NOTIFY_SUBSCRIPTION = messaging.SUB_NOTIFY.name
-POINTS_REWARD_SUBSCRIPTION = messaging.SUB_POINTS_REWARD.name
-POINTS_STATS_SUBSCRIPTION = messaging.SUB_POINTS_STATS.name
-POINTS_TASKS_SUBSCRIPTION = messaging.SUB_POINTS_TASKS.name
-NOTIFICATION_SUBSCRIPTION = messaging.SUB_NOTIFICATION.name
-USER_INVALIDATE_SUBSCRIPTION = messaging.SUB_USER_INVALIDATE.name
-JOBS_SUBSCRIPTION = messaging.SUB_JOBS.name
-CONTENT_INDEX_SUBSCRIPTION = messaging.SUB_CONTENT_INDEX.name
-AUDIT_SUBSCRIPTION = messaging.SUB_AUDIT.name
-AUDIT_PERMISSION_SUBSCRIPTION = messaging.SUB_AUDIT_PERMISSION.name
+SEND_SUBSCRIPTION = bus_topics.SUB_SEND.name
+NOTIFY_SUBSCRIPTION = bus_topics.SUB_NOTIFY.name
+POINTS_REWARD_SUBSCRIPTION = bus_topics.SUB_POINTS_REWARD.name
+POINTS_STATS_SUBSCRIPTION = bus_topics.SUB_POINTS_STATS.name
+POINTS_TASKS_SUBSCRIPTION = bus_topics.SUB_POINTS_TASKS.name
+NOTIFICATION_SUBSCRIPTION = bus_topics.SUB_NOTIFICATION.name
+USER_INVALIDATE_SUBSCRIPTION = bus_topics.SUB_USER_INVALIDATE.name
+JOBS_SUBSCRIPTION = bus_topics.SUB_JOBS.name
+CONTENT_INDEX_SUBSCRIPTION = bus_topics.SUB_CONTENT_INDEX.name
+AUDIT_SUBSCRIPTION = bus_topics.SUB_AUDIT.name
+AUDIT_PERMISSION_SUBSCRIPTION = bus_topics.SUB_AUDIT_PERMISSION.name
 
 # worker_dlq 消费的死信 topic。
-DLQ = messaging.TOPIC_DLQ
+DLQ = bus_topics.TOPIC_DLQ
 
 #: 可挂载插件订阅的 worker 进程名（对应部署里已存在的进程，插件不新增部署单元）。
 WORKER_NAMES: frozenset[str] = frozenset(
@@ -84,9 +87,9 @@ def register_worker_subscription(worker: str, subscription: str) -> None:
         raise ValueError(
             f"未知 worker {worker!r}；可选：{sorted(WORKER_NAMES)}"
         )
-    if subscription not in messaging.SUBSCRIPTIONS:
+    if subscription not in bus_topics.SUBSCRIPTIONS:
         raise ValueError(
-            f"订阅 {subscription!r} 未登记；请先调用 core.messaging.register_subscription"
+            f"订阅 {subscription!r} 未登记；请先调用 app.bus.topics.register_subscription"
         )
     names = _EXTRA_SUBSCRIPTIONS.setdefault(worker, [])
     if subscription not in names:
@@ -169,7 +172,7 @@ async def _consume(subscription_name: str) -> None:
     handlers = task_registry.handlers_for(subscription_name)
 
     @log_exceptions
-    async def _on_payload(payload: dict[str, Any], meta: messaging.MessageMeta) -> None:
+    async def _on_payload(payload: dict[str, Any], meta: bus_runtime.MessageMeta) -> None:
         # 契约错误负确认；缺少 routing_key 时只校验 fn/args。
         problems = event_contract.payload_violations(
             payload, meta.properties.get("routing_key")
@@ -192,7 +195,7 @@ async def _consume(subscription_name: str) -> None:
             payload, handler, payload.get("args", []), scope=subscription_name
         )
 
-    await messaging.run_subscription(subscription_name, _on_payload)
+    await bus_consumer.run_subscription(subscription_name, _on_payload)
 
 
 async def run_send_worker() -> None:

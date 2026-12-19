@@ -1,6 +1,10 @@
 """Send worker forwards auth messages over the internal HTTP boundary."""
 
-from app.messaging import RKEY_CLEANUP, SUB_JOBS, SUB_SEND
+from app.bus.topics import (
+    RKEY_CLEANUP,
+    SUB_JOBS,
+    SUB_SEND,
+)
 from app.ports_http import auth_http
 from app.task_registry import register_cron_job, register_task
 

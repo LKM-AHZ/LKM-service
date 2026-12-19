@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app import messaging
 from app.bus import consumer
+from app.bus import topics as bus_topics
 from app.bus.drain import finish_delivery
 from app.bus.transports import rabbitmq
 from app.config import settings
@@ -164,7 +164,7 @@ async def test_rabbitmq_closes_channel_only_after_accepted_message_ack(monkeypat
         await handler_done.wait()
 
     task = asyncio.create_task(
-        rabbitmq.run_subscription(messaging.SUB_POINTS_STATS, handler),
+        rabbitmq.run_subscription(bus_topics.SUB_POINTS_STATS, handler),
     )
     try:
         await asyncio.wait_for(entered.wait(), timeout=1)
@@ -203,7 +203,7 @@ def test_pulsar_message_received_after_stop_is_not_dispatched(monkeypatch):
         pytest.fail("must not dispatch a post-stop delivery")
 
     monkeypatch.setattr(consumer, "_handle_message", unexpected_handler)
-    consumer._receive_loop(messaging.SUB_POINTS_STATS, unexpected_handler, None, stop)
+    consumer._receive_loop(bus_topics.SUB_POINTS_STATS, unexpected_handler, None, stop)
     assert rejected == [message]
 
 

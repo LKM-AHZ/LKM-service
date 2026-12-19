@@ -16,8 +16,10 @@ from redis import WatchError
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import event_contract, messaging
+from app import event_contract
 from app import redis as redis_client
+from app.bus import contracts as bus_contracts
+from app.bus import runtime as bus_runtime
 from app.bus.drain import finish_delivery
 from app.config import settings
 from app.db.event_failure import EventFailure
@@ -118,11 +120,11 @@ async def relay_poll(
 
             # 发布时透传 event_id。
             payload = {**msg.payload_json, "event_id": msg.event_id}
-            reason = messaging.permanent_failure_reason(msg.routing_key, payload)
+            reason = bus_contracts.permanent_failure_reason(msg.routing_key, payload)
             if reason is None:
                 try:
                     ok = await asyncio.wait_for(
-                        messaging.publish(msg.routing_key, payload),
+                        bus_runtime.publish(msg.routing_key, payload),
                         timeout=min(
                             settings.pulsar_operation_timeout_s + 5,
                             max(0.1, settings.outbox_lock_ttl_s / 2),
@@ -153,7 +155,7 @@ async def relay_poll(
                 continue
             msg = current
             if reason is not None:
-                problems = messaging.contract_violations(msg.routing_key, payload)
+                problems = bus_contracts.contract_violations(msg.routing_key, payload)
                 if problems:
                     event_contract.record_violation(
                         payload.get("fn"),

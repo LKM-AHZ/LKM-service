@@ -239,10 +239,18 @@ async def backfill_author(
 async def backfill_board(
     db: AsyncSession, follower_id: uuid.UUID, board_id: uuid.UUID, limit: int
 ) -> int:
-    """把版块最近 ``limit`` 条讨论帖补进该关注者的物化 feed（新关注版块时调用）。"""
-    items: list[FeedItem] = await feed_src.SOURCES["discussion"](
-        db, set(), {board_id}, None, None, limit
-    )
+    """把版块最近 ``limit`` 条内容补进该关注者的物化 feed（新关注版块时调用）。
+
+    覆盖全部 :data:`feed_src.BOARD_AWARE_SOURCES`——qa / project / column 接入板块归属后
+    也应随关注板块回填，否则新关注一个板块只能看到讨论帖、其余三类要等下一次 fanout。
+    """
+    items: list[FeedItem] = []
+    for name in feed_src.FOLLOW_SOURCES:
+        if name not in feed_src.BOARD_AWARE_SOURCES:
+            continue
+        items.extend(
+            await feed_src.SOURCES[name](db, set(), {board_id}, None, None, limit)
+        )
     if not items:
         return 0
     values = [

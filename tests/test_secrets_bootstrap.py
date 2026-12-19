@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 
 from app import secrets_bootstrap
 from app.secrets_bootstrap import bootstrap
@@ -194,6 +195,7 @@ def test_main_does_not_start_command_after_required_failure(monkeypatch: Any) ->
     assert secrets_bootstrap.main(["python", "-m", "auth.main"]) == 1
 
 
+@pytest.mark.skipif(os.name == "nt", reason="docker-entrypoint.sh 仅面向 Linux 容器")
 def test_entrypoint_starts_command_through_bootstrap() -> None:
     service_root = Path(__file__).resolve().parents[1]
     entrypoint = service_root / "deploy" / "docker-entrypoint.sh"

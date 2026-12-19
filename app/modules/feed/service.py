@@ -313,19 +313,22 @@ async def _realtime_supplement(
     before_id: uuid.UUID | None,
     limit: int,
 ) -> list[FeedItem]:
-    """补拉大 V 作者及关注版块的讨论帖，供物化页合并去重。"""
+    """补拉大 V 作者及关注版块的内容，供物化页合并去重。
+
+    板块过滤对 :data:`feed_src.BOARD_AWARE_SOURCES` 里的每个源都生效（原先只有
+    discussion 传非 None 的 ``board_ids``，其余源接了形参却从不使用）。
+    """
     items: list[FeedItem] = []
     for name in feed_src.FOLLOW_SOURCES:
-        if name != "discussion" and not author_ids:
-            continue
-        if name == "discussion" and not author_ids and not board_ids:
+        board_aware = name in feed_src.BOARD_AWARE_SOURCES
+        if not author_ids and not (board_aware and board_ids):
             continue
         fetch = feed_src.SOURCES[name]
         items.extend(
             await fetch(
                 db,
                 author_ids,
-                board_ids if name == "discussion" else None,
+                board_ids if board_aware else None,
                 before_time,
                 before_id,
                 limit,
@@ -369,7 +372,11 @@ async def _realtime_timeline(
         for name in source_names:
             fetch = feed_src.SOURCES[name]
             a_ids = following_ids if mode == "follow" else None
-            b_ids = board_ids if mode == "follow" and name == "discussion" else None
+            b_ids = (
+                board_ids
+                if mode == "follow" and name in feed_src.BOARD_AWARE_SOURCES
+                else None
+            )
             items.extend(await fetch(db, a_ids, b_ids, scan_time, scan_id, size))
         return items
 

@@ -27,9 +27,7 @@ async def get_user_snapshot_by_username(
     db: AsyncSession, *, username: str
 ) -> UserSnapshot | None:
     """按用户名取单个用户快照（auth 域权威；无该用户返回 None）。"""
-    return await get("snapshot").get_user_snapshot_by_username(
-        db, username=username
-    )
+    return await get("snapshot").get_user_snapshot_by_username(db, username=username)
 
 
 async def get_user_snapshot_batch(

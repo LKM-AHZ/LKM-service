@@ -1,6 +1,7 @@
 """worker 订阅配置测试：订阅拓扑、points 三订阅扇出、handler 注册。"""
 
-from app import messaging, task_registry, worker
+from app import task_registry, worker
+from app.bus import topics as bus_topics
 
 
 def test_subscription_constants() -> None:
@@ -11,14 +12,14 @@ def test_subscription_constants() -> None:
     assert worker.POINTS_TASKS_SUBSCRIPTION == "points-tasks"
     assert worker.USER_INVALIDATE_SUBSCRIPTION == "user-invalidate"
     assert worker.JOBS_SUBSCRIPTION == "jobs"
-    assert worker.DLQ == messaging.TOPIC_DLQ
+    assert worker.DLQ == bus_topics.TOPIC_DLQ
 
 
 def test_points_three_subscriptions_share_one_topic() -> None:
     subs = [
-        messaging.SUB_POINTS_REWARD,
-        messaging.SUB_POINTS_STATS,
-        messaging.SUB_POINTS_TASKS,
+        bus_topics.SUB_POINTS_REWARD,
+        bus_topics.SUB_POINTS_STATS,
+        bus_topics.SUB_POINTS_TASKS,
     ]
     assert len({s.topic for s in subs}) == 1
     assert {s.name for s in subs} == {"points-reward", "points-stats", "points-tasks"}
@@ -26,55 +27,55 @@ def test_points_three_subscriptions_share_one_topic() -> None:
 
 def test_routing_key_topic_map_covers_all_events() -> None:
     expected = {
-        messaging.RKEY_SEND_CODE,
-        messaging.RKEY_SEND_MAGIC,
-        messaging.RKEY_NOTIFY,
-        messaging.RKEY_POINTS,
-        messaging.RKEY_USER_UPDATED,
-        messaging.RKEY_USER_BANNED,
-        messaging.RKEY_USER_SESSION_REVOKE,
-        messaging.RKEY_CLEANUP,
-        messaging.RKEY_RECONCILE,
-        messaging.RKEY_ANALYTICS,
-        messaging.RKEY_OPS_DAILY,
-        messaging.RKEY_BLOOM_SEED,  # §5.6 user id 白名单位图预热
-        messaging.RKEY_CONTENT_PUBLISHED,
-        messaging.RKEY_CONTENT_UPDATED,
-        messaging.RKEY_CONTENT_DELETED,
-        messaging.RKEY_FILE_CHANGED,
-        messaging.RKEY_AUDIT_LOGIN_FAIL,
-        messaging.RKEY_AUDIT_PERMISSION_CHANGE,
-        messaging.RKEY_REVIEW_DIGEST,
-        messaging.RKEY_CHAT_REALTIME,
-        messaging.RKEY_CHAT_PUSH,
+        bus_topics.RKEY_SEND_CODE,
+        bus_topics.RKEY_SEND_MAGIC,
+        bus_topics.RKEY_NOTIFY,
+        bus_topics.RKEY_POINTS,
+        bus_topics.RKEY_USER_UPDATED,
+        bus_topics.RKEY_USER_BANNED,
+        bus_topics.RKEY_USER_SESSION_REVOKE,
+        bus_topics.RKEY_CLEANUP,
+        bus_topics.RKEY_RECONCILE,
+        bus_topics.RKEY_ANALYTICS,
+        bus_topics.RKEY_OPS_DAILY,
+        bus_topics.RKEY_BLOOM_SEED,  # §5.6 user id 白名单位图预热
+        bus_topics.RKEY_CONTENT_PUBLISHED,
+        bus_topics.RKEY_CONTENT_UPDATED,
+        bus_topics.RKEY_CONTENT_DELETED,
+        bus_topics.RKEY_FILE_CHANGED,
+        bus_topics.RKEY_AUDIT_LOGIN_FAIL,
+        bus_topics.RKEY_AUDIT_PERMISSION_CHANGE,
+        bus_topics.RKEY_REVIEW_DIGEST,
+        bus_topics.RKEY_CHAT_REALTIME,
+        bus_topics.RKEY_CHAT_PUSH,
     }
-    assert set(messaging.ROUTING_KEY_TOPICS) == expected
+    assert set(bus_topics.ROUTING_KEY_TOPICS) == expected
 
 
 def test_subscription_definitions() -> None:
     """订阅定义（唯一源 messaging.SUBSCRIPTIONS）：名 → 关注 routing_key。"""
-    topo = {s.name: list(s.routing_keys) for s in messaging.SUBSCRIPTIONS.values()}
-    assert topo["send"] == [messaging.RKEY_SEND_CODE, messaging.RKEY_SEND_MAGIC]
-    assert messaging.RKEY_NOTIFY in topo["notify"]
-    assert messaging.RKEY_CLEANUP in topo["jobs"]
-    assert messaging.RKEY_RECONCILE in topo["jobs"]
+    topo = {s.name: list(s.routing_keys) for s in bus_topics.SUBSCRIPTIONS.values()}
+    assert topo["send"] == [bus_topics.RKEY_SEND_CODE, bus_topics.RKEY_SEND_MAGIC]
+    assert bus_topics.RKEY_NOTIFY in topo["notify"]
+    assert bus_topics.RKEY_CLEANUP in topo["jobs"]
+    assert bus_topics.RKEY_RECONCILE in topo["jobs"]
     assert set(topo) >= {"points-reward", "points-stats", "points-tasks"}
     # user.* 三事件归 user-invalidate 订阅
     ui = set(topo["user-invalidate"])
     assert {
-        messaging.RKEY_USER_UPDATED,
-        messaging.RKEY_USER_BANNED,
-        messaging.RKEY_USER_SESSION_REVOKE,
+        bus_topics.RKEY_USER_UPDATED,
+        bus_topics.RKEY_USER_BANNED,
+        bus_topics.RKEY_USER_SESSION_REVOKE,
     } <= ui
     # content.* 三事件归 content-index 订阅（外部检索索引增量同步，B1）
     assert {
-        messaging.RKEY_CONTENT_PUBLISHED,
-        messaging.RKEY_CONTENT_UPDATED,
-        messaging.RKEY_CONTENT_DELETED,
+        bus_topics.RKEY_CONTENT_PUBLISHED,
+        bus_topics.RKEY_CONTENT_UPDATED,
+        bus_topics.RKEY_CONTENT_DELETED,
     } <= set(topo["content-index"])
     # §5.2 audit.* 家族：每种审计语义一个 topic + 一个订阅
-    assert topo["audit"] == [messaging.RKEY_AUDIT_LOGIN_FAIL]
-    assert topo["audit-permission"] == [messaging.RKEY_AUDIT_PERMISSION_CHANGE]
+    assert topo["audit"] == [bus_topics.RKEY_AUDIT_LOGIN_FAIL]
+    assert topo["audit-permission"] == [bus_topics.RKEY_AUDIT_PERMISSION_CHANGE]
 
 
 def test_registry_handlers_registered() -> None:

@@ -81,9 +81,7 @@ async def list_devices(
     )
 
 
-async def revoke_session(
-    db: AsyncSession, user_id: uuid.UUID, session_id: str
-) -> bool:
+async def revoke_session(db: AsyncSession, user_id: uuid.UUID, session_id: str) -> bool:
     return await get("auth_sessions").revoke_session(db, user_id, session_id)
 
 
@@ -99,9 +97,7 @@ async def revoke_other_sessions(
     )
 
 
-async def revoke_device(
-    db: AsyncSession, user_id: uuid.UUID, device_id: str
-) -> int:
+async def revoke_device(db: AsyncSession, user_id: uuid.UUID, device_id: str) -> int:
     """撤销一台设备名下的全部会话，返回撤销条数。"""
     return await get("auth_sessions").revoke_device(db, user_id, device_id)
 

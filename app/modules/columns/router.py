@@ -79,7 +79,6 @@ async def columns_status() -> ModuleStatus:
         status="implemented",
         responsibility="Handle column applications, approved columns, and column posts.",
         next_steps=[
-            "连载与统一内容表的数据收敛",
             "扩展专栏检索能力",
         ],
     )

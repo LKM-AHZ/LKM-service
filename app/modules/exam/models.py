@@ -38,6 +38,10 @@ class Exam(UUIDPrimaryKeyMixin, Base):
     type: Mapped[str] = mapped_column(
         String(20), nullable=False, default="exam"
     )  # exam | competition | practice
+    # 板块归属（可空 = 尚未归属）；竞赛挂板块用。跨模块只存裸 uuid + 字符串外键。
+    board_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("boards.id"), nullable=True, index=True
+    )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     subject: Mapped[str] = mapped_column(String(50), nullable=False, default="")
     difficulty: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
@@ -93,9 +97,7 @@ class ExamQuestionGroup(SoftDeleteMixin, UUIDPrimaryKeyMixin, Base):
     key: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    config: Mapped[dict[str, Any]] = mapped_column(
-        JSONB, nullable=False, default=dict
-    )
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )
@@ -231,9 +233,7 @@ class ExamAttemptAnswer(UUIDPrimaryKeyMixin, Base):
         Uuid, ForeignKey("exam_attempts.id"), nullable=False, index=True
     )
     question_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
-    value: Mapped[dict[str, Any]] = mapped_column(
-        JSONB, nullable=False, default=dict
-    )
+    value: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     is_correct: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     awarded_points: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
     review_note: Mapped[str | None] = mapped_column(Text, nullable=True)

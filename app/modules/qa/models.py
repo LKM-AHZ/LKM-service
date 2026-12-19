@@ -43,6 +43,11 @@ class QAQuestion(UUIDPrimaryKeyMixin, Base):
     author_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, nullable=False
     )  # S5: auth user_id
+    # 板块归属（可空 = 尚未归属）。跨模块只存裸 uuid：qa 不 import content 的 Board，
+    # 可见性校验走 ``ports.content.visible_board_exists``。
+    board_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("boards.id"), nullable=True, index=True
+    )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     situation: Mapped[str] = mapped_column(Text, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)

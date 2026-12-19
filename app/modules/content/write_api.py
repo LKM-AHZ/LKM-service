@@ -8,16 +8,21 @@ qa 类产出指标、bump content 集合版本）。
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cache import bump_collection_version
+from app.db.base import now_iso
+from app.err import BizError
 from app.metrics import post_created_total
 from app.modules.content.counters import bump_content_counter
 from app.modules.content.errors import ContentErr
 from app.modules.content.events import enqueue_content_event
 from app.modules.content.models import ContentItem
+from app.modules.content.read_api import column_post_view
 from app.modules.content.repository import BoardRepository, ContentItemRepository
+from app.ports import columns as columns_port
 
 
 async def _ensure_qa_board(db: AsyncSession) -> uuid.UUID:
@@ -38,12 +43,17 @@ async def publish_qa_item(
     title: str,
     content: str,
     excerpt: str,
+    board_id: uuid.UUID | None = None,
 ) -> None:
-    """QA 提问同步为论坛可见条目（content_items，content_type='qa'）。"""
-    board_id = await _ensure_qa_board(db)
+    """QA 提问同步为论坛可见条目（content_items，content_type='qa'）。
+
+    ``board_id`` 由提问自带（板块归属）；为空时回落历史行为——挂到自动创建的 ``qa`` 板块，
+    保证存量调用方与未归属板块的提问仍能在论坛看到。
+    """
+    resolved_board_id = board_id if board_id is not None else await _ensure_qa_board(db)
     item = ContentItem(
         content_type="qa",
-        board_id=board_id,
+        board_id=resolved_board_id,
         author_id=author_id,
         qa_question_id=question_id,
         title=title,
@@ -60,14 +70,64 @@ async def publish_qa_item(
     await bump_collection_version("content")
 
 
+async def _ensure_column_board(db: AsyncSession) -> uuid.UUID:
+    """未挂板块专栏的连载兜底板块（``content_items.board_id`` NOT NULL）。"""
+    return await BoardRepository(db).ensure_by_slug(
+        "columns", title="专栏", description="专栏连载"
+    )
+
+
+async def create_column_post(
+    db: AsyncSession,
+    *,
+    column_id: uuid.UUID,
+    author_id: uuid.UUID,
+    title: str,
+    summary: str | None,
+    content: str,
+    cover_image: str | None = None,
+) -> dict[str, Any]:
+    """发布专栏连载：落统一内容表（``content_type='column_post'``）并返回投影。
+
+    专栏连载的唯一权威存储；``board_id`` 取专栏归属板块，未挂板块回落 ``columns``
+    兜底板块。与 ``create_item`` 一样执行板块发言准入（板块存在/禁言/认证/日限发）。
+    """
+    from app.modules.content.service import _excerpt_of, check_post_allowed
+
+    if not await columns_port.column_exists(db, column_id):
+        raise BizError(ContentErr.COLUMN_NOT_FOUND)
+    board_id = await columns_port.column_board_id(db, column_id)
+    if board_id is None:
+        board_id = await _ensure_column_board(db)
+    await check_post_allowed(db, board_id, author_id)
+
+    item = ContentItem(
+        content_type="column_post",
+        board_id=board_id,
+        author_id=author_id,
+        column_id=column_id,
+        title=title,
+        excerpt=_excerpt_of(content),
+        content=content,
+        summary=summary,
+        cover=cover_image,
+        tags="[]",
+        status="published",
+        published_at=now_iso(),
+    )
+    await ContentItemRepository(db).add(item)
+    await enqueue_content_event(db, item)
+    await bump_collection_version("content")
+    post_created_total.labels("column_post").inc()
+    return column_post_view(item)
+
+
 async def require_content_item(db: AsyncSession, item_id: uuid.UUID) -> None:
     """断言内容项存在且未软删（评论读写前的前置检查）。"""
     await ContentItemRepository(db).get_or_raise(item_id, ContentErr.CONTENT_NOT_FOUND)
 
 
-async def lock_content_item(
-    db: AsyncSession, item_id: uuid.UUID
-) -> uuid.UUID | None:
+async def lock_content_item(db: AsyncSession, item_id: uuid.UUID) -> uuid.UUID | None:
     """锁住内容项行并断言存在，返回作者 id（无作者为 ``None``）。"""
     return await ContentItemRepository(db).lock_active(item_id)
 

@@ -35,6 +35,10 @@ class Project(UUIDPrimaryKeyMixin, Base):
     applicant_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, nullable=False
     )  # S5: auth user_id
+    # 板块归属（可空 = 尚未归属）。跨模块只存裸 uuid + 字符串外键，不 import content。
+    board_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("boards.id"), nullable=True, index=True
+    )
     is_incubated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # ———————— 项目广场展示字段（后端扩充，供 GET /projects 展示） ————————
     type: Mapped[str] = mapped_column(
@@ -96,6 +100,10 @@ class ProjectApplication(UUIDPrimaryKeyMixin, Base):
     applicant_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, nullable=False
     )  # S5: auth user_id
+    # 申请阶段选定的板块；审核通过时原样落到 Project.board_id。
+    board_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("boards.id"), nullable=True, index=True
+    )
     title: Mapped[str] = mapped_column(String(100), nullable=False)
     summary: Mapped[str] = mapped_column(String(300), nullable=False)
     description: Mapped[str] = mapped_column(String(500), nullable=False)

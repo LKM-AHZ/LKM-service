@@ -14,6 +14,8 @@ class QuestionCreate(BaseModel):
     situation: str = Field(..., min_length=1, max_length=5000)
     content: str = Field(..., min_length=1, max_length=20000)
     category: Literal["help", "volunteer"] = "help"
+    # 板块归属（可空 = 不挂板块）。可见性由 service 经 content 端口校验。
+    board_id: uuid.UUID | None = None
     bounty_people: int = Field(default=1, ge=1, le=10)
     bounty_per_person: int = Field(default=0, ge=0, le=MAX_BOUNTY_POINTS)
     bounty_days: int = Field(default=7, ge=7, le=90)
@@ -41,6 +43,7 @@ class QuestionOut(BaseModel):
     title: str
     situation: str
     content: str
+    board_id: uuid.UUID | None = None
     bounty_people: int
     bounty_per_person: int
     bounty_total: int

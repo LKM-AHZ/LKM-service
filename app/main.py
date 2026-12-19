@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from starlette.responses import Response
 from strawberry.fastapi import BaseContext
 
-from app import clickhouse, lifecycle, messaging, user_cache_events
+from app import clickhouse, lifecycle, user_cache_events
 from app import logging as logger
 from app import redis as redis_client
 from app.api.graphql import (
@@ -23,6 +23,7 @@ from app.api.graphql import (
 )
 from app.api.router import api_router
 from app.apm import init_sentry
+from app.bus import runtime as bus_runtime
 from app.config import settings
 from app.contracts import CurrentUser
 from app.db.init_db import init_db
@@ -146,7 +147,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         await _shutdown_step("verify_key_refresh", stop_verify_key_refresh)
         await _shutdown_step("pulsar_lag", stop_lag_reporter)
         await _shutdown_step("metrics_relay", stop_metrics_relay_reporter)
-        await _shutdown_step("messaging", messaging.shutdown)
+        await _shutdown_step("messaging", bus_runtime.shutdown)
         # 收尾 ClickHouse 客户端（若 admin 查询曾建连；未启用则 no-op）
         await _shutdown_step("clickhouse", clickhouse.close)
         await _shutdown_step("redis", redis_client.close_redis)

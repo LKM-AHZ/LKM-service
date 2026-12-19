@@ -1,6 +1,6 @@
 [project]
 name = "backend"
-version = "0.1.4"
+version = "0.1.5"
 description = "理科迷社区后端服务"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -192,7 +192,6 @@ source_modules = [
     "app.lifecycle",
     "app.local_cache",
     "app.logging",
-    "app.messaging",
     "app.metrics",
     "app.http_metrics",
     "app.metrics_relay",

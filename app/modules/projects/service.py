@@ -44,6 +44,7 @@ from app.modules.projects.schemas import (
     ReviewJoinRequestRequest,
     ReviewProjectApplicationRequest,
 )
+from app.ports import content as content_port
 from app.ports import notification as notification_port
 from app.ports.audit import record_audit
 from app.ports.snapshot import get_user_display_names as _applicant_names
@@ -74,6 +75,7 @@ def _app_to_schema(a: ProjectApplication) -> ProjectApplicationOut:
         summary=a.summary,
         description=a.description,
         status=a.status,
+        board_id=a.board_id,
         member_claims=json.loads(a.member_claims or "[]"),
         reviewer_id=a.reviewer_id,
         review_note=a.review_note,
@@ -207,6 +209,11 @@ async def submit_application(
     db: DbSession, applicant_id: uuid.UUID, info: ProjectApplicationCreate
 ) -> ProjectApplicationOut:
     title = info.title.strip()
+    # 板块可见性先校验：挂到停用/私有板块的申请审核通过后也进不了广场，早拒。
+    if info.board_id is not None and not await content_port.visible_board_exists(
+        db, info.board_id
+    ):
+        raise BizError(ProjectErr.BOARD_NOT_FOUND)
     if await ProjectApplicationRepository(db).pending_duplicate_exists(
         applicant_id=applicant_id, title=title
     ):
@@ -220,6 +227,7 @@ async def submit_application(
                 title=title,
                 summary=info.summary,
                 description=info.description,
+                board_id=info.board_id,
                 member_claims=json.dumps(
                     [m.model_dump(mode="json") for m in info.member_claims],
                     ensure_ascii=False,
@@ -268,6 +276,11 @@ async def review_application(
             db,
             {uuid.UUID(c["user_id"]) for c in claims if c.get("user_id")},
         )
+        # 申请提交后板块可能已停用/转私有：通过前再核一次，保持「项目归属板块可见」不变式。
+        if app_.board_id is not None and not await content_port.visible_board_exists(
+            db, app_.board_id
+        ):
+            raise BizError(ProjectErr.BOARD_NOT_FOUND)
     else:
         claims = []
 
@@ -293,6 +306,7 @@ async def review_application(
             title=app_.title,
             summary=app_.summary,
             description=app_.description,
+            board_id=app_.board_id,
             is_incubated=True,
             status="active",
         )
@@ -362,8 +376,10 @@ async def _apply_incubation(db: DbSession, applicant_id: uuid.UUID) -> None:
 
 
 # ———————— 读 ————————
-async def list_projects(db: DbSession) -> list[ProjectOut]:
-    rows = await ProjectRepository(db).list_active_with_members()
+async def list_projects(
+    db: DbSession, board_id: uuid.UUID | None = None
+) -> list[ProjectOut]:
+    rows = await ProjectRepository(db).list_active_with_members(board_id=board_id)
     names = await _applicant_names(db, [p.applicant_id for p in rows])
     return [
         _project_to_schema(p, applicant_name=names.get(p.applicant_id, ""))
@@ -424,10 +440,17 @@ async def update_project(
     await _require_project_role(db, project_id, actor_id, "manager")
     project = await get_project(db, project_id)
     data = body.model_dump(exclude_unset=True)
+    new_board_id = data.get("board_id")
+    if new_board_id is not None and not await content_port.visible_board_exists(
+        db, new_board_id
+    ):
+        raise BizError(ProjectErr.BOARD_NOT_FOUND)
     if data:
         await ProjectRepository(db).update(project, **data)
     names = await _applicant_names(db, [project.applicant_id])
-    return _project_to_schema(project, applicant_name=names.get(project.applicant_id, ""))
+    return _project_to_schema(
+        project, applicant_name=names.get(project.applicant_id, "")
+    )
 
 
 # ———————— 成员治理 ————————
@@ -547,16 +570,12 @@ async def list_project_invites(
     return [ProjectInviteOut.model_validate(i) for i in rows]
 
 
-async def list_my_invites(
-    db: DbSession, user_id: uuid.UUID
-) -> list[ProjectInviteOut]:
+async def list_my_invites(db: DbSession, user_id: uuid.UUID) -> list[ProjectInviteOut]:
     rows = await ProjectInviteRepository(db).list_for_user(user_id)
     return [ProjectInviteOut.model_validate(i) for i in rows]
 
 
-async def _get_invite_or_raise(
-    db: DbSession, invite_id: uuid.UUID
-) -> ProjectInvite:
+async def _get_invite_or_raise(db: DbSession, invite_id: uuid.UUID) -> ProjectInvite:
     invite = await ProjectInviteRepository(db).get(invite_id)
     if invite is None:
         raise BizError(ProjectErr.INVITE_NOT_FOUND)
@@ -673,9 +692,7 @@ async def review_join_request(
     request = await ProjectJoinRequestRepository(db).get(request_id)
     if request is None:
         raise BizError(ProjectErr.JOIN_REQUEST_NOT_FOUND)
-    await _require_project_role(
-        db, request.project_id, reviewer_id, "manager"
-    )
+    await _require_project_role(db, request.project_id, reviewer_id, "manager")
     if request.status != "pending":
         raise BizError(ProjectErr.JOIN_REQUEST_ALREADY_REVIEWED)
     status = "approved" if body.approve else "rejected"

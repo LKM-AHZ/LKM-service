@@ -33,8 +33,10 @@ from app.modules.content.boards.service import (
     create_board_ex,
     get_board_ex,
     get_board_features,
+    get_visible_board,
     list_board_applications,
     list_my_board_applications,
+    list_visible_boards,
     review_application,
     submit_application,
     unban_user,
@@ -62,7 +64,7 @@ def _status() -> ModuleStatus:
         next_steps=[
             "前端板块页接线（forum/column 改用 boardId）",
             "积分/通知联动（阶段4）",
-            "竞赛/QA/项目挂板块（后端未建）",
+            "板块聚合页（按 board_id 拉 qa/projects/exam 内容）",
         ],
     )
 
@@ -216,3 +218,30 @@ async def unban(
     board = await get_board_ex(db, board_id)
     await unban_user(db, board, cur.id, target_user_id, is_admin=delegated)
     return {"ok": True}
+
+
+# ———————— 公开读（匿名可访问） ————————
+# 刻意声明在所有字面量路径（/status、/applications、/applications/me）**之后**：
+# FastAPI 按声明顺序匹配，`GET /{board_id}` 若提前会把这些字面量路径当成 uuid 吞掉。
+
+
+@router.get("", response_model=ApiResp[list[BoardOut]])
+@respond
+async def public_list_boards(
+    db: AsyncSession = Depends(get_read_session),
+) -> list[BoardOut]:
+    """公开板块列表（板块广场）：仅在用且公开的板块，按 id 升序。
+
+    与 GraphQL ``boards`` 字段的全量口径不同——那里含停用与私有板块，供管理端使用。
+    """
+    return await list_visible_boards(db)
+
+
+@router.get("/{board_id}", response_model=ApiResp[BoardOut])
+@respond
+async def public_get_board(
+    board_id: uuid.UUID,
+    db: AsyncSession = Depends(get_read_session),
+) -> BoardOut:
+    """公开板块详情；不存在或不可见统一 404（不泄露「该 id 存在但你看不见」）。"""
+    return await get_visible_board(db, board_id)

@@ -62,6 +62,7 @@ async def qa_list(
     category: Literal["help", "volunteer"] | None = Query(default=None),
     sort: Literal["newest", "bounty"] = Query(default="newest"),
     author_id: uuid.UUID | None = Query(default=None),
+    board_id: uuid.UUID | None = Query(default=None),
     pag: PaginateParams = Depends(PaginateDep()),
     db: AsyncSession = Depends(get_read_session),
 ) -> PageData[QuestionOut]:
@@ -72,6 +73,7 @@ async def qa_list(
         category=category,
         sort=sort,
         author_id=author_id,
+        board_id=board_id,
     )
 
 

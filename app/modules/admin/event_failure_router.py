@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import messaging
+from app.bus import contracts as bus_contracts
 from app.common import ApiResp, ListData
 from app.config import settings
 from app.contracts import CurrentUser
@@ -119,7 +119,7 @@ async def replay_event_failure(
         payload = (
             row.payload_json if body is None or body.payload is None else body.payload
         )
-        reason = messaging.permanent_failure_reason(
+        reason = bus_contracts.permanent_failure_reason(
             rk, {**payload, "event_id": row.event_id}
         )
         if reason:

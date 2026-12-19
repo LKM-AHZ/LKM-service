@@ -3,10 +3,6 @@
 
 每个订阅一个 daemon 线程跑 ``receive``，消息经 ``asyncio.run_coroutine_threadsafe``
 桥回主事件循环执行 async handler；成功 ack、异常负确认（触发 redelivery / 死信）。
-
-``_create_consumer_sync`` / ``_handle_message`` / ``_CONSUMER_RETRY_S`` 是测试的注入点，
-保持模块级定义以便 monkeypatch；对 runtime 持有的连接状态一律**经模块属性**访问
-（``runtime._client`` 等），否则 patch 不会生效。
 """
 
 from __future__ import annotations

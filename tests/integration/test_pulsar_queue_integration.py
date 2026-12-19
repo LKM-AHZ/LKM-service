@@ -15,7 +15,9 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from app import messaging
+from app.bus import runtime as bus_runtime
+from app.bus import schema as bus_schema
+from app.bus import topics as bus_topics
 from app.config import settings
 
 pytestmark = pytest.mark.integration
@@ -34,10 +36,10 @@ async def _messaging_on(
     pulsar_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[None]:
     """指向真实 broker 并复位客户端单例（避免复用旧 url 的缓存 client）。"""
-    await messaging.close()
+    await bus_runtime.close()
     monkeypatch.setattr(settings, "pulsar_url", pulsar_url)
     yield
-    await messaging.close()
+    await bus_runtime.close()
 
 
 async def test_publish_then_consume(_messaging_on: None, pulsar_url: str) -> None:
@@ -47,13 +49,13 @@ async def test_publish_then_consume(_messaging_on: None, pulsar_url: str) -> Non
     client = pulsar.Client(pulsar_url)
     sub = f"it-{uuid.uuid4().hex[:8]}"
     consumer = client.subscribe(
-        messaging.TOPIC_NOTIFY,
+        bus_topics.TOPIC_NOTIFY,
         sub,
-        schema=messaging.make_event_schema(messaging.TOPIC_NOTIFY),
+        schema=bus_schema.make_event_schema(bus_topics.TOPIC_NOTIFY),
     )
     try:
-        ok = await messaging.publish(
-            messaging.RKEY_NOTIFY, {"fn": "notify_upload", "args": ["it-upload"]}
+        ok = await bus_runtime.publish(
+            bus_topics.RKEY_NOTIFY, {"fn": "notify_upload", "args": ["it-upload"]}
         )
         assert ok is True
         msg = await asyncio.to_thread(consumer.receive, 15000)
@@ -74,9 +76,9 @@ async def test_points_fanout_three_subscriptions(
     names = ["points-reward", "points-stats", "points-tasks"]
     consumers = [
         client.subscribe(
-            messaging.TOPIC_POINTS,
+            bus_topics.TOPIC_POINTS,
             f"it-{n}-{uuid.uuid4().hex[:8]}",
-            schema=messaging.make_event_schema(messaging.TOPIC_POINTS),
+            schema=bus_schema.make_event_schema(bus_topics.TOPIC_POINTS),
         )
         for n in names
     ]
@@ -87,8 +89,8 @@ async def test_points_fanout_three_subscriptions(
     user_id = uuid.uuid4()
     args = [str(user_id), "post", "it:p1"]
     try:
-        ok = await messaging.publish(
-            messaging.RKEY_POINTS,
+        ok = await bus_runtime.publish(
+            bus_topics.RKEY_POINTS,
             {"fn": "apply_point_event", "args": args},
         )
         assert ok is True

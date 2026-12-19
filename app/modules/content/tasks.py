@@ -14,9 +14,13 @@ pending 也加进去，则「明细已提交 + pending 未 flush」会双计。
 
 import logging
 
+from app.bus.topics import (
+    RKEY_CLEANUP,
+    RKEY_RECONCILE,
+    SUB_JOBS,
+)
 from app.config import settings
 from app.db.session import new_worker_session as new_session
-from app.messaging import RKEY_CLEANUP, RKEY_RECONCILE, SUB_JOBS
 from app.task_registry import register_cron_job, register_task
 
 logger = logging.getLogger(__name__)

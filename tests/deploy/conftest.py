@@ -91,6 +91,16 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     here = Path(__file__).resolve().parent
     require = os.environ.get(REQUIRE_ENV) == "1"
 
+    if os.name == "nt":
+        for item in items:
+            if here in item.path.resolve().parents:
+                item.add_marker(
+                    pytest.mark.skip(
+                        reason="部署资产仅面向 Linux，Windows 本地跳过部署契约测试"
+                    )
+                )
+        return
+
     for item in items:
         if here not in item.path.resolve().parents:
             continue

@@ -57,6 +57,30 @@ def _blog_conditions(
     return conditions
 
 
+def _column_post_conditions(
+    author_ids: set[uuid.UUID] | None, board_ids: set[uuid.UUID] | None
+) -> list[Any]:
+    """专栏连载源（原 columns 域独立表，已收敛进 content_items）。
+
+    可见性口径与 discussion 一致：已发布 + 未软删 + 所属板块公开可见；follow 模式按
+    「关注作者 OR 关注板块」并集过滤。
+    """
+    conditions: list[Any] = [
+        ContentItem.content_type == "column_post",
+        ContentItem.status == ContentStatus.PUBLISHED,
+        ContentItem.deleted_at.is_(None),
+        ContentItem.board_id.in_(
+            select(Board.id).where(Board.is_public.is_(True), Board.status == "active")
+        ),
+    ]
+    if author_ids is not None:
+        author_cond = ContentItem.author_id.in_(author_ids)
+        if board_ids:
+            author_cond = author_cond | ContentItem.board_id.in_(board_ids)
+        conditions.append(author_cond)
+    return conditions
+
+
 def _article_conditions(
     author_ids: set[uuid.UUID] | None, board_ids: set[uuid.UUID] | None
 ) -> list[Any]:
@@ -66,6 +90,7 @@ def _article_conditions(
 #: kind → (模型, 条件构造函数)。feed 的 SOURCES 键与此一一对应。
 _SOURCES: dict[str, tuple[Any, Any]] = {
     "discussion": (ContentItem, _discussion_conditions),
+    "column": (ContentItem, _column_post_conditions),
     "blog": (ContentItem, _blog_conditions),
     "article": (Article, _article_conditions),
 }

@@ -4,9 +4,8 @@ import json
 
 from sqlalchemy import select
 
-from app.bus.topics import RKEY_CLEANUP, SUB_CHAT, SUB_CHAT_PUSH
+from app.bus.topics import RKEY_CLEANUP, SUB_CHAT, SUB_CHAT_PUSH, SUB_JOBS
 from app.db.session import new_worker_session
-from app.messaging import SUB_JOBS
 from app.modules.chat.models import ChatMember, ChatMessage
 from app.modules.chat.realtime import broadcast, ensure_unsubscribed, publish
 from app.task_registry import register_cron_job, register_task

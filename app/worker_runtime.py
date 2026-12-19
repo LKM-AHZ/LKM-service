@@ -7,8 +7,9 @@ import logging
 import signal
 from collections.abc import Awaitable, Callable
 
-from app import clickhouse, lifecycle, messaging, metrics_relay
+from app import clickhouse, lifecycle, metrics_relay
 from app import redis as redis_client
+from app.bus import runtime as bus_runtime
 from app.db.session import dispose_engine
 from app.logging import setup_logging
 from app.tracing import shutdown_tracing
@@ -21,7 +22,7 @@ async def _cleanup() -> None:
     for name, close in (
         ("plugins", lifecycle.run_shutdown),
         ("metrics", metrics_relay.stop_publisher),
-        ("messaging", messaging.shutdown),
+        ("messaging", bus_runtime.shutdown),
         ("clickhouse", clickhouse.close),
         ("redis", redis_client.close_redis),
         ("database", dispose_engine),

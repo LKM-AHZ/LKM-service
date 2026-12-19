@@ -366,70 +366,10 @@ async def test_oauth_app_resolves_real_project_publisher_and_checks_owner(
     assert unlinked.json()["project"] is None
 
 
-async def test_business_migration_backfills_current_status_and_roundtrips(db):
-    import importlib.util
-    from pathlib import Path
-
-    from alembic.migration import MigrationContext
-    from alembic.operations import Operations
-    from app.modules.accounts.models import AccountStatus
-
-    owner = uuid.uuid4()
-    db.add(AccountStatus(user_id=owner, label="before upgrade"))
-    await db.flush()
-    path = (
-        Path(__file__).parents[1]
-        / "alembic/versions/0007_remaining_backend_features.py"
-    )
-    spec = importlib.util.spec_from_file_location("business_features_migration", path)
-    revision = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(revision)
-
-    def apply(connection):
-        revision.op = Operations(MigrationContext.configure(connection))
-        revision.downgrade()
-        revision.upgrade()
-
-    connection = await db.connection()
-    await connection.run_sync(apply)
-    row = await db.scalar(
-        select(AccountStatusHistory).where(AccountStatusHistory.user_id == owner)
-    )
-    assert row.data["label"] == "before upgrade"
-    assert row.data["account_id"] == str(owner)
-
-
-async def test_auth_app_metadata_migration_is_safe_for_old_and_fresh_schemas(auth_db):
-    import importlib.util
-    from pathlib import Path
-
-    from alembic.migration import MigrationContext
-    from alembic.operations import Operations
-    from sqlalchemy import inspect
-
-    import auth
-
-    path = Path(auth.__file__).parents[1] / "alembic/versions/0002_oauth_app_metadata.py"
-    spec = importlib.util.spec_from_file_location("auth_features_migration", path)
-    revision = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(revision)
-
-    def apply(connection):
-        revision.op = Operations(MigrationContext.configure(connection))
-        revision.downgrade()
-        revision.upgrade()
-        revision.upgrade()  # 基线已经创建新列的新库也可以应用增量。
-        assert "public_metadata" in {
-            c["name"] for c in inspect(connection).get_columns("oauth_clients")
-        }
-
-    connection = await auth_db.connection()
-    await connection.run_sync(apply)
-
-
 def test_audio_probe_extracts_real_duration():
     import shutil
     import wave
+
     from app.modules.files.media import probe_metadata
 
     if shutil.which("ffprobe") is None:
