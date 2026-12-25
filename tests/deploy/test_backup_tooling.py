@@ -26,9 +26,10 @@ _SYSTEMD_DIR = _ROOT / "deploy" / "systemd"
 _SERVICE = _SYSTEMD_DIR / "lkm-backup.service"
 _TIMER = _SYSTEMD_DIR / "lkm-backup.timer"
 _BACKUP_PY = _ROOT / "tools" / "backup.py"
-#: 部署文档可能在根目录，也可能在 docs/（仓库正在把根文档收进 docs/）。
-#: 两处都认，避免文档位置调整把「备份演练有没有写」这条断言变成环境问题。
+#: 部署文档按主题收在 docs/deployment/；同时兼容历史位置，避免文档位置调整把
+#: 「备份演练有没有写」这条断言变成环境问题。
 _DEPLOYMENT_MD_CANDIDATES = (
+    _ROOT / "docs" / "deployment" / "DEPLOYMENT.md",
     _ROOT / "docs" / "DEPLOYMENT.md",
     _ROOT / "DEPLOYMENT.md",
 )
@@ -39,7 +40,7 @@ def _deployment_md() -> Path:
         if candidate.is_file():
             return candidate
     raise AssertionError(
-        "找不到部署文档（试过 docs/DEPLOYMENT.md 与根目录 DEPLOYMENT.md）："
+        "找不到部署文档（试过 docs/deployment/DEPLOYMENT.md、docs/DEPLOYMENT.md 与根目录 DEPLOYMENT.md）："
         "备份恢复步骤与演练记录必须有据可循"
     )
 
