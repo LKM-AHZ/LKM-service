@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.modules.admin.models import Report
 from app.modules.admin.schemas import AdminReviewQueueItem, AdminReviewSummary
 from app.ports import columns as columns_port
@@ -65,20 +66,21 @@ async def build_review_summary(db: AsyncSession) -> AdminReviewSummary:
             )
         )
 
-    # auth 域队列：计数走 users 端口（拆库 HTTP / 单库直查）；失败只丢这一项。
-    try:
-        pending_users = await count_admission_users(db, "pending")
-    except Exception:
-        logger.warning("review summary: admission count unavailable", exc_info=True)
-    else:
-        queues.append(
-            AdminReviewQueueItem(
-                key="admission_users",
-                count=pending_users,
-                oldest_waiting_seconds=None,
-                href="/admin/users",
+    # auth 域队列：仅 apply 准入模式存在待审账号；open 模式下不出现该队列。
+    if settings.admission_mode == "apply":
+        try:
+            pending_users = await count_admission_users(db, "pending")
+        except Exception:
+            logger.warning("review summary: admission count unavailable", exc_info=True)
+        else:
+            queues.append(
+                AdminReviewQueueItem(
+                    key="admission_users",
+                    count=pending_users,
+                    oldest_waiting_seconds=None,
+                    href="/admin/users",
+                )
             )
-        )
 
     return AdminReviewSummary(
         total_pending=sum(item.count for item in queues),

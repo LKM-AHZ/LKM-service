@@ -77,7 +77,9 @@ async def test_ssd_rejects_conflicting_assignment(monkeypatch) -> None:
     monkeypatch.setattr(UserRoleRepository, "add", add)
     db = SimpleNamespace(
         execute=AsyncMock(
-            return_value=SimpleNamespace(first=lambda: ("admin", "org_member"))
+            return_value=SimpleNamespace(
+                first=lambda: ("admin", "org_member", None)
+            )
         )
     )
     with pytest.raises(BizError) as exc:
@@ -98,7 +100,9 @@ async def test_ssd_rejects_assignment_conflicting_with_inherited_role(
     monkeypatch.setattr(UserRoleRepository, "add", add)
     db = SimpleNamespace(
         execute=AsyncMock(
-            return_value=SimpleNamespace(first=lambda: ("normal", "member"))
+            return_value=SimpleNamespace(
+                first=lambda: ("normal", "member", None)
+            )
         )
     )
     with pytest.raises(BizError) as exc:

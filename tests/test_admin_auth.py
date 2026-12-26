@@ -112,6 +112,8 @@ class TestAdminMe:
         # 后端认什么就返回什么，前端不另抄一份映射表。
         assert "admin.dashboard" in body["data"]["permissions"]
         assert body["data"]["permissions"] == sorted(body["data"]["permissions"])
+        # 准入模式随登录态下发：open（默认）下前端隐藏「准入待审」入口。
+        assert body["data"]["admission_mode"] == "open"
 
     async def should_fail_closed_when_seam_verdict_revoked(
         self,

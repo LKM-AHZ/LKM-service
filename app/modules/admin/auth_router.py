@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.contracts import CurrentUser
 from app.db.session import get_session
 from app.err import respond
@@ -44,4 +45,6 @@ async def admin_me(
         "account_level": cur.account_level,
         "role": cur.role,
         "permissions": list(await user_permissions(db, cur)),
+        # 注册准入模式随登录态下发：前端据此决定是否渲染「准入待审」入口。
+        "admission_mode": settings.admission_mode,
     }
