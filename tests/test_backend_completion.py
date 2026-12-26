@@ -212,7 +212,7 @@ async def test_e2ee_fanout_filters_members_devices_and_retries(db, monkeypatch):
 
 async def test_autocomplete_returns_user_and_emote(db, auth_db, auth_seam_realm, monkeypatch):
     from app.modules.posts import service
-    from app.modules.publisher.models import Publisher
+    from app.modules.organizations.models import Organization
     from app.modules.stickers.models import Sticker, StickerPack
     from app.ports import chat_identity
 
@@ -227,10 +227,10 @@ async def test_autocomplete_returns_user_and_emote(db, auth_db, auth_seam_realm,
 
     monkeypatch.setattr(chat_identity, "search_users", users)
     monkeypatch.setattr(service, "get_user_snapshot_batch", snapshots)
-    publisher = Publisher(name="testpub", nick="Test", type=0)
+    publisher = Organization(name="testpub", nick="Test")
     db.add(publisher)
     await db.flush()
-    pack = StickerPack(publisher_id=publisher.id, name="Emotes", prefix="test")
+    pack = StickerPack(organization_id=publisher.id, name="Emotes", prefix="test")
     db.add(pack)
     await db.flush()
     db.add(Sticker(pack_id=pack.id, slug="smile", image_id=uuid.uuid4(), mode=1))

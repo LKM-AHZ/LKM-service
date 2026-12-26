@@ -8,8 +8,8 @@ from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import now_iso
+from app.modules.organizations.models import Organization, PostTag
 from app.modules.posts.models import Post, PostCategory, PostFeatured
-from app.modules.publisher.models import PostTag, Publisher
 
 
 def published() -> tuple[Any, ...]:
@@ -82,18 +82,18 @@ async def enrich_posts(
         ).all()
     }
     owners = {
-        p.id: p
-        for p in (
+        o.id: o
+        for o in (
             await db.scalars(
-                select(Publisher).where(
-                    Publisher.id.in_(
+                select(Organization).where(
+                    Organization.id.in_(
                         {
-                            t.owner_publisher_id
+                            t.owner_organization_id
                             for t in tags.values()
-                            if t.owner_publisher_id
+                            if t.owner_organization_id
                         }
                     ),
-                    Publisher.deleted_at.is_(None),
+                    Organization.deleted_at.is_(None),
                 )
             )
         ).all()
@@ -189,13 +189,13 @@ async def enrich_posts(
             tag = tags.get(slug)
             data = _tag_dict(slug)
             if tag:
-                owner = owners.get(tag.owner_publisher_id)
+                owner = owners.get(tag.owner_organization_id)
                 data.update(
                     id=str(tag.id),
                     name=tag.name,
                     description=tag.description,
-                    owner_publisher_id=str(tag.owner_publisher_id)
-                    if tag.owner_publisher_id
+                    owner_publisher_id=str(tag.owner_organization_id)
+                    if tag.owner_organization_id
                     else None,
                     owner_publisher=_publisher_dict(owner, None, base_url)
                     if owner

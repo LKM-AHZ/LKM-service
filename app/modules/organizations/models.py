@@ -1,5 +1,6 @@
-"""发布者域 ORM：发布者、成员/邀请、订阅、功能开关、验证域名、帖子标签。
+"""组织域 ORM：组织、成员/邀请、订阅、功能开关、验证域名、标签所有权。
 
+个人不再需要发布者实体：内容默认归属个人账号；组织承载成员协作与署名。
 成员与订阅都存 auth 侧的 ``account_id``（S5 拆库后只存逻辑 user_id，不建跨库 FK），
 展示名/头像在出参时经 ``core.ports.snapshot`` 批量补齐。
 """
@@ -41,15 +42,14 @@ SUB_ACCEPTED = 1
 SUB_REJECTED = 2
 
 
-class Publisher(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
-    """发布者（个人/组织）。``name`` 是全局唯一的 @handle，创建后不可改。"""
+class Organization(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
+    """组织。``name`` 是全局唯一的 @handle，创建后不可改。"""
 
-    __tablename__: str = "publishers"
+    __tablename__: str = "organizations"
     __table_args__: tuple[Any, ...] = (
-        UniqueConstraint("name", name="uq_publishers_name"),
+        UniqueConstraint("name", name="uq_organizations_name"),
     )
 
-    type: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     nick: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     bio: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -63,19 +63,19 @@ class Publisher(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     )
 
 
-class PublisherMember(UUIDPrimaryKeyMixin, Base):
-    """发布者成员。``joined_at`` 为空表示一条待处理邀请。"""
+class OrganizationMember(UUIDPrimaryKeyMixin, Base):
+    """组织成员。``joined_at`` 为空表示一条待处理邀请。"""
 
-    __tablename__: str = "publisher_members"
+    __tablename__: str = "organization_members"
     __table_args__: tuple[Any, ...] = (
         UniqueConstraint(
-            "publisher_id", "account_id", name="uq_publisher_members_account"
+            "organization_id", "account_id", name="uq_organization_members_account"
         ),
-        Index("ix_publisher_members_account", "account_id"),
+        Index("ix_organization_members_account", "account_id"),
     )
 
-    publisher_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("publishers.id"), nullable=False
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id"), nullable=False
     )
     account_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     role: Mapped[int] = mapped_column(Integer, nullable=False, default=ROLE_MEMBER)
@@ -91,19 +91,21 @@ class PublisherMember(UUIDPrimaryKeyMixin, Base):
     )
 
 
-class PublisherSubscription(UUIDPrimaryKeyMixin, Base):
-    """账号对发布者的订阅/关注申请；同一对 (publisher, account) 只有一行。"""
+class OrganizationSubscription(UUIDPrimaryKeyMixin, Base):
+    """账号对组织的订阅/关注申请；同一对 (organization, account) 只有一行。"""
 
-    __tablename__: str = "publisher_subscriptions"
+    __tablename__: str = "organization_subscriptions"
     __table_args__: tuple[Any, ...] = (
         UniqueConstraint(
-            "publisher_id", "account_id", name="uq_publisher_subscriptions_account"
+            "organization_id",
+            "account_id",
+            name="uq_organization_subscriptions_account",
         ),
-        Index("ix_publisher_subscriptions_account", "account_id"),
+        Index("ix_organization_subscriptions_account", "account_id"),
     )
 
-    publisher_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("publishers.id"), nullable=False
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id"), nullable=False
     )
     account_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     state: Mapped[int] = mapped_column(
@@ -131,27 +133,29 @@ class PublisherSubscription(UUIDPrimaryKeyMixin, Base):
     )
 
 
-class PublisherFeature(Base):
-    """发布者布尔开关（``followRequiresApproval`` / ``postsRequireFollow``）。"""
+class OrganizationFeature(Base):
+    """组织布尔开关（``followRequiresApproval`` / ``postsRequireFollow``）。"""
 
-    __tablename__: str = "publisher_features"
+    __tablename__: str = "organization_features"
 
-    publisher_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("publishers.id"), primary_key=True
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id"), primary_key=True
     )
     flag: Mapped[str] = mapped_column(String(64), primary_key=True)
 
 
-class PublisherVerifiedDomain(UUIDPrimaryKeyMixin, Base):
-    """发布者验证域名：``/.well-known/dyson-domains.txt`` 含发布者 handle 即通过。"""
+class OrganizationVerifiedDomain(UUIDPrimaryKeyMixin, Base):
+    """组织验证域名：``/.well-known/dyson-domains.txt`` 含组织 handle 即通过。"""
 
-    __tablename__: str = "publisher_domains"
+    __tablename__: str = "organization_domains"
     __table_args__: tuple[Any, ...] = (
-        UniqueConstraint("publisher_id", "domain", name="uq_publisher_domains"),
+        UniqueConstraint(
+            "organization_id", "domain", name="uq_organization_domains"
+        ),
     )
 
-    publisher_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("publishers.id"), nullable=False
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id"), nullable=False
     )
     domain: Mapped[str] = mapped_column(String(253), nullable=False)
     status: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -174,10 +178,10 @@ class PublisherVerifiedDomain(UUIDPrimaryKeyMixin, Base):
 
 
 class PostTag(UUIDPrimaryKeyMixin, Base):
-    """帖子标签注册表：归属与保护位。
+    """帖子标签注册表：归属组织与保护位。
 
-    内容条目上的标签仍是 ``content_items.tags`` 里的自由文本；本表只承载 desktop
-    创作者中心使用的「标签所有权 / 保护 / 事件」元数据，故与具体帖子不建 FK。
+    内容条目上的标签仍是 ``content_items.tags`` / ``posts.tags`` 里的自由文本；本表
+    只承载创作者中心使用的「标签所有权 / 保护 / 事件」元数据，故与具体帖子不建 FK。
     """
 
     __tablename__: str = "post_tags"
@@ -188,8 +192,8 @@ class PostTag(UUIDPrimaryKeyMixin, Base):
     slug: Mapped[str] = mapped_column(String(100), nullable=False)
     name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    owner_publisher_id: Mapped[uuid.UUID | None] = mapped_column(
-        Uuid, ForeignKey("publishers.id"), nullable=True
+    owner_organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("organizations.id"), nullable=True
     )
     is_protected: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False

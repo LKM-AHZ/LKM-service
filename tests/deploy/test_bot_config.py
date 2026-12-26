@@ -326,7 +326,7 @@ def should_expose_bot_limit_but_not_domain_to_k8s_gateway() -> None:
     for path in (
         _K8S_BASE / "gateway" / "config.yaml",
         _ROOT / "deploy" / "k8s" / "overlays" / "prod" / "gateway-domains.yaml",
-        _ROOT / "deploy" / "k8s" / "gen-tls.sh",
+        _ROOT / "tools" / "k8s" / "gen-tls.sh",
     ):
         assert _RETIRED_BOT_DOMAIN not in path.read_text(encoding="utf-8"), path
     app_cfg = (_K8S_BASE / "app-config.yaml").read_text(encoding="utf-8")

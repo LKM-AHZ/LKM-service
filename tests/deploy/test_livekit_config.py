@@ -19,7 +19,7 @@ _LIVEKIT_YAML = _ROOT / "deploy" / "livekit" / "livekit.yaml"
 _K8S_BASE = _ROOT / "deploy" / "k8s" / "base"
 _K8S_MANIFEST = _K8S_BASE / "infra" / "livekit.yaml"
 _KUSTOMIZATION = _K8S_BASE / "kustomization.yaml"
-_GEN_SECRET = _ROOT / "deploy" / "k8s" / "gen-secret.sh"
+_GEN_SECRET = _ROOT / "tools" / "k8s" / "gen-secret.sh"
 
 
 def _compose() -> dict[str, Any]:

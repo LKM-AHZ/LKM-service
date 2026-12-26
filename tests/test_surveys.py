@@ -66,7 +66,7 @@ def _h(user: AuthUser) -> dict[str, str]:
 
 async def _publisher(client: Client, user: AuthUser, name: str = "pub") -> dict:
     resp = await client.post(
-        "/api/v1/sphere/publishers/individual",
+        "/api/v1/sphere/organizations",
         headers=_h(user),
         json={"name": name, "nick": name},
     )
@@ -77,7 +77,7 @@ async def _publisher(client: Client, user: AuthUser, name: str = "pub") -> dict:
 async def _create(client: Client, user: AuthUser, **extra: object) -> dict:
     resp = await client.post(
         "/api/v1/sphere/surveys",
-        params={"pub": "pub"},
+        params={"org": "pub"},
         headers=_h(user),
         json={
             "title": "Survey",
@@ -113,7 +113,7 @@ async def test_survey_crud_and_question_ids(
 
     listed = await client.get(
         "/api/v1/sphere/surveys/me",
-        params={"pub": "pub"},
+        params={"org": "pub"},
         headers=_h(alice),
     )
     assert listed.headers["x-total"] == "1"
@@ -129,7 +129,7 @@ async def test_survey_crud_and_question_ids(
 
     updated = await client.patch(
         f"/api/v1/sphere/surveys/{created['id']}",
-        params={"pub": "pub"},
+        params={"org": "pub"},
         headers=_h(alice),
         json={"title": "Renamed", "questions": _QUESTIONS[:1]},
     )
@@ -283,7 +283,7 @@ async def test_survey_requires_membership(
 
     resp = await client.post(
         "/api/v1/sphere/surveys",
-        params={"pub": "pub"},
+        params={"org": "pub"},
         headers=_h(bob),
         json={"title": "Nope", "questions": _QUESTIONS},
     )

@@ -2,7 +2,7 @@
 
 desktop 的 SnPost 体系与 LKM 内容（内容/讨论）是两套独立数据：本模块自建
 ``posts`` 表族，不写 ``content_items``。作者只存 auth 侧的 ``account_id``（不建跨库
-FK），发布者沿用 ``publishers`` 表。
+FK）；默认由作者个人账号署名，``organization_id`` 非空时改由所属组织署名。
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    column,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -52,15 +53,19 @@ class Post(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
 
     __tablename__: str = "posts"
     __table_args__: tuple[Any, ...] = (
-        Index("ix_posts_publisher_created", "publisher_id", "created_at"),
+        Index("ix_posts_organization_created", "organization_id", "created_at"),
         Index("ix_posts_replied", "replied_post_id"),
         Index("ix_posts_account_created", "account_id", "created_at"),
     )
 
-    publisher_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("publishers.id"), nullable=False
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("organizations.id"), nullable=True
     )
     account_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    #: 联合创作署名账号（UUID 字符串列表，不含主作者 account_id）。
+    coauthor_ids: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
     title: Mapped[str | None] = mapped_column(String(300), nullable=True)
     description: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     content: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -182,17 +187,29 @@ class PostBoost(UUIDPrimaryKeyMixin, Base):
 
 
 class PostCollection(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
-    """发布者合集（按 slug 在该发布者下唯一）。"""
+    """合集：归属个人账号或组织（二选一，按 slug 在归属方下唯一）。"""
 
     __tablename__: str = "post_collections"
     __table_args__: tuple[Any, ...] = (
-        UniqueConstraint(
-            "publisher_id", "slug", name="uq_post_collections_slug"
+        Index(
+            "uq_post_collections_account_slug",
+            "account_id",
+            "slug",
+            unique=True,
+            postgresql_where=column("account_id").isnot(None),
+        ),
+        Index(
+            "uq_post_collections_organization_slug",
+            "organization_id",
+            "slug",
+            unique=True,
+            postgresql_where=column("organization_id").isnot(None),
         ),
     )
 
-    publisher_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("publishers.id"), nullable=False
+    account_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("organizations.id"), nullable=True
     )
     slug: Mapped[str] = mapped_column(String(100), nullable=False)
     name: Mapped[str | None] = mapped_column(String(100), nullable=True)

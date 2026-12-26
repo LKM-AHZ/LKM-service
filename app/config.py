@@ -429,9 +429,9 @@ class Settings(BaseSettings):
     # ---- 业务参数（产品口径，可按部署调整）----
     # 账户信用基线。
     credit_baseline: float = 100.0
-    # 发布者槽位与受保护标签配额。
-    publisher_slot_total: int = 3
-    publisher_protected_tag_total: int = 3
+    # 组织槽位与受保护标签配额。
+    organization_slot_total: int = 3
+    organization_protected_tag_total: int = 3
     # 问答悬赏总额上限（积分）。
     qa_max_bounty_points: int = 1000
 

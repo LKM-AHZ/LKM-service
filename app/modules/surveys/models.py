@@ -40,12 +40,12 @@ SURVEY_ARCHIVED = 2
 class Survey(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     __tablename__: str = "surveys"
     __table_args__: tuple[Any, ...] = (
-        Index("ix_surveys_publisher_created", "publisher_id", "created_at"),
+        Index("ix_surveys_organization_created", "organization_id", "created_at"),
         Index("ix_surveys_account_created", "account_id", "created_at"),
     )
 
-    publisher_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("publishers.id"), nullable=False
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("organizations.id"), nullable=True
     )
     account_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     title: Mapped[str | None] = mapped_column(String(300), nullable=True)

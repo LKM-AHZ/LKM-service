@@ -1,7 +1,7 @@
-"""发布者域业务实现：发布者/成员/邀请/订阅/功能开关/域名/标签/统计。
+"""组织域业务实现：组织/成员/邀请/订阅/功能开关/域名/标签/统计。
 
 统计口径（创作者中心）：
-- ``posts_created``：该发布者**成员账号**已发布、未软删的内容条目数；
+- ``posts_created``：该组织**成员账号**已发布、未软删的内容条目数；
 - ``upvote_received``：这些内容的 ``like_count`` 之和；
 - ``downvote_received``：成员账号名下帖子的点踩表情（``PostReaction.attitude == 2``）数；
 - 评级分数 = 收到的点赞总数，排名按分数降序，百分位为 ``(N-rank+1)/N``。
@@ -22,33 +22,33 @@ from app.config import settings
 from app.contracts import UserSnapshot
 from app.db.base import now_iso
 from app.err import BizError, CommonErr
-from app.modules.publisher.models import (
+from app.modules.organizations.models import (
     ROLE_MANAGER,
     ROLE_MEMBER,
     ROLE_OWNER,
     SUB_ACCEPTED,
     SUB_PENDING,
     SUB_REJECTED,
+    Organization,
+    OrganizationFeature,
+    OrganizationMember,
+    OrganizationSubscription,
+    OrganizationVerifiedDomain,
     PostTag,
-    Publisher,
-    PublisherFeature,
-    PublisherMember,
-    PublisherSubscription,
-    PublisherVerifiedDomain,
 )
-from app.modules.publisher.schemas import (
+from app.modules.organizations.schemas import (
     AccountOut,
     AccountProfileOut,
     FeatureToggle,
     FileRefOut,
     HeatmapItemOut,
     HeatmapOut,
-    IndividualPublisherCreate,
     InviteCreate,
     LeaderboardEntryOut,
     MemberOut,
-    PublisherOut,
-    PublisherUpdate,
+    OrganizationCreate,
+    OrganizationOut,
+    OrganizationUpdate,
     QuotaOut,
     RatingOverviewOut,
     StatsOut,
@@ -65,12 +65,12 @@ from app.ports import content as content_port
 from app.ports.accounts import account_data
 from app.ports.snapshot import get_user_snapshot, get_user_snapshot_batch
 
-#: 已知发布者开关（与 desktop 的 ``publisherFeatureFlags`` 一致）。
+#: 已知组织开关（与 desktop 的 ``publisherFeatureFlags`` 一致）。
 KNOWN_FEATURE_FLAGS = frozenset({"followRequiresApproval", "postsRequireFollow"})
 
-#: 发布者槽位与受保护标签配额（产品参数，经 Settings 配置）。
-PUBLISHER_SLOT_TOTAL = settings.publisher_slot_total
-PROTECTED_TAG_TOTAL = settings.publisher_protected_tag_total
+#: 组织槽位与受保护标签配额（产品参数，经 Settings 配置）。
+PUBLISHER_SLOT_TOTAL = settings.organization_slot_total
+PROTECTED_TAG_TOTAL = settings.organization_protected_tag_total
 
 #: 域名验证文件路径与提示文案里的位置一致。
 DOMAIN_VERIFICATION_PATH = "/.well-known/dyson-domains.txt"
@@ -93,7 +93,7 @@ def _parse_uuid(value: str | None) -> uuid.UUID | None:
 
 
 def _file_ref(file_id: uuid.UUID | None) -> FileRefOut | None:
-    """发布者图标/封面：按约定是图片。
+    """组织图标/封面：按约定是图片。
 
     SDK 依 ``mime_type`` 分派渲染；只回 id 会让桌面把封面当成通用文件。
     ``url`` 留空，桌面按 id 走 LKM 文件预览。
@@ -144,37 +144,37 @@ def _account_out(
     )
 
 
-def publisher_out(
-    publisher: Publisher, *, account: AccountOut | None = None
-) -> PublisherOut:
-    return PublisherOut(
-        id=str(publisher.id),
-        type=publisher.type,
-        name=publisher.name,
-        nick=publisher.nick,
-        bio=publisher.bio,
-        picture=_file_ref(publisher.picture_id),
-        background=_file_ref(publisher.background_id),
+def organization_out(
+    organization: Organization, *, account: AccountOut | None = None
+) -> OrganizationOut:
+    return OrganizationOut(
+        id=str(organization.id),
+        type=1,
+        name=organization.name,
+        nick=organization.nick,
+        bio=organization.bio,
+        picture=_file_ref(organization.picture_id),
+        background=_file_ref(organization.background_id),
         account_id=account.id if account is not None else None,
         account=account,
-        created_at=publisher.created_at,
-        updated_at=publisher.updated_at,
-        deleted_at=publisher.deleted_at,
+        created_at=organization.created_at,
+        updated_at=organization.updated_at,
+        deleted_at=organization.deleted_at,
     )
 
 
 def _subscription_out(
-    row: PublisherSubscription,
+    row: OrganizationSubscription,
     *,
-    publisher: Publisher | None = None,
+    organization: Organization | None = None,
     account: AccountOut | None = None,
 ) -> SubscriptionOut:
     pending = row.state == SUB_PENDING
     return SubscriptionOut(
         id=str(row.id),
         account_id=str(row.account_id),
-        publisher_id=str(row.publisher_id),
-        publisher=publisher_out(publisher) if publisher is not None else None,
+        publisher_id=str(row.organization_id),
+        publisher=organization_out(organization) if organization is not None else None,
         state=row.state,
         notify=row.notify,
         last_read_at=row.last_read_at,
@@ -195,7 +195,7 @@ def _subscription_out(
 
 
 def _status_out(
-    row: PublisherSubscription | None, *, requires_approval: bool
+    row: OrganizationSubscription | None, *, requires_approval: bool
 ) -> SubscriptionStatusOut:
     if row is None:
         return SubscriptionStatusOut(requires_approval=requires_approval)
@@ -214,127 +214,126 @@ def _status_out(
     )
 
 
-# ── 发布者 ────────────────────────────────────────────────────────────
+# ── 组织 ────────────────────────────────────────────────────────────
 
 
-async def get_publisher(db: AsyncSession, identifier: str) -> Publisher:
-    publisher = await db.scalar(
-        select(Publisher).where(
-            Publisher.name == identifier, Publisher.deleted_at.is_(None)
+async def get_organization(db: AsyncSession, identifier: str) -> Organization:
+    organization = await db.scalar(
+        select(Organization).where(
+            Organization.name == identifier, Organization.deleted_at.is_(None)
         )
     )
-    if publisher is None:
+    if organization is None:
         pk = _parse_uuid(identifier)
         if pk is not None:
-            publisher = await db.scalar(
-                select(Publisher).where(
-                    Publisher.id == pk, Publisher.deleted_at.is_(None)
+            organization = await db.scalar(
+                select(Organization).where(
+                    Organization.id == pk, Organization.deleted_at.is_(None)
                 )
             )
-    if publisher is None:
-        raise BizError(CommonErr.NOT_FOUND, "发布者不存在")
-    return publisher
+    if organization is None:
+        raise BizError(CommonErr.NOT_FOUND, "组织不存在")
+    return organization
 
 
 async def get_membership(
     db: AsyncSession,
     *,
-    publisher_id: uuid.UUID,
+    organization_id: uuid.UUID,
     account_id: uuid.UUID,
     active_only: bool = True,
-) -> PublisherMember | None:
-    stmt = select(PublisherMember).where(
-        PublisherMember.publisher_id == publisher_id,
-        PublisherMember.account_id == account_id,
+) -> OrganizationMember | None:
+    stmt = select(OrganizationMember).where(
+        OrganizationMember.organization_id == organization_id,
+        OrganizationMember.account_id == account_id,
     )
     if active_only:
-        stmt = stmt.where(PublisherMember.joined_at.is_not(None))
+        stmt = stmt.where(OrganizationMember.joined_at.is_not(None))
     return await db.scalar(stmt)
 
 
 async def require_role(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     min_role: int,
-) -> PublisherMember:
+) -> OrganizationMember:
     row = await get_membership(
-        db, publisher_id=publisher.id, account_id=account_id
+        db, organization_id=organization.id, account_id=account_id
     )
     if row is None or row.role < min_role:
-        raise BizError(CommonErr.FORBIDDEN, "没有该发布者的权限")
+        raise BizError(CommonErr.FORBIDDEN, "没有该组织的权限")
     return row
 
 
 async def list_managed(
     db: AsyncSession, account_id: uuid.UUID
-) -> list[PublisherOut]:
+) -> list[OrganizationOut]:
     rows = (
         await db.execute(
-            select(Publisher)
-            .join(PublisherMember, PublisherMember.publisher_id == Publisher.id)
+            select(Organization)
+            .join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
             .where(
-                PublisherMember.account_id == account_id,
-                PublisherMember.joined_at.is_not(None),
-                Publisher.deleted_at.is_(None),
+                OrganizationMember.account_id == account_id,
+                OrganizationMember.joined_at.is_not(None),
+                Organization.deleted_at.is_(None),
             )
-            .order_by(Publisher.created_at, Publisher.id)
+            .order_by(Organization.created_at, Organization.id)
         )
     ).scalars()
-    return [publisher_out(p) for p in rows]
+    return [organization_out(p) for p in rows]
 
 
 async def list_of_account(
     db: AsyncSession, account_id: uuid.UUID
-) -> list[PublisherOut]:
+) -> list[OrganizationOut]:
     return await list_managed(db, account_id)
 
 
-async def create_individual(
-    db: AsyncSession, account_id: uuid.UUID, payload: IndividualPublisherCreate
-) -> PublisherOut:
+async def create_organization(
+    db: AsyncSession, account_id: uuid.UUID, payload: OrganizationCreate
+) -> OrganizationOut:
     name = payload.name.strip().lower()
     if not _HANDLE_RE.fullmatch(name):
         raise BizError(
-            CommonErr.INVALID_INPUT, "发布者名只允许 2-32 位字母、数字或下划线"
+            CommonErr.INVALID_INPUT, "组织名只允许 2-32 位字母、数字或下划线"
         )
-    exists = await db.scalar(select(Publisher.id).where(Publisher.name == name))
+    exists = await db.scalar(select(Organization.id).where(Organization.name == name))
     if exists is not None:
-        raise BizError(CommonErr.CONFLICT, "该发布者名已被占用")
+        raise BizError(CommonErr.CONFLICT, "该组织名已被占用")
 
     owned = int(
         (
             await db.scalar(
                 select(func.count())
-                .select_from(PublisherMember)
-                .join(Publisher, Publisher.id == PublisherMember.publisher_id)
+                .select_from(OrganizationMember)
+                .join(Organization, Organization.id == OrganizationMember.organization_id)
                 .where(
-                    PublisherMember.account_id == account_id,
-                    PublisherMember.role == ROLE_OWNER,
-                    PublisherMember.joined_at.is_not(None),
-                    Publisher.deleted_at.is_(None),
+                    OrganizationMember.account_id == account_id,
+                    OrganizationMember.role == ROLE_OWNER,
+                    OrganizationMember.joined_at.is_not(None),
+                    Organization.deleted_at.is_(None),
                 )
             )
         )
         or 0
     )
     if owned >= PUBLISHER_SLOT_TOTAL:
-        raise BizError(CommonErr.CONFLICT, "发布者槽位已用完")
+        raise BizError(CommonErr.CONFLICT, "组织槽位已用完")
 
-    publisher = Publisher(
-        type=0,
+    organization = Organization(
         name=name,
         nick=payload.nick.strip() or name,
         bio=payload.bio,
         picture_id=_parse_uuid(payload.picture_id),
         background_id=_parse_uuid(payload.background_id),
     )
-    db.add(publisher)
+    db.add(organization)
     try:
         await db.flush()
         db.add(
-            PublisherMember(
-                publisher_id=publisher.id,
+            OrganizationMember(
+                organization_id=organization.id,
                 account_id=account_id,
                 role=ROLE_OWNER,
                 joined_at=now_iso(),
@@ -342,52 +341,52 @@ async def create_individual(
         )
         await db.flush()
     except IntegrityError as exc:
-        raise BizError(CommonErr.CONFLICT, "该发布者名已被占用") from exc
-    await db.refresh(publisher)
-    return publisher_out(publisher)
+        raise BizError(CommonErr.CONFLICT, "该组织名已被占用") from exc
+    await db.refresh(organization)
+    return organization_out(organization)
 
 
-async def update_publisher(
+async def update_organization(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
-    payload: PublisherUpdate,
-) -> PublisherOut:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    payload: OrganizationUpdate,
+) -> OrganizationOut:
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     fields = payload.model_fields_set
     if "nick" in fields and payload.nick is not None:
-        publisher.nick = payload.nick.strip() or publisher.name
+        organization.nick = payload.nick.strip() or organization.name
     if "bio" in fields and payload.bio is not None:
-        publisher.bio = payload.bio
+        organization.bio = payload.bio
     if "picture_id" in fields:
-        publisher.picture_id = _parse_uuid(payload.picture_id)
+        organization.picture_id = _parse_uuid(payload.picture_id)
     if "background_id" in fields:
-        publisher.background_id = _parse_uuid(payload.background_id)
+        organization.background_id = _parse_uuid(payload.background_id)
     await db.flush()
-    await db.refresh(publisher)
-    return publisher_out(publisher)
+    await db.refresh(organization)
+    return organization_out(organization)
 
 
-async def delete_publisher(
-    db: AsyncSession, publisher: Publisher, account_id: uuid.UUID
+async def delete_organization(
+    db: AsyncSession, organization: Organization, account_id: uuid.UUID
 ) -> None:
-    await require_role(db, publisher, account_id, ROLE_OWNER)
-    publisher.deleted_at = now_iso()
+    await require_role(db, organization, account_id, ROLE_OWNER)
+    organization.deleted_at = now_iso()
     await db.flush()
 
 
-async def publisher_quota(
+async def organization_quota(
     db: AsyncSession, account_id: uuid.UUID
 ) -> QuotaOut:
     rows = (
         await db.execute(
-            select(Publisher)
-            .join(PublisherMember, PublisherMember.publisher_id == Publisher.id)
+            select(Organization)
+            .join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
             .where(
-                PublisherMember.account_id == account_id,
-                PublisherMember.joined_at.is_not(None),
-                PublisherMember.role == ROLE_OWNER,
-                Publisher.deleted_at.is_(None),
+                OrganizationMember.account_id == account_id,
+                OrganizationMember.joined_at.is_not(None),
+                OrganizationMember.role == ROLE_OWNER,
+                Organization.deleted_at.is_(None),
             )
         )
     ).scalars()
@@ -398,7 +397,7 @@ async def publisher_quota(
         used=used,
         remaining=max(PUBLISHER_SLOT_TOTAL - used, 0),
         records=[
-            {"publisher_id": str(p.id), "name": p.name, "nick": p.nick}
+            {"organization_id": str(p.id), "name": p.name, "nick": p.nick}
             for p in owned
         ],
     )
@@ -410,9 +409,9 @@ async def publisher_quota(
 @account_data
 async def _member_outs(
     db: AsyncSession,
-    rows: list[PublisherMember],
+    rows: list[OrganizationMember],
     *,
-    publisher: Publisher | None,
+    organization: Organization | None,
     base_url: str,
 ) -> list[MemberOut]:
     account_ids = [row.account_id for row in rows]
@@ -429,8 +428,8 @@ async def _member_outs(
         )
         out.append(
             MemberOut(
-                publisher_id=str(row.publisher_id),
-                publisher=(publisher_out(publisher) if publisher is not None else None),
+                publisher_id=str(row.organization_id),
+                publisher=(organization_out(organization) if organization is not None else None),
                 account_id=str(row.account_id),
                 account=account,
                 role=row.role,
@@ -444,37 +443,37 @@ async def _member_outs(
 
 async def member_me(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     *,
     base_url: str,
 ) -> MemberOut:
     row = await get_membership(
-        db, publisher_id=publisher.id, account_id=account_id
+        db, organization_id=organization.id, account_id=account_id
     )
     if row is None:
-        raise BizError(CommonErr.NOT_FOUND, "不是该发布者的成员")
+        raise BizError(CommonErr.NOT_FOUND, "不是该组织的成员")
     [out] = await _member_outs(
-        db, [row], publisher=publisher, base_url=base_url
+        db, [row], organization=organization, base_url=base_url
     )
     return out
 
 
 async def list_members(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     *,
     offset: int,
     take: int,
     base_url: str,
 ) -> tuple[list[MemberOut], int]:
-    requester = await require_role(db, publisher, account_id, ROLE_MEMBER)
-    stmt = select(PublisherMember).where(
-        PublisherMember.publisher_id == publisher.id
+    requester = await require_role(db, organization, account_id, ROLE_MEMBER)
+    stmt = select(OrganizationMember).where(
+        OrganizationMember.organization_id == organization.id
     )
     if requester.role < ROLE_MANAGER:
-        stmt = stmt.where(PublisherMember.joined_at.is_not(None))
+        stmt = stmt.where(OrganizationMember.joined_at.is_not(None))
     total = int(
         (
             await db.scalar(
@@ -486,25 +485,25 @@ async def list_members(
     rows = list(
         (
             await db.execute(
-                stmt.order_by(PublisherMember.created_at, PublisherMember.id)
+                stmt.order_by(OrganizationMember.created_at, OrganizationMember.id)
                 .offset(offset)
                 .limit(take)
             )
         ).scalars()
     )
     return (
-        await _member_outs(db, rows, publisher=publisher, base_url=base_url),
+        await _member_outs(db, rows, organization=organization, base_url=base_url),
         total,
     )
 
 
 async def invite_member(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     requester_id: uuid.UUID,
     payload: InviteCreate,
 ) -> None:
-    await require_role(db, publisher, requester_id, ROLE_MANAGER)
+    await require_role(db, organization, requester_id, ROLE_MANAGER)
     target = _parse_uuid(payload.related_user_id)
     if target is None:
         raise BizError(CommonErr.INVALID_INPUT, "无效的用户 ID")
@@ -513,13 +512,13 @@ async def invite_member(
     if payload.role < ROLE_MEMBER or payload.role >= ROLE_OWNER:
         raise BizError(CommonErr.INVALID_INPUT, "邀请角色必须为 0 或 50")
     existing = await get_membership(
-        db, publisher_id=publisher.id, account_id=target, active_only=False
+        db, organization_id=organization.id, account_id=target, active_only=False
     )
     if existing is not None:
         raise BizError(CommonErr.CONFLICT, "该用户已是成员或有待处理邀请")
     db.add(
-        PublisherMember(
-            publisher_id=publisher.id,
+        OrganizationMember(
+            organization_id=organization.id,
             account_id=target,
             role=payload.role,
             joined_at=None,
@@ -536,28 +535,28 @@ async def list_invites(
     rows = list(
         (
             await db.execute(
-                select(PublisherMember)
-                .join(Publisher, Publisher.id == PublisherMember.publisher_id)
+                select(OrganizationMember)
+                .join(Organization, Organization.id == OrganizationMember.organization_id)
                 .where(
-                    PublisherMember.account_id == account_id,
-                    PublisherMember.joined_at.is_(None),
-                    Publisher.deleted_at.is_(None),
+                    OrganizationMember.account_id == account_id,
+                    OrganizationMember.joined_at.is_(None),
+                    Organization.deleted_at.is_(None),
                 )
-                .order_by(PublisherMember.created_at, PublisherMember.id)
+                .order_by(OrganizationMember.created_at, OrganizationMember.id)
             )
         ).scalars()
     )
-    publisher_ids = {row.publisher_id for row in rows}
-    publishers = (
+    organization_ids = {row.organization_id for row in rows}
+    organizations = (
         {
             p.id: p
             for p in (
                 await db.execute(
-                    select(Publisher).where(Publisher.id.in_(publisher_ids))
+                    select(Organization).where(Organization.id.in_(organization_ids))
                 )
             ).scalars()
         }
-        if publisher_ids
+        if organization_ids
         else {}
     )
     snapshots = await get_user_snapshot_batch(db, user_ids=[account_id])
@@ -569,10 +568,10 @@ async def list_invites(
     )
     return [
         MemberOut(
-            publisher_id=str(row.publisher_id),
+            publisher_id=str(row.organization_id),
             publisher=(
-                publisher_out(publishers[row.publisher_id])
-                if row.publisher_id in publishers
+                organization_out(organizations[row.organization_id])
+                if row.organization_id in organizations
                 else None
             ),
             account_id=str(row.account_id),
@@ -587,10 +586,10 @@ async def list_invites(
 
 
 async def accept_invite(
-    db: AsyncSession, publisher: Publisher, account_id: uuid.UUID
+    db: AsyncSession, organization: Organization, account_id: uuid.UUID
 ) -> None:
     row = await get_membership(
-        db, publisher_id=publisher.id, account_id=account_id, active_only=False
+        db, organization_id=organization.id, account_id=account_id, active_only=False
     )
     if row is None or row.joined_at is not None:
         raise BizError(CommonErr.NOT_FOUND, "没有待接受的邀请")
@@ -599,10 +598,10 @@ async def accept_invite(
 
 
 async def decline_invite(
-    db: AsyncSession, publisher: Publisher, account_id: uuid.UUID
+    db: AsyncSession, organization: Organization, account_id: uuid.UUID
 ) -> None:
     row = await get_membership(
-        db, publisher_id=publisher.id, account_id=account_id, active_only=False
+        db, organization_id=organization.id, account_id=account_id, active_only=False
     )
     if row is None or row.joined_at is not None:
         raise BizError(CommonErr.NOT_FOUND, "没有待接受的邀请")
@@ -612,16 +611,16 @@ async def decline_invite(
 
 async def update_member_role(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     requester_id: uuid.UUID,
     target_id: uuid.UUID,
     new_role: int,
 ) -> None:
-    requester = await require_role(db, publisher, requester_id, ROLE_MANAGER)
+    requester = await require_role(db, organization, requester_id, ROLE_MANAGER)
     if new_role < ROLE_MEMBER or new_role > ROLE_OWNER:
         raise BizError(CommonErr.INVALID_INPUT, "角色必须在 0 到 100 之间")
     target = await get_membership(
-        db, publisher_id=publisher.id, account_id=target_id
+        db, organization_id=organization.id, account_id=target_id
     )
     if target is None:
         raise BizError(CommonErr.NOT_FOUND, "成员不存在")
@@ -634,10 +633,10 @@ async def update_member_role(
     if new_role == ROLE_OWNER and target.id != requester.id:
         owners = (
             await db.execute(
-                select(PublisherMember).where(
-                    PublisherMember.publisher_id == publisher.id,
-                    PublisherMember.role == ROLE_OWNER,
-                    PublisherMember.id != target.id,
+                select(OrganizationMember).where(
+                    OrganizationMember.organization_id == organization.id,
+                    OrganizationMember.role == ROLE_OWNER,
+                    OrganizationMember.id != target.id,
                 )
             )
         ).scalars()
@@ -649,13 +648,13 @@ async def update_member_role(
 
 async def remove_member(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     requester_id: uuid.UUID,
     target_id: uuid.UUID,
 ) -> None:
-    requester = await require_role(db, publisher, requester_id, ROLE_MANAGER)
+    requester = await require_role(db, organization, requester_id, ROLE_MANAGER)
     target = await get_membership(
-        db, publisher_id=publisher.id, account_id=target_id
+        db, organization_id=organization.id, account_id=target_id
     )
     if target is None:
         raise BizError(CommonErr.NOT_FOUND, "成员不存在")
@@ -667,14 +666,14 @@ async def remove_member(
     await db.flush()
 
 
-async def leave_publisher(
-    db: AsyncSession, publisher: Publisher, account_id: uuid.UUID
+async def leave_organization(
+    db: AsyncSession, organization: Organization, account_id: uuid.UUID
 ) -> None:
     row = await get_membership(
-        db, publisher_id=publisher.id, account_id=account_id, active_only=False
+        db, organization_id=organization.id, account_id=account_id, active_only=False
     )
     if row is None:
-        raise BizError(CommonErr.NOT_FOUND, "不是该发布者的成员")
+        raise BizError(CommonErr.NOT_FOUND, "不是该组织的成员")
     if row.role == ROLE_OWNER:
         raise BizError(CommonErr.BAD_REQUEST, "所有者不能退出，请先转让所有权")
     await db.delete(row)
@@ -685,12 +684,12 @@ async def leave_publisher(
 
 
 async def feature_map(
-    db: AsyncSession, publisher: Publisher
+    db: AsyncSession, organization: Organization
 ) -> dict[str, bool]:
     rows = (
         await db.execute(
-            select(PublisherFeature.flag).where(
-                PublisherFeature.publisher_id == publisher.id
+            select(OrganizationFeature.flag).where(
+                OrganizationFeature.organization_id == organization.id
             )
         )
     ).scalars()
@@ -698,11 +697,11 @@ async def feature_map(
     return {flag: flag in enabled for flag in sorted(KNOWN_FEATURE_FLAGS)}
 
 
-async def is_gatekept(db: AsyncSession, publisher: Publisher) -> bool:
+async def is_gatekept(db: AsyncSession, organization: Organization) -> bool:
     row = await db.scalar(
-        select(PublisherFeature.flag).where(
-            PublisherFeature.publisher_id == publisher.id,
-            PublisherFeature.flag == "followRequiresApproval",
+        select(OrganizationFeature.flag).where(
+            OrganizationFeature.organization_id == organization.id,
+            OrganizationFeature.flag == "followRequiresApproval",
         )
     )
     return row is not None
@@ -710,34 +709,34 @@ async def is_gatekept(db: AsyncSession, publisher: Publisher) -> bool:
 
 async def set_feature(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     payload: FeatureToggle,
 ) -> None:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     if payload.flag not in KNOWN_FEATURE_FLAGS:
         raise BizError(CommonErr.INVALID_INPUT, "未知的功能开关")
     existing = await db.scalar(
-        select(PublisherFeature).where(
-            PublisherFeature.publisher_id == publisher.id,
-            PublisherFeature.flag == payload.flag,
+        select(OrganizationFeature).where(
+            OrganizationFeature.organization_id == organization.id,
+            OrganizationFeature.flag == payload.flag,
         )
     )
     if existing is None:
-        db.add(PublisherFeature(publisher_id=publisher.id, flag=payload.flag))
+        db.add(OrganizationFeature(organization_id=organization.id, flag=payload.flag))
         await db.flush()
 
 
 async def unset_feature(
-    db: AsyncSession, publisher: Publisher, account_id: uuid.UUID, flag: str
+    db: AsyncSession, organization: Organization, account_id: uuid.UUID, flag: str
 ) -> None:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     if flag not in KNOWN_FEATURE_FLAGS:
         raise BizError(CommonErr.INVALID_INPUT, "未知的功能开关")
     await db.execute(
-        delete(PublisherFeature).where(
-            PublisherFeature.publisher_id == publisher.id,
-            PublisherFeature.flag == flag,
+        delete(OrganizationFeature).where(
+            OrganizationFeature.organization_id == organization.id,
+            OrganizationFeature.flag == flag,
         )
     )
     await db.flush()
@@ -747,25 +746,25 @@ async def unset_feature(
 
 
 async def _get_subscription(
-    db: AsyncSession, publisher_id: uuid.UUID, account_id: uuid.UUID
-) -> PublisherSubscription | None:
+    db: AsyncSession, organization_id: uuid.UUID, account_id: uuid.UUID
+) -> OrganizationSubscription | None:
     return await db.scalar(
-        select(PublisherSubscription).where(
-            PublisherSubscription.publisher_id == publisher_id,
-            PublisherSubscription.account_id == account_id,
+        select(OrganizationSubscription).where(
+            OrganizationSubscription.organization_id == organization_id,
+            OrganizationSubscription.account_id == account_id,
         )
     )
 
 
 async def subscribe(
-    db: AsyncSession, publisher: Publisher, account_id: uuid.UUID
+    db: AsyncSession, organization: Organization, account_id: uuid.UUID
 ) -> SubscriptionStatusOut:
-    requires_approval = await is_gatekept(db, publisher)
-    row = await _get_subscription(db, publisher.id, account_id)
+    requires_approval = await is_gatekept(db, organization)
+    row = await _get_subscription(db, organization.id, account_id)
     state = SUB_PENDING if requires_approval else SUB_ACCEPTED
     if row is None:
-        row = PublisherSubscription(
-            publisher_id=publisher.id,
+        row = OrganizationSubscription(
+            organization_id=organization.id,
             account_id=account_id,
             state=state,
             notify=True,
@@ -783,42 +782,42 @@ async def subscribe(
 
 
 async def unsubscribe(
-    db: AsyncSession, publisher: Publisher, account_id: uuid.UUID
+    db: AsyncSession, organization: Organization, account_id: uuid.UUID
 ) -> SubscriptionStatusOut:
-    row = await _get_subscription(db, publisher.id, account_id)
+    row = await _get_subscription(db, organization.id, account_id)
     if row is not None:
         await db.delete(row)
         await db.flush()
-    return _status_out(None, requires_approval=await is_gatekept(db, publisher))
+    return _status_out(None, requires_approval=await is_gatekept(db, organization))
 
 
 async def subscription_status(
-    db: AsyncSession, publisher: Publisher, account_id: uuid.UUID
+    db: AsyncSession, organization: Organization, account_id: uuid.UUID
 ) -> SubscriptionStatusOut:
-    row = await _get_subscription(db, publisher.id, account_id)
-    return _status_out(row, requires_approval=await is_gatekept(db, publisher))
+    row = await _get_subscription(db, organization.id, account_id)
+    return _status_out(row, requires_approval=await is_gatekept(db, organization))
 
 
 @account_data
 async def follow_requests(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     *,
     base_url: str,
 ) -> list[SubscriptionOut]:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     rows = list(
         (
             await db.execute(
-                select(PublisherSubscription)
+                select(OrganizationSubscription)
                 .where(
-                    PublisherSubscription.publisher_id == publisher.id,
-                    PublisherSubscription.state == SUB_PENDING,
+                    OrganizationSubscription.organization_id == organization.id,
+                    OrganizationSubscription.state == SUB_PENDING,
                 )
                 .order_by(
-                    PublisherSubscription.created_at,
-                    PublisherSubscription.id,
+                    OrganizationSubscription.created_at,
+                    OrganizationSubscription.id,
                 )
             )
         ).scalars()
@@ -831,7 +830,7 @@ async def follow_requests(
     return [
         _subscription_out(
             row,
-            publisher=publisher,
+            organization=organization,
             account=_account_out(
                 snapshots.get(row.account_id),
                 row.account_id,
@@ -845,18 +844,18 @@ async def follow_requests(
 
 async def review_follow_request(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     request_id: uuid.UUID,
     *,
     approve: bool,
     reason: str | None = None,
 ) -> None:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     row = await db.scalar(
-        select(PublisherSubscription).where(
-            PublisherSubscription.id == request_id,
-            PublisherSubscription.publisher_id == publisher.id,
+        select(OrganizationSubscription).where(
+            OrganizationSubscription.id == request_id,
+            OrganizationSubscription.organization_id == organization.id,
         )
     )
     if row is None:
@@ -873,18 +872,18 @@ async def review_follow_request(
 @account_data
 async def list_subscribers(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     *,
     offset: int,
     take: int,
     base_url: str,
 ) -> tuple[list[SubscriberOut], int]:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
-    base = select(PublisherSubscription).where(
-        PublisherSubscription.publisher_id == publisher.id,
-        PublisherSubscription.state == SUB_ACCEPTED,
-        PublisherSubscription.ended_at.is_(None),
+    await require_role(db, organization, account_id, ROLE_MANAGER)
+    base = select(OrganizationSubscription).where(
+        OrganizationSubscription.organization_id == organization.id,
+        OrganizationSubscription.state == SUB_ACCEPTED,
+        OrganizationSubscription.ended_at.is_(None),
     )
     total = int(
         (await db.scalar(select(func.count()).select_from(base.subquery()))) or 0
@@ -893,7 +892,7 @@ async def list_subscribers(
         (
             await db.execute(
                 base.order_by(
-                    PublisherSubscription.created_at, PublisherSubscription.id
+                    OrganizationSubscription.created_at, OrganizationSubscription.id
                 )
                 .offset(offset)
                 .limit(take)
@@ -932,18 +931,18 @@ async def list_subscribers(
 
 async def add_subscriber(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     target_id: uuid.UUID,
 ) -> None:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     if await get_user_snapshot(db, user_id=target_id) is None:
         raise BizError(CommonErr.NOT_FOUND, "目标用户不存在")
-    row = await _get_subscription(db, publisher.id, target_id)
+    row = await _get_subscription(db, organization.id, target_id)
     if row is None:
         db.add(
-            PublisherSubscription(
-                publisher_id=publisher.id,
+            OrganizationSubscription(
+                organization_id=organization.id,
                 account_id=target_id,
                 state=SUB_ACCEPTED,
                 notify=True,
@@ -958,12 +957,12 @@ async def add_subscriber(
 
 async def remove_subscriber(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     target_id: uuid.UUID,
 ) -> None:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
-    row = await _get_subscription(db, publisher.id, target_id)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
+    row = await _get_subscription(db, organization.id, target_id)
     if row is None:
         raise BizError(CommonErr.NOT_FOUND, "订阅不存在")
     await db.delete(row)
@@ -971,29 +970,29 @@ async def remove_subscriber(
 
 
 async def _latest_post_stats(
-    db: AsyncSession, publisher_ids: list[uuid.UUID]
+    db: AsyncSession, organization_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, datetime.datetime]:
-    """各发布者最新已发布帖时间（订阅条排序用；无帖子的发布者不在结果里）。"""
-    if not publisher_ids:
+    """各组织最新已发布帖时间（订阅条排序用；无帖子的组织不在结果里）。"""
+    if not organization_ids:
         return {}
     from app.modules.posts.models import Post
 
     rows = (
         await db.execute(
-            select(Post.publisher_id, func.max(Post.published_at))
+            select(Post.organization_id, func.max(Post.published_at))
             .where(
-                Post.publisher_id.in_(publisher_ids),
+                Post.organization_id.in_(organization_ids),
                 Post.deleted_at.is_(None),
                 Post.drafted_at.is_(None),
                 Post.published_at.is_not(None),
             )
-            .group_by(Post.publisher_id)
+            .group_by(Post.organization_id)
         )
     ).all()
     return {
-        publisher_id: latest
-        for publisher_id, latest in rows
-        if latest is not None
+        organization_id: latest
+        for organization_id, latest in rows
+        if organization_id is not None and latest is not None
     }
 
 
@@ -1006,24 +1005,24 @@ async def my_subscriptions(
     order: str | None = None,
 ) -> tuple[list[SubscriptionWithStatusOut], int]:
     base = (
-        select(PublisherSubscription, Publisher)
-        .join(Publisher, Publisher.id == PublisherSubscription.publisher_id)
+        select(OrganizationSubscription, Organization)
+        .join(Organization, Organization.id == OrganizationSubscription.organization_id)
         .where(
-            PublisherSubscription.account_id == account_id,
-            PublisherSubscription.state == SUB_ACCEPTED,
-            PublisherSubscription.ended_at.is_(None),
-            Publisher.deleted_at.is_(None),
+            OrganizationSubscription.account_id == account_id,
+            OrganizationSubscription.state == SUB_ACCEPTED,
+            OrganizationSubscription.ended_at.is_(None),
+            Organization.deleted_at.is_(None),
         )
     )
     total = int(
         (
             await db.scalar(
                 select(func.count()).select_from(
-                    select(PublisherSubscription.id)
+                    select(OrganizationSubscription.id)
                     .where(
-                        PublisherSubscription.account_id == account_id,
-                        PublisherSubscription.state == SUB_ACCEPTED,
-                        PublisherSubscription.ended_at.is_(None),
+                        OrganizationSubscription.account_id == account_id,
+                        OrganizationSubscription.state == SUB_ACCEPTED,
+                        OrganizationSubscription.ended_at.is_(None),
                     )
                     .subquery()
                 )
@@ -1034,27 +1033,27 @@ async def my_subscriptions(
     rows = (
         await db.execute(
             base.order_by(
-                PublisherSubscription.created_at, PublisherSubscription.id
+                OrganizationSubscription.created_at, OrganizationSubscription.id
             ).offset(offset).limit(take)
         )
     ).all()
     latest = await _latest_post_stats(
-        db, [publisher.id for _, publisher in rows]
+        db, [organization.id for _, organization in rows]
     )
     items = [
         SubscriptionWithStatusOut(
-            subscription=_subscription_out(row, publisher=publisher),
+            subscription=_subscription_out(row, organization=organization),
             is_live=False,
-            latest_content_at=latest.get(publisher.id),
+            latest_content_at=latest.get(organization.id),
             has_new_content=(
-                latest.get(publisher.id) is not None
+                latest.get(organization.id) is not None
                 and (
                     row.last_read_at is None
-                    or latest[publisher.id] > row.last_read_at
+                    or latest[organization.id] > row.last_read_at
                 )
             ),
         )
-        for row, publisher in rows
+        for row, organization in rows
     ]
     if order == "latest_posted_at":
         items.sort(
@@ -1066,12 +1065,12 @@ async def my_subscriptions(
 
 
 async def get_read_status(
-    db: AsyncSession, publisher: Publisher, account_id: uuid.UUID
+    db: AsyncSession, organization: Organization, account_id: uuid.UUID
 ) -> dict:
-    row = await _get_subscription(db, publisher.id, account_id)
+    row = await _get_subscription(db, organization.id, account_id)
     if row is None or row.state != SUB_ACCEPTED or row.ended_at is not None:
-        raise BizError(CommonErr.NOT_FOUND, "未订阅该发布者")
-    latest = (await _latest_post_stats(db, [publisher.id])).get(publisher.id)
+        raise BizError(CommonErr.NOT_FOUND, "未订阅该组织")
+    latest = (await _latest_post_stats(db, [organization.id])).get(organization.id)
     return {
         "subscription": _subscription_out(row).model_dump(mode="json"),
         "latest_content_at": latest,
@@ -1082,27 +1081,27 @@ async def get_read_status(
 
 async def update_read_status(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     last_read_at: datetime.datetime | None,
 ) -> dict:
-    row = await _get_subscription(db, publisher.id, account_id)
+    row = await _get_subscription(db, organization.id, account_id)
     if row is None or row.state != SUB_ACCEPTED or row.ended_at is not None:
-        raise BizError(CommonErr.NOT_FOUND, "未订阅该发布者")
+        raise BizError(CommonErr.NOT_FOUND, "未订阅该组织")
     read_at = last_read_at or now_iso()
     row.last_read_at = (
         read_at.replace(tzinfo=datetime.UTC) if read_at.tzinfo is None else read_at
     )
     await db.flush()
-    return await get_read_status(db, publisher, account_id)
+    return await get_read_status(db, organization, account_id)
 
 
 async def mark_all_read(db: AsyncSession, account_id: uuid.UUID) -> dict:
     rows = (
         await db.execute(
-            select(PublisherSubscription).where(
-                PublisherSubscription.account_id == account_id,
-                PublisherSubscription.state == SUB_ACCEPTED,
+            select(OrganizationSubscription).where(
+                OrganizationSubscription.account_id == account_id,
+                OrganizationSubscription.state == SUB_ACCEPTED,
             )
         )
     ).scalars()
@@ -1117,37 +1116,37 @@ async def mark_all_read(db: AsyncSession, account_id: uuid.UUID) -> dict:
 
 async def update_subscription_notify(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     notify: bool,
 ) -> SubscriptionOut:
-    row = await _get_subscription(db, publisher.id, account_id)
+    row = await _get_subscription(db, organization.id, account_id)
     if row is None:
-        raise BizError(CommonErr.NOT_FOUND, "未订阅该发布者")
+        raise BizError(CommonErr.NOT_FOUND, "未订阅该组织")
     row.notify = notify
     await db.flush()
-    return _subscription_out(row, publisher=publisher)
+    return _subscription_out(row, organization=organization)
 
 
 # ── 统计 / 热度 / 评级 ────────────────────────────────────────────────
 
 
 async def _member_account_ids(
-    db: AsyncSession, publisher_id: uuid.UUID
+    db: AsyncSession, organization_id: uuid.UUID
 ) -> list[uuid.UUID]:
     rows = (
         await db.execute(
-            select(PublisherMember.account_id).where(
-                PublisherMember.publisher_id == publisher_id,
-                PublisherMember.joined_at.is_not(None),
+            select(OrganizationMember.account_id).where(
+                OrganizationMember.organization_id == organization_id,
+                OrganizationMember.joined_at.is_not(None),
             )
         )
     ).scalars()
     return list(rows)
 
 
-async def stats(db: AsyncSession, publisher: Publisher) -> StatsOut:
-    author_ids = await _member_account_ids(db, publisher.id)
+async def stats(db: AsyncSession, organization: Organization) -> StatsOut:
+    author_ids = await _member_account_ids(db, organization.id)
     totals = await content_port.author_totals(db, author_ids)
     posts = sum(count for count, _ in totals.values())
     likes = sum(likes for _, likes in totals.values())
@@ -1155,7 +1154,7 @@ async def stats(db: AsyncSession, publisher: Publisher) -> StatsOut:
     downvotes = sum(down for _, down in reactions.values())
     from app.modules.stickers.service import sticker_stats
 
-    sticker_packs, stickers = await sticker_stats(db, [publisher.id])
+    sticker_packs, stickers = await sticker_stats(db, [organization.id])
     return StatsOut(
         posts_created=posts,
         sticker_packs_created=sticker_packs,
@@ -1165,10 +1164,10 @@ async def stats(db: AsyncSession, publisher: Publisher) -> StatsOut:
     )
 
 
-async def heatmap(db: AsyncSession, publisher: Publisher) -> HeatmapOut:
+async def heatmap(db: AsyncSession, organization: Organization) -> HeatmapOut:
     end = now_iso()
     start = end - datetime.timedelta(days=364)
-    author_ids = await _member_account_ids(db, publisher.id)
+    author_ids = await _member_account_ids(db, organization.id)
     counts = await content_port.daily_published_counts(
         db, author_ids, start=start, end=end
     )
@@ -1185,39 +1184,39 @@ async def heatmap(db: AsyncSession, publisher: Publisher) -> HeatmapOut:
 
 async def _ratings(
     db: AsyncSession,
-) -> list[tuple[Publisher, int]]:
-    """按「成员内容收到的点赞总和」给全部发布者打分并降序。"""
-    publishers = list(
+) -> list[tuple[Organization, int]]:
+    """按「成员内容收到的点赞总和」给全部组织打分并降序。"""
+    organizations = list(
         (
             await db.execute(
-                select(Publisher)
-                .where(Publisher.deleted_at.is_(None))
-                .order_by(Publisher.created_at, Publisher.id)
+                select(Organization)
+                .where(Organization.deleted_at.is_(None))
+                .order_by(Organization.created_at, Organization.id)
             )
         ).scalars()
     )
-    if not publishers:
+    if not organizations:
         return []
     member_rows = (
         await db.execute(
-            select(PublisherMember.publisher_id, PublisherMember.account_id)
-            .where(PublisherMember.joined_at.is_not(None))
+            select(OrganizationMember.organization_id, OrganizationMember.account_id)
+            .where(OrganizationMember.joined_at.is_not(None))
         )
     ).all()
     authors_by_publisher: dict[uuid.UUID, list[uuid.UUID]] = {}
-    for publisher_id, account_id in member_rows:
-        authors_by_publisher.setdefault(publisher_id, []).append(account_id)
+    for organization_id, account_id in member_rows:
+        authors_by_publisher.setdefault(organization_id, []).append(account_id)
     all_authors = [account_id for _, account_id in member_rows]
     totals = await content_port.author_totals(db, all_authors)
     scored = [
         (
-            publisher,
+            organization,
             sum(
                 totals.get(author, (0, 0))[1]
-                for author in authors_by_publisher.get(publisher.id, [])
+                for author in authors_by_publisher.get(organization.id, [])
             ),
         )
-        for publisher in publishers
+        for organization in organizations
     ]
     scored.sort(key=lambda item: (-item[1], item[0].created_at, item[0].id))
     return scored
@@ -1242,15 +1241,15 @@ def _percentile(rank: int, total: int) -> float:
 
 
 async def rating_overview(
-    db: AsyncSession, publisher: Publisher
+    db: AsyncSession, organization: Organization
 ) -> RatingOverviewOut:
     scored = await _ratings(db)
     total = len(scored)
     for index, (candidate, score) in enumerate(scored):
-        if candidate.id != publisher.id:
+        if candidate.id != organization.id:
             continue
         if score <= 0:
-            raise BizError(CommonErr.NOT_FOUND, "该发布者暂无评级")
+            raise BizError(CommonErr.NOT_FOUND, "该组织暂无评级")
         rank = index + 1
         percentile = _percentile(rank, total)
         return RatingOverviewOut(
@@ -1260,7 +1259,7 @@ async def rating_overview(
             percentile=percentile,
             grade=_grade(percentile),
         )
-    raise BizError(CommonErr.NOT_FOUND, "该发布者暂无评级")
+    raise BizError(CommonErr.NOT_FOUND, "该组织暂无评级")
 
 
 async def leaderboard(
@@ -1269,14 +1268,14 @@ async def leaderboard(
     scored = await _ratings(db)
     total = len(scored)
     entries: list[LeaderboardEntryOut] = []
-    for rank, (publisher, score) in enumerate(scored[offset : offset + take], start=offset + 1):
+    for rank, (organization, score) in enumerate(scored[offset : offset + take], start=offset + 1):
         percentile = _percentile(rank, total)
         entries.append(
             LeaderboardEntryOut(
-                publisher_id=str(publisher.id),
-                name=publisher.name,
-                nick=publisher.nick,
-                picture=_file_ref(publisher.picture_id),
+                publisher_id=str(organization.id),
+                name=organization.name,
+                nick=organization.nick,
+                picture=_file_ref(organization.picture_id),
                 rating=float(score),
                 rank=rank,
                 percentile=percentile,
@@ -1286,22 +1285,22 @@ async def leaderboard(
     return entries, total
 
 
-async def search_publishers(
+async def search_organizations(
     db: AsyncSession, query: str, *, limit: int = 20
-) -> list[PublisherOut]:
+) -> list[OrganizationOut]:
     term = f"%{query.strip()}%"
     rows = (
         await db.execute(
-            select(Publisher)
+            select(Organization)
             .where(
-                Publisher.deleted_at.is_(None),
-                or_(Publisher.name.ilike(term), Publisher.nick.ilike(term)),
+                Organization.deleted_at.is_(None),
+                or_(Organization.name.ilike(term), Organization.nick.ilike(term)),
             )
-            .order_by(Publisher.created_at, Publisher.id)
+            .order_by(Organization.created_at, Organization.id)
             .limit(limit)
         )
     ).scalars()
-    return [publisher_out(p) for p in rows]
+    return [organization_out(p) for p in rows]
 
 
 # ── 验证域名 ──────────────────────────────────────────────────────────
@@ -1316,23 +1315,23 @@ async def _fetch_well_known(domain: str) -> str:
 
 
 async def list_domains(
-    db: AsyncSession, publisher: Publisher, account_id: uuid.UUID
+    db: AsyncSession, organization: Organization, account_id: uuid.UUID
 ) -> list[VerifiedDomainOut]:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     rows = (
         await db.execute(
-            select(PublisherVerifiedDomain)
-            .where(PublisherVerifiedDomain.publisher_id == publisher.id)
+            select(OrganizationVerifiedDomain)
+            .where(OrganizationVerifiedDomain.organization_id == organization.id)
             .order_by(
-                PublisherVerifiedDomain.created_at,
-                PublisherVerifiedDomain.id,
+                OrganizationVerifiedDomain.created_at,
+                OrganizationVerifiedDomain.id,
             )
         )
     ).scalars()
     return [
         VerifiedDomainOut(
             id=str(row.id),
-            publisher_id=str(row.publisher_id),
+            publisher_id=str(row.organization_id),
             domain=row.domain,
             status=row.status,
             verified_at=row.verified_at,
@@ -1348,31 +1347,31 @@ async def list_domains(
 
 async def add_domain(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     domain: str,
 ) -> VerifiedDomainOut:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     normalized = domain.strip().lower()
     if not _DOMAIN_RE.fullmatch(normalized):
         raise BizError(CommonErr.INVALID_INPUT, "域名格式不正确")
     exists = await db.scalar(
-        select(PublisherVerifiedDomain.id).where(
-            PublisherVerifiedDomain.publisher_id == publisher.id,
-            PublisherVerifiedDomain.domain == normalized,
+        select(OrganizationVerifiedDomain.id).where(
+            OrganizationVerifiedDomain.organization_id == organization.id,
+            OrganizationVerifiedDomain.domain == normalized,
         )
     )
     if exists is not None:
         raise BizError(CommonErr.CONFLICT, "该域名已添加")
-    row = PublisherVerifiedDomain(
-        publisher_id=publisher.id, domain=normalized, status=0
+    row = OrganizationVerifiedDomain(
+        organization_id=organization.id, domain=normalized, status=0
     )
     db.add(row)
     await db.flush()
     await db.refresh(row)
     return VerifiedDomainOut(
         id=str(row.id),
-        publisher_id=str(row.publisher_id),
+        publisher_id=str(row.organization_id),
         domain=row.domain,
         status=row.status,
         created_at=row.created_at,
@@ -1382,15 +1381,15 @@ async def add_domain(
 
 async def delete_domain(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     domain_id: uuid.UUID,
 ) -> None:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     row = await db.scalar(
-        select(PublisherVerifiedDomain).where(
-            PublisherVerifiedDomain.id == domain_id,
-            PublisherVerifiedDomain.publisher_id == publisher.id,
+        select(OrganizationVerifiedDomain).where(
+            OrganizationVerifiedDomain.id == domain_id,
+            OrganizationVerifiedDomain.organization_id == organization.id,
         )
     )
     if row is None:
@@ -1401,15 +1400,15 @@ async def delete_domain(
 
 async def recheck_domain(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     domain_id: uuid.UUID,
 ) -> VerifiedDomainOut:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     row = await db.scalar(
-        select(PublisherVerifiedDomain).where(
-            PublisherVerifiedDomain.id == domain_id,
-            PublisherVerifiedDomain.publisher_id == publisher.id,
+        select(OrganizationVerifiedDomain).where(
+            OrganizationVerifiedDomain.id == domain_id,
+            OrganizationVerifiedDomain.organization_id == organization.id,
         )
     )
     if row is None:
@@ -1423,7 +1422,7 @@ async def recheck_domain(
         row.last_error = str(exc)[:500]
     else:
         lines = {line.strip().lower() for line in body.splitlines()}
-        if publisher.name.lower() in lines:
+        if organization.name.lower() in lines:
             row.status = 1
             row.verified_at = now_iso()
             row.last_error = None
@@ -1431,13 +1430,13 @@ async def recheck_domain(
             row.status = 2
             row.failed_attempts += 1
             row.last_error = (
-                f"未在 {DOMAIN_VERIFICATION_PATH} 中找到 {publisher.name}"
+                f"未在 {DOMAIN_VERIFICATION_PATH} 中找到 {organization.name}"
             )
     await db.flush()
     await db.refresh(row)
     return VerifiedDomainOut(
         id=str(row.id),
-        publisher_id=str(row.publisher_id),
+        publisher_id=str(row.organization_id),
         domain=row.domain,
         status=row.status,
         verified_at=row.verified_at,
@@ -1454,11 +1453,11 @@ async def recheck_domain(
 
 async def _tag_out(db: AsyncSession, tag: PostTag) -> TagOut:
     owner = None
-    if tag.owner_publisher_id is not None:
+    if tag.owner_organization_id is not None:
         owner = await db.scalar(
-            select(Publisher).where(
-                Publisher.id == tag.owner_publisher_id,
-                Publisher.deleted_at.is_(None),
+            select(Organization).where(
+                Organization.id == tag.owner_organization_id,
+                Organization.deleted_at.is_(None),
             )
         )
     return TagOut(
@@ -1467,11 +1466,11 @@ async def _tag_out(db: AsyncSession, tag: PostTag) -> TagOut:
         name=tag.name,
         description=tag.description,
         owner_publisher_id=(
-            str(tag.owner_publisher_id)
-            if tag.owner_publisher_id is not None
+            str(tag.owner_organization_id)
+            if tag.owner_organization_id is not None
             else None
         ),
-        owner_publisher=publisher_out(owner) if owner is not None else None,
+        owner_publisher=organization_out(owner) if owner is not None else None,
         is_protected=tag.is_protected,
         is_event=tag.is_event,
         event_ends_at=tag.event_ends_at,
@@ -1490,13 +1489,13 @@ async def get_tag(db: AsyncSession, slug: str) -> TagOut:
 
 
 async def tag_quota(
-    db: AsyncSession, publisher: Publisher, account_id: uuid.UUID
+    db: AsyncSession, organization: Organization, account_id: uuid.UUID
 ) -> TagQuotaOut:
-    await require_role(db, publisher, account_id, ROLE_MEMBER)
+    await require_role(db, organization, account_id, ROLE_MEMBER)
     rows = (
         await db.execute(
             select(PostTag)
-            .where(PostTag.owner_publisher_id == publisher.id)
+            .where(PostTag.owner_organization_id == organization.id)
             .order_by(PostTag.created_at, PostTag.id)
         )
     ).scalars()
@@ -1523,13 +1522,13 @@ async def tag_quota(
 
 async def create_tag(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     slug: str,
     name: str | None,
     description: str | None,
 ) -> TagOut:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     normalized = slug.strip().lower()
     if not _SLUG_RE.fullmatch(normalized):
         raise BizError(CommonErr.INVALID_INPUT, "标签 slug 格式不正确")
@@ -1540,7 +1539,7 @@ async def create_tag(
         slug=normalized,
         name=name,
         description=description,
-        owner_publisher_id=publisher.id,
+        owner_organization_id=organization.id,
     )
     db.add(tag)
     await db.flush()
@@ -1550,18 +1549,18 @@ async def create_tag(
 
 async def update_tag(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     slug: str,
     name: str | None,
     description: str | None,
 ) -> TagOut:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     tag = await db.scalar(select(PostTag).where(PostTag.slug == slug.lower()))
     if tag is None:
         raise BizError(CommonErr.NOT_FOUND, "标签不存在")
-    if tag.owner_publisher_id != publisher.id:
-        raise BizError(CommonErr.FORBIDDEN, "标签不属于该发布者")
+    if tag.owner_organization_id != organization.id:
+        raise BizError(CommonErr.FORBIDDEN, "标签不属于该组织")
     if name is not None:
         tag.name = name
     if description is not None:
@@ -1572,35 +1571,35 @@ async def update_tag(
 
 async def claim_tag(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     slug: str,
 ) -> TagOut:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     tag = await db.scalar(select(PostTag).where(PostTag.slug == slug.lower()))
     if tag is None:
         raise BizError(CommonErr.NOT_FOUND, "标签不存在")
-    if tag.owner_publisher_id is None:
-        tag.owner_publisher_id = publisher.id
-    elif tag.owner_publisher_id != publisher.id:
-        raise BizError(CommonErr.CONFLICT, "标签已被其他发布者拥有")
+    if tag.owner_organization_id is None:
+        tag.owner_organization_id = organization.id
+    elif tag.owner_organization_id != organization.id:
+        raise BizError(CommonErr.CONFLICT, "标签已被其他组织拥有")
     await db.flush()
     return await _tag_out(db, tag)
 
 
 async def release_tag(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     slug: str,
 ) -> TagOut:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     tag = await db.scalar(select(PostTag).where(PostTag.slug == slug.lower()))
     if tag is None:
         raise BizError(CommonErr.NOT_FOUND, "标签不存在")
-    if tag.owner_publisher_id != publisher.id:
-        raise BizError(CommonErr.FORBIDDEN, "标签不属于该发布者")
-    tag.owner_publisher_id = None
+    if tag.owner_organization_id != organization.id:
+        raise BizError(CommonErr.FORBIDDEN, "标签不属于该组织")
+    tag.owner_organization_id = None
     tag.is_protected = False
     await db.flush()
     return await _tag_out(db, tag)
@@ -1608,23 +1607,23 @@ async def release_tag(
 
 async def set_tag_protection(
     db: AsyncSession,
-    publisher: Publisher,
+    organization: Organization,
     account_id: uuid.UUID,
     slug: str,
     is_protected: bool,
 ) -> TagOut:
-    await require_role(db, publisher, account_id, ROLE_MANAGER)
+    await require_role(db, organization, account_id, ROLE_MANAGER)
     tag = await db.scalar(select(PostTag).where(PostTag.slug == slug.lower()))
     if tag is None:
         raise BizError(CommonErr.NOT_FOUND, "标签不存在")
-    if tag.owner_publisher_id != publisher.id:
-        raise BizError(CommonErr.FORBIDDEN, "标签不属于该发布者")
+    if tag.owner_organization_id != organization.id:
+        raise BizError(CommonErr.FORBIDDEN, "标签不属于该组织")
     if is_protected and not tag.is_protected:
         used = int(
             (
                 await db.scalar(
                     select(func.count()).where(
-                        PostTag.owner_publisher_id == publisher.id,
+                        PostTag.owner_organization_id == organization.id,
                         PostTag.is_protected.is_(True),
                     )
                 )
