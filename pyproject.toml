@@ -1,6 +1,6 @@
 [project]
 name = "backend"
-version = "0.1.5"
+version = "0.1.6"
 description = "理科迷社区后端服务"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -143,6 +143,7 @@ extend-immutable-calls = [
     "app.ports.authz.RequireLevel",
     # CI 用本配置跨仓扫描 ../LKM-auth/auth；auth 侧同款依赖工厂也需放行。
     "auth.ports.authz.RequireLevel",
+    "auth.deps.RequireLevel",
     "app.ports.admin_guard.require_admin_2fa",
     "app.modules.rbac.deps.RequirePermission",
     "app.common.PaginateDep",
