@@ -35,9 +35,15 @@ async def publish_chat_realtime(room_id: str, event: str, payload_json: str) -> 
     await publish(room_id, event, {"room_id": room_id, **payload})
     # Room discovery and multi-device refresh; bodies go only to room members.
     # One broadcast call per chunk instead of one HTTP round trip per member.
+    # Only room-level events use ``room_changed``: clients reopen/invalidate the
+    # room state on it, and sending that for every message or read receipt
+    # bounced an open room through its loading branch in a refresh loop.
     await broadcast(
         [f"user:{user_id}" for user_id in recipients],
-        {"event": "room_changed", "room_id": room_id},
+        {
+            "event": "room_changed" if event in {"room", "member"} else "chat_wakeup",
+            "room_id": room_id,
+        },
     )
 
 
