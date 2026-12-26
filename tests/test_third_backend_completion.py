@@ -22,7 +22,7 @@ from app.modules.points.models import Achievement, PointsLedger
 from app.modules.posts import search
 from app.modules.posts import service as posts
 from app.modules.posts.models import Post, PostEmbedding, PostFeatured
-from app.modules.publisher.models import Publisher, PublisherMember
+from app.modules.organizations.models import Organization, OrganizationMember
 from app.ports.accounts import account_profiles
 from tests.conftest import auth_user_uid
 
@@ -39,16 +39,16 @@ async def user(auth_db, name="alice"):
 
 
 async def post(db, uid, content="quantum science", **kw):
-    pub = Publisher(name=uuid.uuid4().hex, nick="Creator", type=0)
+    pub = Organization(name=uuid.uuid4().hex, nick="Creator")
     db.add(pub)
     await db.flush()
     db.add(
-        PublisherMember(
-            publisher_id=pub.id, account_id=uid, role=100, joined_at=now_iso()
+        OrganizationMember(
+            organization_id=pub.id, account_id=uid, role=100, joined_at=now_iso()
         )
     )
     row = Post(
-        publisher_id=pub.id,
+        organization_id=pub.id,
         account_id=uid,
         content=content,
         published_at=now_iso(),
@@ -65,7 +65,7 @@ async def test_accounts_are_consistent_across_posts_and_me(db, auth_db, client):
     db.add(AccountSocialCreditRecord(account_id=alice.id, delta=11, reason_type="test"))
     db.add(
         AccountContact(
-            account_id=alice.id, type=0, content="public@x.test", is_public=True
+            account_id=alice.id, content="public@x.test", is_public=True
         )
     )
     row = await post(db, alice.id)

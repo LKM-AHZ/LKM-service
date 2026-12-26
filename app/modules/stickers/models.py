@@ -34,11 +34,13 @@ class StickerPack(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     __tablename__: str = "sticker_packs"
     __table_args__: tuple[Any, ...] = (
         UniqueConstraint("prefix", name="uq_sticker_packs_prefix"),
-        Index("ix_sticker_packs_publisher", "publisher_id"),
+        Index("ix_sticker_packs_organization", "organization_id"),
+        Index("ix_sticker_packs_account", "account_id"),
     )
 
-    publisher_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("publishers.id"), nullable=False
+    account_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("organizations.id"), nullable=True
     )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     description: Mapped[str] = mapped_column(String(500), nullable=False, default="")

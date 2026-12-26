@@ -1,4 +1,4 @@
-"""发布者域 REST 出参（``/sphere/publishers`` 兼容面，裸 JSON 无 ApiResp 信封）。
+"""发布者域 REST 出参（``/sphere/organizations`` 兼容面，裸 JSON 无 ApiResp 信封）。
 
 desktop 直接以 ``SnPublisher`` / ``SnPublisherMember`` / ``SnPublisherSubscriber`` /
 ``SnPostTag`` 等模型解析这些响应，字段名与嵌套形状必须逐字兼容；账号子结构沿用
@@ -71,9 +71,9 @@ class AccountOut(BaseModel):
     deleted_at: datetime.datetime | None = None
 
 
-class PublisherOut(BaseModel):
+class OrganizationOut(BaseModel):
     id: str
-    type: int = 0
+    type: int = 1
     name: str
     nick: str
     bio: str = ""
@@ -88,7 +88,7 @@ class PublisherOut(BaseModel):
 
 class MemberOut(BaseModel):
     publisher_id: str
-    publisher: PublisherOut | None = None
+    publisher: OrganizationOut | None = None
     account_id: str
     account: AccountOut | None = None
     role: int
@@ -102,7 +102,7 @@ class SubscriptionOut(BaseModel):
     id: str
     account_id: str | None = None
     publisher_id: str
-    publisher: PublisherOut | None = None
+    publisher: OrganizationOut | None = None
     state: int = 1
     notify: bool = True
     last_read_at: datetime.datetime | None = None
@@ -208,7 +208,7 @@ class TagOut(BaseModel):
     name: str | None = None
     description: str | None = None
     owner_publisher_id: str | None = None
-    owner_publisher: PublisherOut | None = None
+    owner_publisher: OrganizationOut | None = None
     is_protected: bool = False
     is_event: bool = False
     event_ends_at: datetime.datetime | None = None
@@ -240,7 +240,7 @@ class TagQuotaOut(BaseModel):
 # ── 请求体 ────────────────────────────────────────────────────────────
 
 
-class IndividualPublisherCreate(BaseModel):
+class OrganizationCreate(BaseModel):
     name: str = Field(min_length=2, max_length=32)
     nick: str = ""
     bio: str = ""
@@ -248,7 +248,7 @@ class IndividualPublisherCreate(BaseModel):
     background_id: str | None = None
 
 
-class PublisherUpdate(BaseModel):
+class OrganizationUpdate(BaseModel):
     nick: str | None = None
     bio: str | None = None
     picture_id: str | None = None

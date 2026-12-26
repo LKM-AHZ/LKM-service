@@ -36,6 +36,7 @@ _RUNTIME_CREATED: tuple[tuple[str, str], ...] = (
         "alertmanager-render 容器写入（告警配置渲染产物）",
     ),
     ("deploy/jwt/keys", "sh deploy/jwt/gen-keys.sh 生成（RS256 密钥，见 .gitignore）"),
+    ("deploy/chat-push", "推送凭据运行目录（FCM service account 等，见 .gitignore）"),
     ("LKM-bot/data", "bot 面板运行时数据目录（子模块内，随容器写入）"),
 )
 

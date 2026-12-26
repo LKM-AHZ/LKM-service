@@ -42,14 +42,14 @@ async def my_surveys(
     request: Request,
     offset: int = Query(default=0, ge=0),
     take: int = Query(default=20, ge=1, le=100),
-    pub: str | None = Query(default=None),
+    org: str | None = Query(default=None),
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> list[dict[str, Any]]:
     items, total = await service.list_my(
         db,
         account_id=cur.id,
-        publisher_name=pub,
+        organization_name=org,
         offset=offset,
         take=take,
         base_url=_base_url(request),
@@ -100,14 +100,12 @@ async def list_public_surveys(
 async def create_survey(
     request: Request,
     payload: SurveyPayload,
-    pub: str = Query(...),
+    org: str | None = Query(default=None),
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     return await service.create_survey(
-        db,
-        account_id=cur.id,
-        publisher_name=pub,
+        db, account_id=cur.id, organization_name=org,
         payload=payload,
         base_url=_base_url(request),
     )

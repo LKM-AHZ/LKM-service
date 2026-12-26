@@ -9,15 +9,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import now_iso
-from app.modules.posts.enrichment import published
-from app.modules.posts.models import DiscoverySignal, Post
-from app.modules.publisher.models import (
+from app.modules.organizations.models import (
     ROLE_OWNER,
     SUB_ACCEPTED,
-    Publisher,
-    PublisherMember,
-    PublisherSubscription,
+    Organization,
+    OrganizationMember,
+    OrganizationSubscription,
 )
+from app.modules.posts.enrichment import published
+from app.modules.posts.models import DiscoverySignal, Post
 from app.ports import chat_identity, content, interaction
 from app.ports.snapshot import get_user_snapshot_batch
 
@@ -36,10 +36,10 @@ async def suggestions(
     subscribed = set(
         (
             await db.scalars(
-                select(PublisherSubscription.publisher_id).where(
-                    PublisherSubscription.account_id == account_id,
-                    PublisherSubscription.state == SUB_ACCEPTED,
-                    PublisherSubscription.ended_at.is_(None),
+                select(OrganizationSubscription.organization_id).where(
+                    OrganizationSubscription.account_id == account_id,
+                    OrganizationSubscription.state == SUB_ACCEPTED,
+                    OrganizationSubscription.ended_at.is_(None),
                 )
             )
         ).all()
@@ -65,24 +65,28 @@ async def suggestions(
                 if signal:
                     boost += max(-1.0, min(signal.score, 20.0))
         boost = max(0.0, boost)
-        publisher_scores[post.publisher_id] = (
-            publisher_scores.get(post.publisher_id, 0) + boost
-        )
+        if post.organization_id is not None:
+            publisher_scores[post.organization_id] = (
+                publisher_scores.get(post.organization_id, 0) + boost
+            )
         author_scores[post.account_id] = author_scores.get(post.account_id, 0) + boost
-    publishers = (
+    organizations = (
         await db.scalars(
-            select(Publisher)
-            .where(Publisher.deleted_at.is_(None))
-            .order_by(Publisher.created_at.desc())
+            select(Organization)
+            .where(Organization.deleted_at.is_(None))
+            .order_by(Organization.created_at.desc())
             .limit(500)
         )
     ).all()
     owners = dict(
         (
             await db.execute(
-                select(PublisherMember.publisher_id, PublisherMember.account_id).where(
-                    PublisherMember.role == ROLE_OWNER,
-                    PublisherMember.joined_at.is_not(None),
+                select(
+                    OrganizationMember.organization_id,
+                    OrganizationMember.account_id,
+                ).where(
+                    OrganizationMember.role == ROLE_OWNER,
+                    OrganizationMember.joined_at.is_not(None),
                 )
             )
         ).all()
@@ -124,7 +128,7 @@ async def suggestions(
         }
 
     pubs, accounts, realms = [], [], []
-    for p in publishers:
+    for p in organizations:
         owner = owners.get(p.id)
         if p.id in subscribed or owner in hidden:
             continue

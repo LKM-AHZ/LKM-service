@@ -27,7 +27,7 @@ def _h(user: AuthUser) -> dict[str, str]:
 
 async def _publisher(client: Client, user: AuthUser, name: str = "pub") -> dict:
     resp = await client.post(
-        "/api/v1/sphere/publishers/individual",
+        "/api/v1/sphere/organizations",
         headers=_h(user),
         json={"name": name, "nick": name},
     )
@@ -38,7 +38,7 @@ async def _publisher(client: Client, user: AuthUser, name: str = "pub") -> dict:
 async def _pack(client: Client, user: AuthUser, prefix: str = "cat") -> dict:
     resp = await client.post(
         "/api/v1/sphere/stickers",
-        params={"pub": "pub"},
+        params={"org": "pub"},
         headers=_h(user),
         json={"name": "Cats", "description": "cat pack", "prefix": prefix},
     )
@@ -80,7 +80,7 @@ async def test_pack_and_sticker_crud(
     assert listing.json()[0]["id"] == pack["id"]
 
     filtered = await client.get(
-        "/api/v1/sphere/stickers", params={"pub": "pub"}
+        "/api/v1/sphere/stickers", params={"org": "pub"}
     )
     assert len(filtered.json()) == 1
     searched = await client.get(
@@ -153,7 +153,7 @@ async def test_pack_requires_membership(
 
     resp = await client.post(
         "/api/v1/sphere/stickers",
-        params={"pub": "pub"},
+        params={"org": "pub"},
         headers=_h(bob),
         json={"name": "Steal", "prefix": "steal"},
     )

@@ -30,14 +30,14 @@ class _DeveloperMetadataImpl:
         background_id: uuid.UUID | None,
     ) -> dict[str, Any]:
         from app.err import BizError, CommonErr
-        from app.modules import projects, publisher
+        from app.modules import organizations, projects
         from app.modules.files.read_api import public_app_files
 
         project, developer = None, None
         if publisher_id:
             if actor_id is None:
                 raise BizError(CommonErr.FORBIDDEN)
-            pub = await publisher.developer_publisher(db, publisher_id, actor_id)
+            pub = await organizations.developer_organization(db, publisher_id, actor_id)
             developer = dict(
                 id=str(actor_id), publisher_id=str(publisher_id), publisher=pub
             )

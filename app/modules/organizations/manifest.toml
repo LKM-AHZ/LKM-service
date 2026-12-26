@@ -1,0 +1,5 @@
+# organizations 模块装配清单；读取方 app/modules/spec.py。
+name = "organizations"
+models = [
+    "app.modules.organizations.models",
+]

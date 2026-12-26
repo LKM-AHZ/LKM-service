@@ -15,9 +15,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import now_iso
 from app.err import BizError, CommonErr
-from app.modules.posts.service import _account_dict, _publisher_dict
-from app.modules.publisher.models import Publisher
-from app.modules.publisher.service import get_publisher, require_role
+from app.modules.organizations.models import (
+    ROLE_MEMBER,
+    ROLE_OWNER,
+    Organization,
+    OrganizationMember,
+)
+from app.modules.organizations.service import get_organization, require_role
+from app.modules.posts.service import (
+    _account_dict,
+    _account_publisher_dict,
+    _publisher_dict,
+)
 from app.modules.stickers.models import Sticker, StickerOwn, StickerPack
 from app.modules.stickers.schemas import (
     BatchRenderingUpdate,
@@ -65,38 +74,52 @@ def _sticker_dict(sticker: Sticker) -> dict[str, Any]:
 
 
 async def _publishers(
-    db: AsyncSession, publisher_ids: list[uuid.UUID], base_url: str
+    db: AsyncSession, packs: list[StickerPack], base_url: str
 ) -> dict[uuid.UUID, dict[str, Any]]:
-    if not publisher_ids:
-        return {}
-    from app.modules.publisher.models import ROLE_OWNER, PublisherMember
-
-    rows = (
-        await db.scalars(
-            select(Publisher).where(Publisher.id.in_(publisher_ids))
-        )
-    ).all()
-    owners = (
-        await db.scalars(
-            select(PublisherMember).where(
-                PublisherMember.publisher_id.in_(publisher_ids),
-                PublisherMember.role == ROLE_OWNER,
-                PublisherMember.joined_at.is_not(None),
-            )
-        )
-    ).all()
-    owner_by_publisher = {owner.publisher_id: owner.account_id for owner in owners}
-    snapshots = await get_user_snapshot_batch(
-        db, user_ids=list({owner.account_id for owner in owners})
+    org_ids = {p.organization_id for p in packs if p.organization_id is not None}
+    account_ids = {p.account_id for p in packs if p.organization_id is None and p.account_id is not None}
+    org_rows = (
+        (
+            await db.scalars(select(Organization).where(Organization.id.in_(org_ids)))
+        ).all()
+        if org_ids
+        else []
     )
-    return {
-        publisher.id: _publisher_dict(
-            publisher,
-            snapshots.get(owner_by_publisher.get(publisher.id, uuid.UUID(int=0))),
+    owners = (
+        (
+            await db.scalars(
+                select(OrganizationMember).where(
+                    OrganizationMember.organization_id.in_(org_ids),
+                    OrganizationMember.role == ROLE_OWNER,
+                    OrganizationMember.joined_at.is_not(None),
+                )
+            )
+        ).all()
+        if org_ids
+        else []
+    )
+    owner_by_org = {owner.organization_id: owner.account_id for owner in owners}
+    snapshots = await get_user_snapshot_batch(
+        db,
+        user_ids=list(account_ids | {owner.account_id for owner in owners}),
+    )
+    result: dict[uuid.UUID, dict[str, Any]] = {
+        organization.id: _publisher_dict(
+            organization,
+            snapshots.get(owner_by_org.get(organization.id, uuid.UUID(int=0))),
             base_url,
         )
-        for publisher in rows
+        for organization in org_rows
     }
+    for account_id in account_ids:
+        result[account_id] = _account_publisher_dict(
+            snapshots.get(account_id), account_id, base_url
+        )
+    return result
+
+
+def _owner_id(pack: StickerPack) -> uuid.UUID | None:
+    return pack.organization_id or pack.account_id
 
 
 def _pack_dict(
@@ -110,7 +133,7 @@ def _pack_dict(
         "name": pack.name,
         "description": pack.description,
         "prefix": pack.prefix,
-        "publisher_id": str(pack.publisher_id),
+        "publisher_id": str(_owner_id(pack) or ""),
         "icon": _file_ref(pack.icon_id),
         "publisher": publisher,
         "order": 0,
@@ -148,9 +171,7 @@ async def _serialize_packs(
     *,
     include_stickers: bool,
 ) -> list[dict[str, Any]]:
-    publishers = await _publishers(
-        db, list({pack.publisher_id for pack in packs}), base_url
-    )
+    publishers = await _publishers(db, packs, base_url)
     stickers = (
         await _pack_stickers(db, [pack.id for pack in packs])
         if include_stickers
@@ -159,7 +180,7 @@ async def _serialize_packs(
     return [
         _pack_dict(
             pack,
-            publisher=publishers.get(pack.publisher_id),
+            publisher=publishers.get(_owner_id(pack)),
             stickers=stickers.get(pack.id, []),
         )
         for pack in packs
@@ -171,13 +192,18 @@ async def list_packs(
     *,
     offset: int,
     take: int,
-    publisher: Publisher | None,
+    organization_id: uuid.UUID | None = None,
+    account_id: uuid.UUID | None = None,
     query: str | None,
     order: str | None,
 ) -> tuple[list[StickerPack], int]:
     stmt = select(StickerPack).where(StickerPack.deleted_at.is_(None))
-    if publisher is not None:
-        stmt = stmt.where(StickerPack.publisher_id == publisher.id)
+    if organization_id is not None:
+        stmt = stmt.where(StickerPack.organization_id == organization_id)
+    elif account_id is not None:
+        stmt = stmt.where(
+            StickerPack.organization_id.is_(None), StickerPack.account_id == account_id
+        )
     if query:
         like = f"%{query}%"
         stmt = stmt.where(
@@ -244,29 +270,36 @@ async def pack_by_prefix(
 async def _require_pack_owner(
     db: AsyncSession, pack: StickerPack, account_id: uuid.UUID
 ) -> None:
-    publisher = await db.scalar(
-        select(Publisher).where(Publisher.id == pack.publisher_id)
-    )
-    if publisher is None:
-        raise BizError(CommonErr.NOT_FOUND, "发布者不存在")
-    await require_role(db, publisher, account_id, 0)
+    if pack.organization_id is not None:
+        organization = await db.scalar(
+            select(Organization).where(Organization.id == pack.organization_id)
+        )
+        if organization is None:
+            raise BizError(CommonErr.NOT_FOUND, "组织不存在")
+        await require_role(db, organization, account_id, ROLE_MEMBER)
+        return
+    if pack.account_id != account_id:
+        raise BizError(CommonErr.FORBIDDEN, "没有该贴纸包的权限")
 
 
 async def create_pack(
     db: AsyncSession,
     *,
     account_id: uuid.UUID,
-    publisher_name: str,
+    organization_name: str | None,
     payload: PackCreate,
     base_url: str,
 ) -> dict[str, Any]:
-    publisher = await get_publisher(db, publisher_name)
-    await require_role(db, publisher, account_id, 0)
+    organization = None
+    if organization_name:
+        organization = await get_organization(db, organization_name)
+        await require_role(db, organization, account_id, ROLE_MEMBER)
     prefix = payload.prefix.strip()
     if not prefix:
         raise BizError(CommonErr.INVALID_INPUT, "前缀不能为空")
     pack = StickerPack(
-        publisher_id=publisher.id,
+        organization_id=organization.id if organization is not None else None,
+        account_id=account_id,
         name=payload.name.strip(),
         description=payload.description,
         prefix=prefix,
@@ -661,9 +694,9 @@ async def lookup(
     )
     data = _sticker_dict(sticker)
     if pack is not None:
-        publishers = await _publishers(db, [pack.publisher_id], base_url)
+        publishers = await _publishers(db, [pack], base_url)
         data["pack"] = _pack_dict(
-            pack, publisher=publishers.get(pack.publisher_id)
+            pack, publisher=publishers.get(_owner_id(pack))
         )
     return data
 
@@ -692,10 +725,10 @@ async def search(
 
 
 async def sticker_stats(
-    db: AsyncSession, publisher_ids: list[uuid.UUID]
+    db: AsyncSession, organization_ids: list[uuid.UUID]
 ) -> tuple[int, int]:
-    """发布者的贴纸包数与贴纸数（创作者中心统计用）。"""
-    if not publisher_ids:
+    """组织的贴纸包数与贴纸数（创作者中心统计用）。"""
+    if not organization_ids:
         return 0, 0
     packs = int(
         (
@@ -703,7 +736,7 @@ async def sticker_stats(
                 select(func.count())
                 .select_from(StickerPack)
                 .where(
-                    StickerPack.publisher_id.in_(publisher_ids),
+                    StickerPack.organization_id.in_(organization_ids),
                     StickerPack.deleted_at.is_(None),
                 )
             )
@@ -717,7 +750,7 @@ async def sticker_stats(
                 .select_from(Sticker)
                 .join(StickerPack, StickerPack.id == Sticker.pack_id)
                 .where(
-                    StickerPack.publisher_id.in_(publisher_ids),
+                    StickerPack.organization_id.in_(organization_ids),
                     StickerPack.deleted_at.is_(None),
                     Sticker.deleted_at.is_(None),
                 )

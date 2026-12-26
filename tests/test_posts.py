@@ -31,7 +31,7 @@ def _h(user: AuthUser) -> dict[str, str]:
 
 async def _publisher(client: Client, user: AuthUser, name: str = "pub") -> dict:
     resp = await client.post(
-        "/api/v1/sphere/publishers/individual",
+        "/api/v1/sphere/organizations",
         headers=_h(user),
         json={"name": name, "nick": name},
     )
@@ -49,7 +49,7 @@ async def _create_post(
 ) -> dict:
     resp = await client.post(
         "/api/v1/sphere/posts",
-        params={"pub": pub},
+        params={"org": pub},
         headers=_h(user),
         json={"content": content, **extra},
     )
@@ -138,7 +138,7 @@ async def test_post_attachments_and_publisher_images_carry_metadata(
     await db.commit()
 
     updated = await client.patch(
-        "/api/v1/sphere/publishers/pub",
+        "/api/v1/sphere/organizations/pub",
         headers=_h(alice),
         json={
             "picture_id": str(attachment.id),
@@ -226,7 +226,7 @@ async def test_post_requires_publisher_membership(
 
     resp = await client.post(
         "/api/v1/sphere/posts",
-        params={"pub": "pub"},
+        params={"org": "pub"},
         headers=_h(bob),
         json={"content": "nope"},
     )
@@ -390,7 +390,7 @@ async def test_pin_feature_and_forwards(
     )
     assert pinned.status_code == 200
     pinned_list = await client.get(
-        "/api/v1/sphere/posts", params={"pub": "pub", "pinned": "true"}
+        "/api/v1/sphere/posts", params={"org": "pub", "pinned": "true"}
     )
     assert len(pinned_list.json()) == 1
     assert pinned_list.json()[0]["pin_mode"] == 1
@@ -464,12 +464,12 @@ async def test_subscription_live_stats_use_posts(
     await _create_post(client, alice, "pub", content="new")
 
     subscribed = await client.post(
-        "/api/v1/sphere/publishers/pub/subscribe", headers=_h(bob)
+        "/api/v1/sphere/organizations/pub/subscribe", headers=_h(bob)
     )
     assert subscribed.status_code == 200, subscribed.text
 
     subs = await client.get(
-        "/api/v1/sphere/publishers/subscriptions",
+        "/api/v1/sphere/organizations/subscriptions",
         params={"order": "latest_posted_at"},
         headers=_h(bob),
     )
@@ -489,7 +489,7 @@ async def test_collections_flow(
     second = await _create_post(client, alice, "pub", content="two")
 
     created = await client.post(
-        "/api/v1/sphere/publishers/pub/collections",
+        "/api/v1/sphere/organizations/pub/collections",
         headers=_h(alice),
         json={"slug": "series", "name": "Series"},
     )
@@ -497,26 +497,26 @@ async def test_collections_flow(
     assert created.json()["slug"] == "series"
 
     added = await client.post(
-        "/api/v1/sphere/publishers/pub/collections/series/posts",
+        "/api/v1/sphere/organizations/pub/collections/series/posts",
         headers=_h(alice),
         json={"post_ids": [first["id"], second["id"]]},
     )
     assert added.status_code == 200
 
     posts = await client.get(
-        "/api/v1/sphere/publishers/pub/collections/series/posts"
+        "/api/v1/sphere/organizations/pub/collections/series/posts"
     )
     assert posts.headers["x-total"] == "2"
     assert [item["id"] for item in posts.json()] == [first["id"], second["id"]]
 
     reordered = await client.put(
-        "/api/v1/sphere/publishers/pub/collections/series/posts/reorder",
+        "/api/v1/sphere/organizations/pub/collections/series/posts/reorder",
         headers=_h(alice),
         json={"post_ids": [second["id"], first["id"]]},
     )
     assert reordered.status_code == 200
     posts_after = await client.get(
-        "/api/v1/sphere/publishers/pub/collections/series/posts"
+        "/api/v1/sphere/organizations/pub/collections/series/posts"
     )
     assert [item["id"] for item in posts_after.json()] == [
         second["id"],
@@ -524,23 +524,23 @@ async def test_collections_flow(
     ]
 
     prev = await client.get(
-        f"/api/v1/sphere/publishers/pub/collections/series/posts/{first['id']}/prev"
+        f"/api/v1/sphere/organizations/pub/collections/series/posts/{first['id']}/prev"
     )
     assert prev.status_code == 200
     assert prev.json()["id"] == second["id"]
 
     removed = await client.delete(
-        f"/api/v1/sphere/publishers/pub/collections/series/posts/{second['id']}",
+        f"/api/v1/sphere/organizations/pub/collections/series/posts/{second['id']}",
         headers=_h(alice),
     )
     assert removed.status_code == 200
     remaining = await client.get(
-        "/api/v1/sphere/publishers/pub/collections/series/posts"
+        "/api/v1/sphere/organizations/pub/collections/series/posts"
     )
     assert [item["id"] for item in remaining.json()] == [first["id"]]
 
     deleted = await client.delete(
-        "/api/v1/sphere/publishers/pub/collections/series", headers=_h(alice)
+        "/api/v1/sphere/organizations/pub/collections/series", headers=_h(alice)
     )
     assert deleted.status_code == 200
 
@@ -607,3 +607,89 @@ async def test_watch_notifications_respect_source_filters_and_deduplicate(
     post.visibility = 1
     await service.notify_watchers(db, post, alice.id, "replies")
     assert len((await db.scalars(select(Notification))).all()) == 1
+
+
+@pytest.mark.asyncio
+async def test_personal_signing_coauthors_and_edit_permissions(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    bob = await _user(auth_db, "bob")
+    carol = await _user(auth_db, "carol")
+
+    resp = await client.post(
+        "/api/v1/sphere/posts",
+        headers=_h(alice),
+        json={"content": "personal post", "coauthor_ids": [str(bob.id)]},
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["publisher"]["type"] == 0
+    assert data["publisher"]["id"] == str(alice.id)
+    assert data["publisher"]["name"] == "alice"
+    assert data["coauthor_ids"] == [str(bob.id)]
+    assert [a["id"] for a in data["coauthors"]] == [str(bob.id)]
+
+    # 联合创作者可编辑；无关账号无权。
+    edited = await client.patch(
+        f"/api/v1/sphere/posts/{data['id']}",
+        headers=_h(bob),
+        json={"content": "edited by coauthor"},
+    )
+    assert edited.status_code == 200, edited.text
+    forbidden = await client.patch(
+        f"/api/v1/sphere/posts/{data['id']}",
+        headers=_h(carol),
+        json={"content": "nope"},
+    )
+    assert forbidden.status_code == 403
+
+    # 个人账号按作者过滤可见。
+    listing = await client.get(
+        "/api/v1/sphere/posts", params={"author": "alice"}
+    )
+    assert listing.status_code == 200
+    assert [item["id"] for item in listing.json()] == [data["id"]]
+
+
+@pytest.mark.asyncio
+async def test_personal_collections_lifecycle(
+    db: DB, auth_db: AsyncSession, client: Client, auth_seam_realm: None
+) -> None:
+    alice = await _user(auth_db, "alice")
+    bob = await _user(auth_db, "bob")
+
+    created = await client.post(
+        "/api/v1/sphere/accounts/alice/collections",
+        headers=_h(alice),
+        json={"slug": "notes", "name": "Notes"},
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["publisher_id"] == str(alice.id)
+
+    listed = await client.get("/api/v1/sphere/accounts/alice/collections")
+    assert [c["slug"] for c in listed.json()] == ["notes"]
+
+    denied = await client.post(
+        "/api/v1/sphere/accounts/alice/collections",
+        headers=_h(bob),
+        json={"slug": "intrude"},
+    )
+    assert denied.status_code == 403
+
+    post = await client.post(
+        "/api/v1/sphere/posts",
+        headers=_h(alice),
+        json={"content": "in collection"},
+    )
+    post_id = post.json()["id"]
+    added = await client.post(
+        "/api/v1/sphere/accounts/alice/collections/notes/posts",
+        headers=_h(alice),
+        json={"post_id": post_id},
+    )
+    assert added.status_code == 200
+    detail = await client.get(
+        "/api/v1/sphere/accounts/alice/collections/notes/posts"
+    )
+    assert [p["id"] for p in detail.json()] == [post_id]

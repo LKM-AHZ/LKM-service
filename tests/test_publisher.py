@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.content.models import Board, ContentItem, ContentStatus, ContentType
 from app.modules.posts.models import Post, PostReaction
-from app.modules.publisher import service as publisher_service
+from app.modules.organizations import service as publisher_service
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 
@@ -32,7 +32,7 @@ async def _create_publisher(
     client: Client, user: AuthUser, name: str = "alicepub"
 ) -> dict:
     resp = await client.post(
-        "/api/v1/sphere/publishers/individual",
+        "/api/v1/sphere/organizations",
         headers=_h(user),
         json={"name": name, "nick": "Alice Pub", "bio": "bio"},
     )
@@ -77,19 +77,19 @@ async def test_publisher_create_list_and_stats(
 
     created = await _create_publisher(client, alice)
     assert created["name"] == "alicepub"
-    assert created["type"] == 0
+    assert created["type"] == 1
 
     alice_list = await client.get(
-        "/api/v1/sphere/publishers", headers=_h(alice)
+        "/api/v1/sphere/organizations", headers=_h(alice)
     )
     assert [p["name"] for p in alice_list.json()] == ["alicepub"]
     bob_list = await client.get(
-        "/api/v1/sphere/publishers", headers=_h(bob)
+        "/api/v1/sphere/organizations", headers=_h(bob)
     )
     assert bob_list.json() == []
 
     quota = await client.get(
-        "/api/v1/sphere/publishers/quota", headers=_h(alice)
+        "/api/v1/sphere/organizations/quota", headers=_h(alice)
     )
     assert quota.json()["used"] == 1
     assert quota.json()["remaining"] == 2
@@ -97,7 +97,7 @@ async def test_publisher_create_list_and_stats(
     await _publish(db, alice, like_count=3)
     # 点踩来自帖子表情（content_items 无 dislike），按成员账号名下帖子统计。
     post = Post(
-        publisher_id=uuid.UUID(created["id"]),
+        organization_id=uuid.UUID(created["id"]),
         account_id=alice.id,
         content="downvoted",
     )
@@ -114,7 +114,7 @@ async def test_publisher_create_list_and_stats(
     await db.flush()
 
     stats = await client.get(
-        "/api/v1/sphere/publishers/alicepub/stats", headers=_h(alice)
+        "/api/v1/sphere/organizations/alicepub/stats", headers=_h(alice)
     )
     assert stats.json() == {
         "posts_created": 1,
@@ -125,13 +125,13 @@ async def test_publisher_create_list_and_stats(
     }
 
     heatmap = await client.get(
-        "/api/v1/sphere/publishers/alicepub/heatmap", headers=_h(alice)
+        "/api/v1/sphere/organizations/alicepub/heatmap", headers=_h(alice)
     )
     assert heatmap.status_code == 200
     assert sum(item["count"] for item in heatmap.json()["items"]) == 1
 
     rating = await client.get(
-        "/api/v1/sphere/publishers/alicepub/rating/overview",
+        "/api/v1/sphere/organizations/alicepub/rating/overview",
         headers=_h(alice),
     )
     assert rating.status_code == 200
@@ -139,7 +139,7 @@ async def test_publisher_create_list_and_stats(
     assert rating.json()["rank"] == 1
 
     leaderboard = await client.get(
-        "/api/v1/sphere/publishers/leaderboard", headers=_h(alice)
+        "/api/v1/sphere/organizations/leaderboard", headers=_h(alice)
     )
     assert leaderboard.headers["x-total"] == "1"
     assert leaderboard.json()[0]["name"] == "alicepub"
@@ -154,38 +154,38 @@ async def test_member_invite_and_role_flow(
     await _create_publisher(client, alice)
 
     me = await client.get(
-        "/api/v1/sphere/publishers/alicepub/members/me", headers=_h(alice)
+        "/api/v1/sphere/organizations/alicepub/members/me", headers=_h(alice)
     )
     assert me.json()["role"] == 100
     assert me.json()["account"]["nick"] == "Alice"
 
     invited = await client.post(
-        "/api/v1/sphere/publishers/invites/alicepub",
+        "/api/v1/sphere/organizations/invites/alicepub",
         headers=_h(alice),
         json={"related_user_id": str(bob.id), "role": 0},
     )
     assert invited.status_code == 200
 
     invites = await client.get(
-        "/api/v1/sphere/publishers/invites", headers=_h(bob)
+        "/api/v1/sphere/organizations/invites", headers=_h(bob)
     )
     assert len(invites.json()) == 1
     assert invites.json()[0]["publisher"]["name"] == "alicepub"
     assert invites.json()[0]["joined_at"] is None
 
     accepted = await client.post(
-        "/api/v1/sphere/publishers/invites/alicepub/accept", headers=_h(bob)
+        "/api/v1/sphere/organizations/invites/alicepub/accept", headers=_h(bob)
     )
     assert accepted.status_code == 200
 
     members = await client.get(
-        "/api/v1/sphere/publishers/alicepub/members", headers=_h(alice)
+        "/api/v1/sphere/organizations/alicepub/members", headers=_h(alice)
     )
     assert members.headers["x-total"] == "2"
     assert {m["role"] for m in members.json()} == {0, 100}
 
     promoted = await client.patch(
-        "/api/v1/sphere/publishers/alicepub/members/"
+        "/api/v1/sphere/organizations/alicepub/members/"
         f"{bob.id}/role",
         headers=_h(alice),
         json=50,
@@ -194,7 +194,7 @@ async def test_member_invite_and_role_flow(
 
     # 管理者不能给自己或他人转成所有者（所有权只能由所有者转让）。
     escalate = await client.patch(
-        "/api/v1/sphere/publishers/alicepub/members/"
+        "/api/v1/sphere/organizations/alicepub/members/"
         f"{bob.id}/role",
         headers=_h(bob),
         json=100,
@@ -204,12 +204,12 @@ async def test_member_invite_and_role_flow(
     # 非成员既看不到成员列表，也不能操作。
     carol = await _user(auth_db, "carol")
     forbidden = await client.get(
-        "/api/v1/sphere/publishers/alicepub/members", headers=_h(carol)
+        "/api/v1/sphere/organizations/alicepub/members", headers=_h(carol)
     )
     assert forbidden.status_code == 403
 
     left = await client.delete(
-        "/api/v1/sphere/publishers/alicepub/members/me", headers=_h(bob)
+        "/api/v1/sphere/organizations/alicepub/members/me", headers=_h(bob)
     )
     assert left.status_code == 200
 
@@ -223,23 +223,23 @@ async def test_subscriptions_and_gatekept_follow_requests(
     await _create_publisher(client, alice)
 
     subscribed = await client.post(
-        "/api/v1/sphere/publishers/alicepub/subscribe", headers=_h(bob)
+        "/api/v1/sphere/organizations/alicepub/subscribe", headers=_h(bob)
     )
     assert subscribed.json()["status"] == "active"
 
     subscribers = await client.get(
-        "/api/v1/sphere/publishers/alicepub/subscribers", headers=_h(alice)
+        "/api/v1/sphere/organizations/alicepub/subscribers", headers=_h(alice)
     )
     assert subscribers.headers["x-total"] == "1"
     assert subscribers.json()[0]["account"]["id"] == str(bob.id)
 
     await client.post(
-        "/api/v1/sphere/publishers/alicepub/features",
+        "/api/v1/sphere/organizations/alicepub/features",
         headers=_h(alice),
         json={"flag": "followRequiresApproval"},
     )
     features = await client.get(
-        "/api/v1/sphere/publishers/alicepub/features", headers=_h(alice)
+        "/api/v1/sphere/organizations/alicepub/features", headers=_h(alice)
     )
     assert features.json() == {
         "followRequiresApproval": True,
@@ -247,27 +247,27 @@ async def test_subscriptions_and_gatekept_follow_requests(
     }
 
     await client.post(
-        "/api/v1/sphere/publishers/alicepub/unsubscribe", headers=_h(bob)
+        "/api/v1/sphere/organizations/alicepub/unsubscribe", headers=_h(bob)
     )
     pending = await client.post(
-        "/api/v1/sphere/publishers/alicepub/subscribe", headers=_h(bob)
+        "/api/v1/sphere/organizations/alicepub/subscribe", headers=_h(bob)
     )
     assert pending.json()["status"] == "pending"
 
     requests = await client.get(
-        "/api/v1/sphere/publishers/alicepub/subscription/requests",
+        "/api/v1/sphere/organizations/alicepub/subscription/requests",
         headers=_h(alice),
     )
     [request] = requests.json()
     approved = await client.post(
-        "/api/v1/sphere/publishers/alicepub/subscription/requests/"
+        "/api/v1/sphere/organizations/alicepub/subscription/requests/"
         f"{request['id']}/approve",
         headers=_h(alice),
     )
     assert approved.status_code == 200
 
     status = await client.get(
-        "/api/v1/sphere/publishers/alicepub/subscription", headers=_h(bob)
+        "/api/v1/sphere/organizations/alicepub/subscription", headers=_h(bob)
     )
     assert status.json()["status"] == "active"
 
@@ -290,7 +290,7 @@ async def test_domains_and_tags(
     monkeypatch.setattr(publisher_service, "_fetch_well_known", _fake_fetch)
 
     added = await client.post(
-        "/api/v1/sphere/publishers/alicepub/domains",
+        "/api/v1/sphere/organizations/alicepub/domains",
         headers=_h(alice),
         json={"domain": "example.com"},
     )
@@ -298,19 +298,19 @@ async def test_domains_and_tags(
     domain_id = added.json()["id"]
 
     rechecked = await client.post(
-        "/api/v1/sphere/publishers/alicepub/domains/"
+        "/api/v1/sphere/organizations/alicepub/domains/"
         f"{domain_id}/recheck",
         headers=_h(alice),
     )
     assert rechecked.json()["status"] == 1
 
     domains = await client.get(
-        "/api/v1/sphere/publishers/alicepub/domains", headers=_h(alice)
+        "/api/v1/sphere/organizations/alicepub/domains", headers=_h(alice)
     )
     assert [d["domain"] for d in domains.json()] == ["example.com"]
 
     created_tag = await client.post(
-        "/api/v1/sphere/posts/tags?pub=alicepub",
+        "/api/v1/sphere/posts/tags?org=alicepub",
         headers=_h(alice),
         json={"slug": "flutter", "name": "Flutter"},
     )
@@ -318,20 +318,20 @@ async def test_domains_and_tags(
     assert created_tag.json()["owner_publisher_id"] is not None
 
     quota = await client.get(
-        "/api/v1/sphere/posts/tags/quota?pub=alicepub", headers=_h(alice)
+        "/api/v1/sphere/posts/tags/quota?org=alicepub", headers=_h(alice)
     )
     assert quota.json()["used"] == 0
     assert quota.json()["records"][0]["slug"] == "flutter"
 
     protected = await client.patch(
-        "/api/v1/sphere/posts/tags/flutter/protect?pub=alicepub",
+        "/api/v1/sphere/posts/tags/flutter/protect?org=alicepub",
         headers=_h(alice),
         json={"is_protected": True},
     )
     assert protected.json()["is_protected"] is True
 
     released = await client.post(
-        "/api/v1/sphere/posts/tags/flutter/release?pub=alicepub",
+        "/api/v1/sphere/posts/tags/flutter/release?org=alicepub",
         headers=_h(alice),
     )
     assert released.json()["owner_publisher_id"] is None
@@ -348,19 +348,19 @@ async def test_subscription_read_status_tracks_published_posts(
     alice = await _user(auth_db, "alice")
     bob = await _user(auth_db, "bob")
     publisher = await _create_publisher(client, alice)
-    path = "/api/v1/sphere/publishers/alicepub/subscription/read-status"
+    path = "/api/v1/sphere/organizations/alicepub/subscription/read-status"
     assert (await client.get(path, headers=_h(bob))).status_code == 404
-    await client.post("/api/v1/sphere/publishers/alicepub/subscribe", headers=_h(bob))
+    await client.post("/api/v1/sphere/organizations/alicepub/subscribe", headers=_h(bob))
     empty = (await client.get(path, headers=_h(bob))).json()
     assert empty["latest_content_at"] is None
     assert empty["has_new_content"] is False
     published_at = now_iso() - datetime.timedelta(minutes=1)
     db.add_all([
-        Post(publisher_id=uuid.UUID(publisher["id"]), account_id=alice.id,
+        Post(organization_id=uuid.UUID(publisher["id"]), account_id=alice.id,
              content="published", published_at=published_at),
-        Post(publisher_id=uuid.UUID(publisher["id"]), account_id=alice.id,
+        Post(organization_id=uuid.UUID(publisher["id"]), account_id=alice.id,
              content="draft", drafted_at=now_iso()),
-        Post(publisher_id=uuid.UUID(publisher["id"]), account_id=alice.id,
+        Post(organization_id=uuid.UUID(publisher["id"]), account_id=alice.id,
              content="deleted", published_at=now_iso(), deleted_at=now_iso()),
     ])
     await db.flush()
@@ -373,5 +373,5 @@ async def test_subscription_read_status_tracks_published_posts(
     assert (await client.get(path, headers=_h(bob))).json()["has_new_content"] is False
     old = (published_at - datetime.timedelta(minutes=1)).isoformat()
     assert (await client.put(path, headers=_h(bob), json={"last_read_at": old})).json()["has_new_content"] is True
-    await client.post("/api/v1/sphere/publishers/alicepub/unsubscribe", headers=_h(bob))
+    await client.post("/api/v1/sphere/organizations/alicepub/unsubscribe", headers=_h(bob))
     assert (await client.get(path, headers=_h(bob))).status_code == 404

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts import CurrentUser
 from app.db.session import get_read_session, get_session
+from app.modules.organizations.service import get_organization
 from app.modules.posts import service
 from app.modules.posts.models import SUB_KIND_CATEGORY, SUB_KIND_TAG
 from app.modules.posts.schemas import (
@@ -36,8 +37,8 @@ from app.modules.posts.schemas import (
     ReplyCreate,
     WatchUpdate,
 )
-from app.modules.publisher.service import get_publisher
 from app.ports.authz import RequireLevel, get_current_user, get_optional_user
+from app.ports.snapshot import get_user_snapshot_by_username
 
 router = APIRouter(prefix="/sphere", tags=["posts"])
 
@@ -67,7 +68,8 @@ async def list_posts(
     replies: bool | None = Query(default=None),
     orderDesc: bool = Query(default=True),
     shuffle: bool = Query(default=False),
-    pub: str | None = Query(default=None),
+    org: str | None = Query(default=None),
+    author: str | None = Query(default=None),
     type: int | None = Query(default=None),
     tags: list[str] | None = Query(default=None),
     categories: list[str] | None = Query(default=None),
@@ -83,14 +85,23 @@ async def list_posts(
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_session),
 ) -> list[dict[str, Any]]:
-    publisher_id = None
-    if pub:
-        publisher_id = (await get_publisher(db, pub)).id
+    organization_id = None
+    account_id = None
+    if org:
+        organization_id = (await get_organization(db, org)).id
+    if author:
+        snapshot = await get_user_snapshot_by_username(db, username=author)
+        if snapshot is None:
+            from app.err import BizError, CommonErr
+
+            raise BizError(CommonErr.NOT_FOUND, "用户不存在")
+        account_id = snapshot.user_id
     rows, total = await service.list_posts(
         db,
         offset=offset,
         take=take,
-        publisher_id=publisher_id,
+        organization_id=organization_id,
+        account_id=account_id,
         replies=replies,
         pinned=pinned,
         type_=type,
@@ -306,34 +317,50 @@ async def tag_subscription(
 async def create_post(
     request: Request,
     payload: PostCreate,
-    pub: str = Query(...),
+    org: str | None = Query(default=None),
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     row = await service.create_post(
-        db, account_id=cur.id, publisher_name=pub, payload=payload
+        db, account_id=cur.id, organization_name=org, payload=payload
     )
     return (
         await service.serialize_posts(db, [row], cur.id, _base_url(request))
     )[0]
 
 
-# ── 发布者帖子与合集 ─────────────────────────────────────────────────
+# ── 组织帖子与合集 ──────────────────────────────────────────────────
 
 
-@router.get("/publishers/{publisher_name}/posts")
-async def publisher_posts(
+async def _org_owner(db: AsyncSession, name: str) -> tuple[service.CollectionOwner, str]:
+    organization = await get_organization(db, name)
+    return service.CollectionOwner(organization_id=organization.id), organization.name
+
+
+async def _account_owner(
+    db: AsyncSession, name: str
+) -> tuple[service.CollectionOwner, str]:
+    snapshot = await get_user_snapshot_by_username(db, username=name)
+    if snapshot is None:
+        from app.err import BizError, CommonErr
+
+        raise BizError(CommonErr.NOT_FOUND, "用户不存在")
+    return service.CollectionOwner(account_id=snapshot.user_id), snapshot.username
+
+
+@router.get("/organizations/{organization_name}/posts")
+async def organization_posts(
     response: Response,
     request: Request,
-    publisher_name: str,
+    organization_name: str,
     offset: int = Query(default=0, ge=0),
     take: int = Query(default=20, ge=1, le=100),
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    publisher = await get_publisher(db, publisher_name)
-    rows, total = await service.publisher_posts(
-        db, publisher=publisher, offset=offset, take=take
+    organization = await get_organization(db, organization_name)
+    rows, total = await service.organization_posts(
+        db, organization=organization, offset=offset, take=take
     )
     response.headers["X-Total"] = str(total)
     return await service.serialize_posts(
@@ -341,37 +368,37 @@ async def publisher_posts(
     )
 
 
-@router.get("/publishers/{publisher_name}/collections")
-async def list_collections(
-    publisher_name: str, db: AsyncSession = Depends(get_read_session)
+# ── 合集：组织 ──────────────────────────────────────────────────────
+
+
+@router.get("/organizations/{organization_name}/collections")
+async def org_list_collections(
+    organization_name: str, db: AsyncSession = Depends(get_read_session)
 ) -> list[dict[str, Any]]:
-    publisher = await get_publisher(db, publisher_name)
-    return await service.list_collections(db, publisher)
+    owner, _ = await _org_owner(db, organization_name)
+    return await service.list_collections(db, owner)
 
 
-@router.post("/publishers/{publisher_name}/collections")
-async def create_collection(
-    publisher_name: str,
+@router.post("/organizations/{organization_name}/collections")
+async def org_create_collection(
+    organization_name: str,
     payload: CollectionCreate,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     return await service.create_collection(
-        db,
-        account_id=cur.id,
-        publisher_name=publisher_name,
-        payload=payload,
+        db, account_id=cur.id, organization_name=organization_name, payload=payload
     )
 
 
-@router.get("/publishers/{publisher_name}/collections/{slug}")
-async def get_collection(
-    publisher_name: str,
+@router.get("/organizations/{organization_name}/collections/{slug}")
+async def org_get_collection(
+    organization_name: str,
     slug: str,
     db: AsyncSession = Depends(get_read_session),
 ) -> dict[str, Any]:
-    publisher = await get_publisher(db, publisher_name)
-    rows = await service.list_collections(db, publisher)
+    owner, _ = await _org_owner(db, organization_name)
+    rows = await service.list_collections(db, owner)
     for item in rows:
         if item["slug"] == slug:
             return item
@@ -380,9 +407,9 @@ async def get_collection(
     raise BizError(CommonErr.NOT_FOUND, "合集不存在")
 
 
-@router.patch("/publishers/{publisher_name}/collections/{slug}")
-async def update_collection(
-    publisher_name: str,
+@router.patch("/organizations/{organization_name}/collections/{slug}")
+async def org_update_collection(
+    organization_name: str,
     slug: str,
     payload: CollectionUpdate,
     cur: CurrentUser = Depends(get_current_user),
@@ -391,38 +418,41 @@ async def update_collection(
     return await service.update_collection(
         db,
         account_id=cur.id,
-        publisher_name=publisher_name,
+        organization_name=organization_name,
         slug=slug,
         payload=payload,
     )
 
 
-@router.delete("/publishers/{publisher_name}/collections/{slug}")
-async def delete_collection(
-    publisher_name: str,
+@router.delete("/organizations/{organization_name}/collections/{slug}")
+async def org_delete_collection(
+    organization_name: str,
     slug: str,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> None:
     await service.delete_collection(
-        db, account_id=cur.id, publisher_name=publisher_name, slug=slug
+        db,
+        account_id=cur.id,
+        organization_name=organization_name,
+        slug=slug,
     )
 
 
-@router.get("/publishers/{publisher_name}/collections/{slug}/posts")
-async def collection_posts(
+@router.get("/organizations/{organization_name}/collections/{slug}/posts")
+async def org_collection_posts(
     response: Response,
     request: Request,
-    publisher_name: str,
+    organization_name: str,
     slug: str,
     offset: int = Query(default=0, ge=0),
     take: int = Query(default=20, ge=1, le=100),
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    publisher = await get_publisher(db, publisher_name)
+    owner, _ = await _org_owner(db, organization_name)
     rows, total = await service.collection_posts(
-        db, publisher=publisher, slug=slug, offset=offset, take=take
+        db, owner=owner, slug=slug, offset=offset, take=take
     )
     response.headers["X-Total"] = str(total)
     return await service.serialize_posts(
@@ -430,9 +460,9 @@ async def collection_posts(
     )
 
 
-@router.post("/publishers/{publisher_name}/collections/{slug}/posts")
-async def add_collection_post(
-    publisher_name: str,
+@router.post("/organizations/{organization_name}/collections/{slug}/posts")
+async def org_add_collection_post(
+    organization_name: str,
     slug: str,
     payload: CollectionPostAdd,
     cur: CurrentUser = Depends(get_current_user),
@@ -442,7 +472,7 @@ async def add_collection_post(
     await service.add_collection_posts(
         db,
         account_id=cur.id,
-        publisher_name=publisher_name,
+        organization_name=organization_name,
         slug=slug,
         post_ids=[str(value) for value in post_ids],
         remove=False,
@@ -450,10 +480,10 @@ async def add_collection_post(
 
 
 @router.delete(
-    "/publishers/{publisher_name}/collections/{slug}/posts/{post_id}"
+    "/organizations/{organization_name}/collections/{slug}/posts/{post_id}"
 )
-async def remove_collection_post(
-    publisher_name: str,
+async def org_remove_collection_post(
+    organization_name: str,
     slug: str,
     post_id: str,
     cur: CurrentUser = Depends(get_current_user),
@@ -462,16 +492,18 @@ async def remove_collection_post(
     await service.add_collection_posts(
         db,
         account_id=cur.id,
-        publisher_name=publisher_name,
+        organization_name=organization_name,
         slug=slug,
         post_ids=[post_id],
         remove=True,
     )
 
 
-@router.post("/publishers/{publisher_name}/collections/{slug}/posts/batch")
-async def batch_add_collection_posts(
-    publisher_name: str,
+@router.post(
+    "/organizations/{organization_name}/collections/{slug}/posts/batch"
+)
+async def org_batch_add_collection_posts(
+    organization_name: str,
     slug: str,
     payload: CollectionPostsAdd,
     cur: CurrentUser = Depends(get_current_user),
@@ -480,7 +512,7 @@ async def batch_add_collection_posts(
     await service.add_collection_posts(
         db,
         account_id=cur.id,
-        publisher_name=publisher_name,
+        organization_name=organization_name,
         slug=slug,
         post_ids=payload.post_ids,
         remove=False,
@@ -488,10 +520,10 @@ async def batch_add_collection_posts(
 
 
 @router.post(
-    "/publishers/{publisher_name}/collections/{slug}/posts/batch/remove"
+    "/organizations/{organization_name}/collections/{slug}/posts/batch/remove"
 )
-async def batch_remove_collection_posts(
-    publisher_name: str,
+async def org_batch_remove_collection_posts(
+    organization_name: str,
     slug: str,
     payload: CollectionPostsAdd,
     cur: CurrentUser = Depends(get_current_user),
@@ -500,16 +532,18 @@ async def batch_remove_collection_posts(
     await service.add_collection_posts(
         db,
         account_id=cur.id,
-        publisher_name=publisher_name,
+        organization_name=organization_name,
         slug=slug,
         post_ids=payload.post_ids,
         remove=True,
     )
 
 
-@router.put("/publishers/{publisher_name}/collections/{slug}/posts/reorder")
-async def reorder_collection(
-    publisher_name: str,
+@router.put(
+    "/organizations/{organization_name}/collections/{slug}/posts/reorder"
+)
+async def org_reorder_collection(
+    organization_name: str,
     slug: str,
     payload: CollectionReorder,
     cur: CurrentUser = Depends(get_current_user),
@@ -518,18 +552,18 @@ async def reorder_collection(
     await service.reorder_collection(
         db,
         account_id=cur.id,
-        publisher_name=publisher_name,
+        organization_name=organization_name,
         slug=slug,
         post_ids=payload.post_ids,
     )
 
 
 @router.get(
-    "/publishers/{publisher_name}/collections/{slug}/posts/{post_id}/{direction}"
+    "/organizations/{organization_name}/collections/{slug}/posts/{post_id}/{direction}"
 )
-async def collection_neighbor(
+async def org_collection_neighbor(
     request: Request,
-    publisher_name: str,
+    organization_name: str,
     slug: str,
     post_id: str,
     direction: str,
@@ -540,10 +574,10 @@ async def collection_neighbor(
 
     if direction not in ("prev", "next"):
         raise BizError(CommonErr.NOT_FOUND, "没有相邻帖子")
-    publisher = await get_publisher(db, publisher_name)
+    owner, _ = await _org_owner(db, organization_name)
     row = await service.collection_neighbor(
         db,
-        publisher=publisher,
+        owner=owner,
         slug=slug,
         post_id=_uuid_or_404(post_id),
         direction=direction,
@@ -555,11 +589,9 @@ async def collection_neighbor(
     )[0]
 
 
-@router.get(
-    "/publishers/{publisher_name}/collections/{slug}/subscription"
-)
-async def collection_subscription(
-    publisher_name: str,
+@router.get("/organizations/{organization_name}/collections/{slug}/subscription")
+async def org_collection_subscription(
+    organization_name: str,
     slug: str,
     cur: CurrentUser | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_read_session),
@@ -570,13 +602,13 @@ async def collection_subscription(
         db,
         account_id=cur.id,
         kind="collection",
-        target=f"{publisher_name}:{slug}",
+        target=f"{organization_name}:{slug}",
     )
 
 
-@router.post("/publishers/{publisher_name}/collections/{slug}/subscribe")
-async def subscribe_collection(
-    publisher_name: str,
+@router.post("/organizations/{organization_name}/collections/{slug}/subscribe")
+async def org_subscribe_collection(
+    organization_name: str,
     slug: str,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
@@ -585,14 +617,14 @@ async def subscribe_collection(
         db,
         account_id=cur.id,
         kind="collection",
-        target=f"{publisher_name}:{slug}",
+        target=f"{organization_name}:{slug}",
         on=True,
     )
 
 
-@router.post("/publishers/{publisher_name}/collections/{slug}/unsubscribe")
-async def unsubscribe_collection(
-    publisher_name: str,
+@router.post("/organizations/{organization_name}/collections/{slug}/unsubscribe")
+async def org_unsubscribe_collection(
+    organization_name: str,
     slug: str,
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
@@ -601,7 +633,244 @@ async def unsubscribe_collection(
         db,
         account_id=cur.id,
         kind="collection",
-        target=f"{publisher_name}:{slug}",
+        target=f"{organization_name}:{slug}",
+        on=False,
+    )
+
+
+# ── 合集：个人账号 ──────────────────────────────────────────────────
+
+
+@router.get("/accounts/{account_name}/collections")
+async def account_list_collections(
+    account_name: str, db: AsyncSession = Depends(get_read_session)
+) -> list[dict[str, Any]]:
+    owner, _ = await _account_owner(db, account_name)
+    return await service.list_collections(db, owner)
+
+
+@router.post("/accounts/{account_name}/collections")
+async def account_create_collection(
+    account_name: str,
+    payload: CollectionCreate,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    owner, _ = await _account_owner(db, account_name)
+    if owner.account_id != cur.id:
+        from app.err import BizError, CommonErr
+
+        raise BizError(CommonErr.FORBIDDEN, "无权管理该账号的合集")
+    return await service.create_collection(
+        db, account_id=cur.id, organization_name=None, payload=payload
+    )
+
+
+@router.patch("/accounts/{account_name}/collections/{slug}")
+async def account_update_collection(
+    account_name: str,
+    slug: str,
+    payload: CollectionUpdate,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    owner, _ = await _account_owner(db, account_name)
+    if owner.account_id != cur.id:
+        from app.err import BizError, CommonErr
+
+        raise BizError(CommonErr.FORBIDDEN, "无权管理该账号的合集")
+    return await service.update_collection(
+        db,
+        account_id=cur.id,
+        organization_name=None,
+        slug=slug,
+        payload=payload,
+    )
+
+
+@router.delete("/accounts/{account_name}/collections/{slug}")
+async def account_delete_collection(
+    account_name: str,
+    slug: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> None:
+    owner, _ = await _account_owner(db, account_name)
+    if owner.account_id != cur.id:
+        from app.err import BizError, CommonErr
+
+        raise BizError(CommonErr.FORBIDDEN, "无权管理该账号的合集")
+    await service.delete_collection(
+        db, account_id=cur.id, organization_name=None, slug=slug
+    )
+
+
+@router.get("/accounts/{account_name}/collections/{slug}/posts")
+async def account_collection_posts(
+    response: Response,
+    request: Request,
+    account_name: str,
+    slug: str,
+    offset: int = Query(default=0, ge=0),
+    take: int = Query(default=20, ge=1, le=100),
+    cur: CurrentUser | None = Depends(get_optional_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[dict[str, Any]]:
+    owner, _ = await _account_owner(db, account_name)
+    rows, total = await service.collection_posts(
+        db, owner=owner, slug=slug, offset=offset, take=take
+    )
+    response.headers["X-Total"] = str(total)
+    return await service.serialize_posts(
+        db, rows, cur.id if cur else None, _base_url(request)
+    )
+
+
+@router.post("/accounts/{account_name}/collections/{slug}/posts")
+async def account_add_collection_post(
+    account_name: str,
+    slug: str,
+    payload: CollectionPostAdd,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> None:
+    owner, _ = await _account_owner(db, account_name)
+    if owner.account_id != cur.id:
+        from app.err import BizError, CommonErr
+
+        raise BizError(CommonErr.FORBIDDEN, "无权管理该账号的合集")
+    post_ids = payload.post_ids or ([payload.post_id] if payload.post_id else [])
+    await service.add_collection_posts(
+        db,
+        account_id=cur.id,
+        organization_name=None,
+        slug=slug,
+        post_ids=[str(value) for value in post_ids],
+        remove=False,
+    )
+
+
+@router.delete("/accounts/{account_name}/collections/{slug}/posts/{post_id}")
+async def account_remove_collection_post(
+    account_name: str,
+    slug: str,
+    post_id: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> None:
+    owner, _ = await _account_owner(db, account_name)
+    if owner.account_id != cur.id:
+        from app.err import BizError, CommonErr
+
+        raise BizError(CommonErr.FORBIDDEN, "无权管理该账号的合集")
+    await service.add_collection_posts(
+        db,
+        account_id=cur.id,
+        organization_name=None,
+        slug=slug,
+        post_ids=[post_id],
+        remove=True,
+    )
+
+
+@router.put("/accounts/{account_name}/collections/{slug}/posts/reorder")
+async def account_reorder_collection(
+    account_name: str,
+    slug: str,
+    payload: CollectionReorder,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> None:
+    owner, _ = await _account_owner(db, account_name)
+    if owner.account_id != cur.id:
+        from app.err import BizError, CommonErr
+
+        raise BizError(CommonErr.FORBIDDEN, "无权管理该账号的合集")
+    await service.reorder_collection(
+        db,
+        account_id=cur.id,
+        organization_name=None,
+        slug=slug,
+        post_ids=payload.post_ids,
+    )
+
+
+@router.get(
+    "/accounts/{account_name}/collections/{slug}/posts/{post_id}/{direction}"
+)
+async def account_collection_neighbor(
+    request: Request,
+    account_name: str,
+    slug: str,
+    post_id: str,
+    direction: str,
+    cur: CurrentUser | None = Depends(get_optional_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> dict[str, Any]:
+    from app.err import BizError, CommonErr
+
+    if direction not in ("prev", "next"):
+        raise BizError(CommonErr.NOT_FOUND, "没有相邻帖子")
+    owner, _ = await _account_owner(db, account_name)
+    row = await service.collection_neighbor(
+        db,
+        owner=owner,
+        slug=slug,
+        post_id=_uuid_or_404(post_id),
+        direction=direction,
+    )
+    return (
+        await service.serialize_posts(
+            db, [row], cur.id if cur else None, _base_url(request)
+        )
+    )[0]
+
+
+@router.get("/accounts/{account_name}/collections/{slug}/subscription")
+async def account_collection_subscription(
+    account_name: str,
+    slug: str,
+    cur: CurrentUser | None = Depends(get_optional_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> dict[str, Any] | None:
+    if cur is None:
+        return None
+    return await service.get_subscription(
+        db,
+        account_id=cur.id,
+        kind="collection",
+        target=f"@{account_name}:{slug}",
+    )
+
+
+@router.post("/accounts/{account_name}/collections/{slug}/subscribe")
+async def account_subscribe_collection(
+    account_name: str,
+    slug: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> None:
+    await service.set_subscription(
+        db,
+        account_id=cur.id,
+        kind="collection",
+        target=f"@{account_name}:{slug}",
+        on=True,
+    )
+
+
+@router.post("/accounts/{account_name}/collections/{slug}/unsubscribe")
+async def account_unsubscribe_collection(
+    account_name: str,
+    slug: str,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> None:
+    await service.set_subscription(
+        db,
+        account_id=cur.id,
+        kind="collection",
+        target=f"@{account_name}:{slug}",
         on=False,
     )
 

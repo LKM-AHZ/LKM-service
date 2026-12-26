@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contracts import CurrentUser
 from app.db.session import get_read_session, get_session
 from app.err import BizError, CommonErr
-from app.modules.publisher.service import get_publisher
+from app.modules.organizations.service import get_organization
 from app.modules.stickers import service
 from app.modules.stickers.schemas import (
     BatchRenderingUpdate,
@@ -28,6 +28,7 @@ from app.modules.stickers.schemas import (
     StickerUpdate,
 )
 from app.ports.authz import get_current_user
+from app.ports.snapshot import get_user_snapshot_by_username
 
 router = APIRouter(prefix="/sphere/stickers", tags=["stickers"])
 
@@ -53,17 +54,27 @@ async def list_packs(
     request: Request,
     offset: int = Query(default=0, ge=0),
     take: int = Query(default=20, ge=1, le=100),
-    pub: str | None = Query(default=None),
+    org: str | None = Query(default=None),
+    author: str | None = Query(default=None),
     order: str | None = Query(default=None),
     query: str | None = Query(default=None),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    publisher = await get_publisher(db, pub) if pub else None
+    organization_id = (
+        (await get_organization(db, org)).id if org else None
+    )
+    account_id = None
+    if author:
+        snapshot = await get_user_snapshot_by_username(db, username=author)
+        if snapshot is None:
+            raise BizError(CommonErr.NOT_FOUND, "用户不存在")
+        account_id = snapshot.user_id
     rows, total = await service.list_packs(
         db,
         offset=offset,
         take=take,
-        publisher=publisher,
+        organization_id=organization_id,
+        account_id=account_id,
         query=query,
         order=order,
     )
@@ -139,14 +150,14 @@ async def open_sticker(
 async def create_pack(
     request: Request,
     payload: PackCreate,
-    pub: str = Query(...),
+    org: str | None = Query(default=None),
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     return await service.create_pack(
         db,
         account_id=cur.id,
-        publisher_name=pub,
+        organization_name=org,
         payload=payload,
         base_url=_base_url(request),
     )

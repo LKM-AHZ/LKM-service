@@ -14,9 +14,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import now_iso
 from app.err import BizError, CommonErr
-from app.modules.posts.service import _account_dict, _publisher_dict
-from app.modules.publisher.models import ROLE_OWNER, Publisher, PublisherMember
-from app.modules.publisher.service import get_publisher, require_role
+from app.modules.organizations.models import (
+    ROLE_MEMBER,
+    ROLE_OWNER,
+    Organization,
+    OrganizationMember,
+)
+from app.modules.organizations.service import get_organization, require_role
+from app.modules.posts.service import (
+    _account_dict,
+    _account_publisher_dict,
+    _publisher_dict,
+)
 from app.modules.surveys.models import (
     SURVEY_ARCHIVED,
     SURVEY_DRAFT,
@@ -99,13 +108,23 @@ def _normalize_questions(
     return result
 
 
-async def _publisher_of(db: AsyncSession, survey: Survey) -> Publisher:
-    publisher = await db.scalar(
-        select(Publisher).where(Publisher.id == survey.publisher_id)
-    )
-    if publisher is None:
-        raise BizError(CommonErr.NOT_FOUND, "发布者不存在")
-    return publisher
+def _owner_id(survey: Survey) -> uuid.UUID:
+    return survey.organization_id or survey.account_id
+
+
+async def _require_survey_owner(
+    db: AsyncSession, survey: Survey, account_id: uuid.UUID
+) -> None:
+    if survey.organization_id is not None:
+        organization = await db.scalar(
+            select(Organization).where(Organization.id == survey.organization_id)
+        )
+        if organization is None:
+            raise BizError(CommonErr.NOT_FOUND, "组织不存在")
+        await require_role(db, organization, account_id, ROLE_MEMBER)
+        return
+    if survey.account_id != account_id:
+        raise BizError(CommonErr.FORBIDDEN, "没有该问卷的权限")
 
 
 def _survey_dict(
@@ -118,7 +137,7 @@ def _survey_dict(
         "title": survey.title,
         "description": survey.description,
         "ended_at": survey.ended_at,
-        "publisher_id": str(survey.publisher_id),
+        "publisher_id": str(_owner_id(survey)),
         "publisher": publisher,
         "status": survey.status,
         "published_at": survey.published_at,
@@ -132,37 +151,53 @@ def _survey_dict(
     }
 
 
-async def _publishers(
-    db: AsyncSession, publisher_ids: list[uuid.UUID], base_url: str
+async def _survey_owners(
+    db: AsyncSession, surveys: list[Survey], base_url: str
 ) -> dict[uuid.UUID, dict[str, Any]]:
-    if not publisher_ids:
-        return {}
-    rows = (
-        await db.scalars(
-            select(Publisher).where(Publisher.id.in_(publisher_ids))
-        )
-    ).all()
-    owners = (
-        await db.scalars(
-            select(PublisherMember).where(
-                PublisherMember.publisher_id.in_(publisher_ids),
-                PublisherMember.role == ROLE_OWNER,
-                PublisherMember.joined_at.is_not(None),
+    org_ids = {s.organization_id for s in surveys if s.organization_id is not None}
+    account_ids = {
+        s.account_id for s in surveys if s.organization_id is None
+    }
+    org_rows = (
+        (
+            await db.scalars(
+                select(Organization).where(Organization.id.in_(org_ids))
             )
-        )
-    ).all()
-    owner_by_publisher = {owner.publisher_id: owner.account_id for owner in owners}
-    snapshots = await get_user_snapshot_batch(
-        db, user_ids=list({owner.account_id for owner in owners})
+        ).all()
+        if org_ids
+        else []
     )
-    return {
-        publisher.id: _publisher_dict(
-            publisher,
-            snapshots.get(owner_by_publisher.get(publisher.id, uuid.UUID(int=0))),
+    owners = (
+        (
+            await db.scalars(
+                select(OrganizationMember).where(
+                    OrganizationMember.organization_id.in_(org_ids),
+                    OrganizationMember.role == ROLE_OWNER,
+                    OrganizationMember.joined_at.is_not(None),
+                )
+            )
+        ).all()
+        if org_ids
+        else []
+    )
+    owner_by_org = {owner.organization_id: owner.account_id for owner in owners}
+    snapshots = await get_user_snapshot_batch(
+        db,
+        user_ids=list(account_ids | {owner.account_id for owner in owners}),
+    )
+    result: dict[uuid.UUID, dict[str, Any]] = {
+        organization.id: _publisher_dict(
+            organization,
+            snapshots.get(owner_by_org.get(organization.id, uuid.UUID(int=0))),
             base_url,
         )
-        for publisher in rows
+        for organization in org_rows
     }
+    for account_id in account_ids:
+        result[account_id] = _account_publisher_dict(
+            snapshots.get(account_id), account_id, base_url
+        )
+    return result
 
 
 def _answer_dict(
@@ -266,8 +301,8 @@ async def _with_stats(
     viewer_id: uuid.UUID | None,
     base_url: str,
 ) -> dict[str, Any]:
-    publishers = await _publishers(db, [survey.publisher_id], base_url)
-    data = _survey_dict(survey, publishers.get(survey.publisher_id))
+    owners = await _survey_owners(db, [survey], base_url)
+    data = _survey_dict(survey, owners.get(_owner_id(survey)))
     answers = await _answers_for(db, survey.id)
     data["stats"] = _stats(survey.questions or [], answers)
     user_answer = None
@@ -288,8 +323,8 @@ async def _with_stats(
 async def _dict_with_publisher(
     db: AsyncSession, survey: Survey, base_url: str
 ) -> dict[str, Any]:
-    publishers = await _publishers(db, [survey.publisher_id], base_url)
-    return _survey_dict(survey, publishers.get(survey.publisher_id))
+    owners = await _survey_owners(db, [survey], base_url)
+    return _survey_dict(survey, owners.get(_owner_id(survey)))
 
 
 async def get_survey(db: AsyncSession, survey_id: uuid.UUID) -> Survey:
@@ -320,18 +355,20 @@ async def list_my(
     db: AsyncSession,
     *,
     account_id: uuid.UUID,
-    publisher_name: str | None,
+    organization_name: str | None,
     offset: int,
     take: int,
     base_url: str,
 ) -> tuple[list[dict[str, Any]], int]:
     stmt = select(Survey).where(Survey.deleted_at.is_(None))
-    if publisher_name is not None:
-        publisher = await get_publisher(db, publisher_name)
-        await require_role(db, publisher, account_id, 0)
-        stmt = stmt.where(Survey.publisher_id == publisher.id)
+    if organization_name is not None:
+        organization = await get_organization(db, organization_name)
+        await require_role(db, organization, account_id, ROLE_MEMBER)
+        stmt = stmt.where(Survey.organization_id == organization.id)
     else:
-        stmt = stmt.where(Survey.account_id == account_id)
+        stmt = stmt.where(
+            Survey.account_id == account_id, Survey.organization_id.is_(None)
+        )
     total = int(
         (await db.scalar(select(func.count()).select_from(stmt.subquery()))) or 0
     )
@@ -353,14 +390,16 @@ async def create_survey(
     db: AsyncSession,
     *,
     account_id: uuid.UUID,
-    publisher_name: str,
+    organization_name: str | None,
     payload: SurveyPayload,
     base_url: str,
 ) -> dict[str, Any]:
-    publisher = await get_publisher(db, publisher_name)
-    await require_role(db, publisher, account_id, 0)
+    organization = None
+    if organization_name:
+        organization = await get_organization(db, organization_name)
+        await require_role(db, organization, account_id, ROLE_MEMBER)
     survey = Survey(
-        publisher_id=publisher.id,
+        organization_id=organization.id if organization is not None else None,
         account_id=account_id,
         title=payload.title,
         description=payload.description,
@@ -385,8 +424,7 @@ async def update_survey(
     payload: SurveyPayload,
     base_url: str,
 ) -> dict[str, Any]:
-    publisher = await _publisher_of(db, survey)
-    await require_role(db, publisher, account_id, 0)
+    await _require_survey_owner(db, survey, account_id)
     survey.title = payload.title
     survey.description = payload.description
     if payload.clear_ended_at:
@@ -405,8 +443,7 @@ async def update_survey(
 async def delete_survey(
     db: AsyncSession, *, account_id: uuid.UUID, survey: Survey
 ) -> None:
-    publisher = await _publisher_of(db, survey)
-    await require_role(db, publisher, account_id, 0)
+    await _require_survey_owner(db, survey, account_id)
     survey.deleted_at = now_iso()
     await db.commit()
 
@@ -419,8 +456,7 @@ async def set_status(
     status: int,
     base_url: str,
 ) -> dict[str, Any]:
-    publisher = await _publisher_of(db, survey)
-    await require_role(db, publisher, account_id, 0)
+    await _require_survey_owner(db, survey, account_id)
     survey.status = status
     if status == SURVEY_PUBLISHED and survey.published_at is None:
         survey.published_at = now_iso()
@@ -435,10 +471,9 @@ async def clone_survey(
     survey: Survey,
     base_url: str,
 ) -> dict[str, Any]:
-    publisher = await _publisher_of(db, survey)
-    await require_role(db, publisher, account_id, 0)
+    await _require_survey_owner(db, survey, account_id)
     clone = Survey(
-        publisher_id=survey.publisher_id,
+        organization_id=survey.organization_id,
         account_id=account_id,
         title=survey.title,
         description=survey.description,
@@ -509,8 +544,7 @@ async def feedback(
     take: int,
     base_url: str,
 ) -> tuple[list[dict[str, Any]], int]:
-    publisher = await _publisher_of(db, survey)
-    await require_role(db, publisher, account_id, 0)
+    await _require_survey_owner(db, survey, account_id)
     stmt = select(SurveyAnswer).where(
         SurveyAnswer.survey_id == survey.id,
         SurveyAnswer.deleted_at.is_(None),
@@ -542,10 +576,10 @@ async def feedback(
 
 
 async def survey_stats(
-    db: AsyncSession, publisher_ids: list[uuid.UUID]
+    db: AsyncSession, organization_ids: list[uuid.UUID]
 ) -> int:
-    """发布者的问卷数（创作者统计用）。"""
-    if not publisher_ids:
+    """组织的问卷数（创作者统计用）。"""
+    if not organization_ids:
         return 0
     return int(
         (
@@ -553,7 +587,7 @@ async def survey_stats(
                 select(func.count())
                 .select_from(Survey)
                 .where(
-                    Survey.publisher_id.in_(publisher_ids),
+                    Survey.organization_id.in_(organization_ids),
                     Survey.deleted_at.is_(None),
                 )
             )

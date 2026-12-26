@@ -28,11 +28,11 @@ from app.modules.posts.models import (
     PostFeatured,
     PostReaction,
 )
-from app.modules.publisher.models import (
+from app.modules.organizations.models import (
     PostTag,
-    Publisher,
-    PublisherMember,
-    PublisherSubscription,
+    Organization,
+    OrganizationMember,
+    OrganizationSubscription,
 )
 
 
@@ -42,12 +42,12 @@ async def _identity_bridge(auth_seam_realm):
 
 
 async def _pub(db, owner):
-    row = Publisher(name=uuid.uuid4().hex, nick="Creator", type=0)
+    row = Organization(name=uuid.uuid4().hex, nick="Creator")
     db.add(row)
     await db.flush()
     db.add(
-        PublisherMember(
-            publisher_id=row.id, account_id=owner, role=100, joined_at=now_iso()
+        OrganizationMember(
+            organization_id=row.id, account_id=owner, role=100, joined_at=now_iso()
         )
     )
     await db.flush()
@@ -56,7 +56,7 @@ async def _pub(db, owner):
 
 async def _post(db, pub, owner, **kw):
     row = Post(
-        publisher_id=pub.id,
+        organization_id=pub.id,
         account_id=owner,
         content="body",
         published_at=now_iso(),
@@ -85,7 +85,7 @@ async def test_post_metadata_chains_tags_featured_and_thread_counts(db, monkeypa
             PostTag(
                 slug="science",
                 name="科学",
-                owner_publisher_id=pub.id,
+                owner_organization_id=pub.id,
                 is_protected=True,
                 is_event=True,
             ),
@@ -168,7 +168,7 @@ async def test_discovery_ranks_real_candidates_and_honors_suppression(
             uninterested=True,
         )
     )
-    db.add(PublisherSubscription(account_id=me.id, publisher_id=pub.id, state=1))
+    db.add(OrganizationSubscription(account_id=me.id, organization_id=pub.id, state=1))
     await db.flush()
     data = await posts.discovery_profile(db, me.id)
     assert data["suggested_publishers"] == []
