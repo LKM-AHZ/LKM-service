@@ -83,6 +83,7 @@ class ProfileInfo(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(from_attributes=True)
 
     user_id: uuid.UUID | None = None
+    username: str | None = None
     nickname: str | None = None
     avatar: str | None = None
     role: str = ProfileRole.MEMBER
@@ -90,7 +91,7 @@ class ProfileInfo(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
-    # 上界与 profiles.nickname 列（String(100)）一致
+    # 上界与 profiles.nickname 列（String(100)）一致；对外的展示用户名
     nickname: str | None = Field(None, max_length=100)
     avatar: str | None = None
     contact_links: list[ContactLink] | None = Field(default=None, max_length=20)
@@ -185,4 +186,9 @@ def profile_info_from_snap(snap: UserSnapshot) -> ProfileInfo | None:
         role = ProfileRole(snap.role)
     except ValueError:
         role = ProfileRole.MEMBER
-    return ProfileInfo(nickname=snap.nickname, avatar=snap.avatar, role=role)
+    return ProfileInfo(
+        username=snap.username,
+        nickname=snap.nickname,
+        avatar=snap.avatar,
+        role=role,
+    )
