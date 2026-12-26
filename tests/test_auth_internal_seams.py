@@ -110,7 +110,9 @@ async def test_internal_admin_ids_lists_only_admins(
     await _mk_user(db, "plain_user", account_level="normal")
     admin_id = await _mk_user(db, "digest_admin", account_level="admin")
 
-    resp = await auth_front_client.get("/api/v1/auth/internal/admin-ids", headers=_auth_headers())
+    resp = await auth_front_client.get(
+        "/api/v1/auth/internal/admin-ids", headers=_auth_headers()
+    )
 
     assert resp.status_code == 200
     assert resp.json() == {"ids": [str(admin_id)]}
@@ -386,9 +388,7 @@ async def test_internal_authz_returns_session_permissions(
     monkeypatch.setattr(settings, "auth_http_token", "internal-secret-xyz")
     uid = await _mk_user(db, "perm_user", account_level="normal", role="member")
     db.add(
-        RolePermission(
-            role_name="normal:member", permission="member.comment_create"
-        )
+        RolePermission(role_name="normal:member", permission="member.comment_create")
     )
     await db.flush()
 
@@ -419,9 +419,7 @@ async def test_internal_authz_permissions_follow_selected_roles(
             RolePermission(
                 role_name="normal:member", permission="member.comment_create"
             ),
-            RolePermission(
-                role_name="normal:columnist", permission="columns.publish"
-            ),
+            RolePermission(role_name="normal:columnist", permission="columns.publish"),
         ]
     )
     await db.flush()

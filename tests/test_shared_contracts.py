@@ -23,7 +23,9 @@ def test_auth_reexports_shared_contracts() -> None:
     # 拆仓后两侧各持一份定义，跨仓不再共享类对象；保持字段面一致即可。
     assert _model_fields(schemas.ProfileInfo) == _model_fields(contracts.ProfileInfo)
     assert _model_fields(schemas.ProfileRole) == _model_fields(contracts.ProfileRole)
-    assert _model_fields(schemas.ProfileUpdate) == _model_fields(contracts.ProfileUpdate)
+    assert _model_fields(schemas.ProfileUpdate) == _model_fields(
+        contracts.ProfileUpdate
+    )
     assert _model_fields(deps.CurrentUser) == _model_fields(contracts.CurrentUser)
     assert _dataclass_fields(snapshot.UserSnapshot) == _dataclass_fields(
         contracts.UserSnapshot
@@ -31,9 +33,9 @@ def test_auth_reexports_shared_contracts() -> None:
     assert _dataclass_fields(snapshot.UserManagementItem) == _dataclass_fields(
         contracts.UserManagementItem
     )
-    assert list(
-        inspect.signature(snapshot.profile_info_from_snap).parameters
-    ) == list(inspect.signature(contracts.profile_info_from_snap).parameters)
+    assert list(inspect.signature(snapshot.profile_info_from_snap).parameters) == list(
+        inspect.signature(contracts.profile_info_from_snap).parameters
+    )
 
     info = schemas.UserRegNormal(
         username="alice", password="secret", email=" Alice@Example.COM "

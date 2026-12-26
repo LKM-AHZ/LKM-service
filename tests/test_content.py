@@ -25,6 +25,7 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError
 from app.modules.columns.models import Column
 from app.modules.comment.schemas import ContentCommentCreate
 from app.modules.comment.service import create_comment, list_comments
@@ -45,7 +46,6 @@ from app.modules.content.service import (
     publish_blog_item,
     unlike_item,
 )
-from app.err import BizError
 from tests.conftest import AuthUser, auth_user_uid
 
 # 合法 uuid7 形态的不存在内容 id。

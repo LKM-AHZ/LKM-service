@@ -1,5 +1,4 @@
-"""进程装配：把 app 侧注册项汇总进 core，并校验端口齐备。
-"""
+"""进程装配：把 app 侧注册项汇总进 core，并校验端口齐备。"""
 
 from __future__ import annotations
 

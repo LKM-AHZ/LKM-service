@@ -29,12 +29,16 @@ from app.ports import interaction, notification
 DELIVERY_CHUNK = 100
 
 
-def should_notify(room_type: str, state: ChatMemberState | None, mentioned: bool) -> bool:
+def should_notify(
+    room_type: str, state: ChatMemberState | None, mentioned: bool
+) -> bool:
     if state and state.break_until and state.break_until > now_iso():
         return False
     level = state.notify_level if state and state.notify_level is not None else 3
     # Desktop: 0=none, 1=mentions, 2=direct/mentions, 3=all.
-    return level > 0 and (level == 3 or mentioned or (room_type == "direct" and level >= 2))
+    return level > 0 and (
+        level == 3 or mentioned or (room_type == "direct" and level >= 2)
+    )
 
 
 async def deliver_chat_push(message_id: str) -> None:
@@ -46,9 +50,16 @@ async def deliver_chat_push(message_id: str) -> None:
         room = await db.get(ChatRoom, message.room_id)
         if not room or room.deleted_at:
             return
-        members = list((await db.scalars(select(ChatMember).where(
-            ChatMember.room_id == room.id, ChatMember.left_at.is_(None),
-        ))).all())
+        members = list(
+            (
+                await db.scalars(
+                    select(ChatMember).where(
+                        ChatMember.room_id == room.id,
+                        ChatMember.left_at.is_(None),
+                    )
+                )
+            ).all()
+        )
         sender = next((m for m in members if m.account_id == message.sender_id), None)
         # Do not inspect encrypted bodies. Mention hints are opaque routing metadata.
         mentions = message.payload.get("x_members_mentioned", [])
@@ -61,20 +72,29 @@ async def deliver_chat_push(message_id: str) -> None:
         account_ids = [m.account_id for m in recipients]
         states = {
             row.account_id: row
-            for row in (await db.scalars(select(ChatMemberState).where(
-                ChatMemberState.room_id == room.id,
-                ChatMemberState.account_id.in_(account_ids),
-            ))).all()
+            for row in (
+                await db.scalars(
+                    select(ChatMemberState).where(
+                        ChatMemberState.room_id == room.id,
+                        ChatMemberState.account_id.in_(account_ids),
+                    )
+                )
+            ).all()
         }
-        read_seqs = dict((await db.execute(select(
-            ChatReadCursor.account_id, ChatReadCursor.read_seq
-        ).where(
-            ChatReadCursor.room_id == room.id,
-            ChatReadCursor.account_id.in_(account_ids),
-        ))).all())
+        read_seqs = dict(
+            (
+                await db.execute(
+                    select(ChatReadCursor.account_id, ChatReadCursor.read_seq).where(
+                        ChatReadCursor.room_id == room.id,
+                        ChatReadCursor.account_id.in_(account_ids),
+                    )
+                )
+            ).all()
+        )
 
         candidates = [
-            m for m in recipients
+            m
+            for m in recipients
             if (read_seqs.get(m.account_id) or 0) < message.seq
             and should_notify(
                 room.type, states.get(m.account_id), m.account_id in mentions
@@ -93,9 +113,7 @@ async def deliver_chat_push(message_id: str) -> None:
             if not candidates:
                 return
 
-        presence_by_user = await connections_many(
-            [str(m.user_id) for m in candidates]
-        )
+        presence_by_user = await connections_many([str(m.user_id) for m in candidates])
         devices_by_user = await notification.list_push_devices_for_users(
             db, [m.user_id for m in candidates]
         )
@@ -120,31 +138,41 @@ async def deliver_chat_push(message_id: str) -> None:
             # Claim locks last until the provider results are durably recorded.
             # One statement for the whole chunk, in a stable order so two workers
             # racing on the same message cannot deadlock each other.
-            devices = func.unnest(
-                cast(sorted(str(d) for d in device_ids), ARRAY(String))
-            ).table_valued(column("device_id", String)).render_derived(name="devices")
+            devices = (
+                func.unnest(cast(sorted(str(d) for d in device_ids), ARRAY(String)))
+                .table_valued(column("device_id", String))
+                .render_derived(name="devices")
+            )
             lock_key = literal("chat-push:") + message_id + ":" + devices.c.device_id
             await db.execute(
                 select(func.pg_advisory_xact_lock(func.hashtextextended(lock_key, 0)))
                 .select_from(devices)
                 .order_by(devices.c.device_id)
             )
-            delivered = set((await db.scalars(select(ChatPushDelivery.device_id).where(
-                ChatPushDelivery.message_id == message_id,
-                ChatPushDelivery.device_id.in_(device_ids),
-            ))).all())
+            delivered = set(
+                (
+                    await db.scalars(
+                        select(ChatPushDelivery.device_id).where(
+                            ChatPushDelivery.message_id == message_id,
+                            ChatPushDelivery.device_id.in_(device_ids),
+                        )
+                    )
+                ).all()
+            )
             # Re-check membership after acquiring the possibly contended device locks.
             # populate_existing: the session may still hold a pre-lock member row.
             current = {
                 row.account_id: row
-                for row in (await db.scalars(
-                    select(ChatMember).where(
-                        ChatMember.room_id == room.id,
-                        ChatMember.account_id.in_(
-                            [m.account_id for m, _ in chunk]
-                        ),
-                    ).execution_options(populate_existing=True)
-                )).all()
+                for row in (
+                    await db.scalars(
+                        select(ChatMember)
+                        .where(
+                            ChatMember.room_id == room.id,
+                            ChatMember.account_id.in_([m.account_id for m, _ in chunk]),
+                        )
+                        .execution_options(populate_existing=True)
+                    )
+                ).all()
             }
             pairs: list[tuple[uuid.UUID, uuid.UUID]] = []
             for member, device in chunk:
@@ -160,9 +188,7 @@ async def deliver_chat_push(message_id: str) -> None:
                 for device_id in await notification.send_chat_push_many(
                     db, pairs, payload
                 ):
-                    db.add(ChatPushDelivery(
-                        message_id=message_id, device_id=device_id
-                    ))
+                    db.add(ChatPushDelivery(message_id=message_id, device_id=device_id))
             await db.commit()
     except BaseException:
         await db.rollback()

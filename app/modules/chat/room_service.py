@@ -20,30 +20,41 @@ from app.ports_http.session import NO_AUTH_SESSION
 
 
 def room_json(room: ChatRoom, cursor: ChatReadCursor | None = None) -> dict[str, Any]:
-    return {"topic": room.id, "type": room.type, "public": room.public,
-            "owner": room.owner_id, "seq": room.last_seq,
-            "read": cursor.read_seq if cursor else 0,
-            "max_members": room.max_members,
-            "room_number": room.room_number,
-            "announcement": room.announcement,
-            "announcement_updated_at": (
-                room.announcement_updated_at.isoformat()
-                if room.announcement_updated_at else None
-            ),
-            "announcement_author": room.announcement_author_id,
-            "mute_all": room.mute_all,
-            "created_at": room.created_at.isoformat()}
+    return {
+        "topic": room.id,
+        "type": room.type,
+        "public": room.public,
+        "owner": room.owner_id,
+        "seq": room.last_seq,
+        "read": cursor.read_seq if cursor else 0,
+        "max_members": room.max_members,
+        "room_number": room.room_number,
+        "announcement": room.announcement,
+        "announcement_updated_at": (
+            room.announcement_updated_at.isoformat()
+            if room.announcement_updated_at
+            else None
+        ),
+        "announcement_author": room.announcement_author_id,
+        "mute_all": room.mute_all,
+        "created_at": room.created_at.isoformat(),
+    }
 
 
 async def member_count(db: AsyncSession, room_id: str) -> int:
-    return await db.scalar(
-        select(func.count()).select_from(ChatMember).where(
-            ChatMember.room_id == room_id, ChatMember.left_at.is_(None)
+    return (
+        await db.scalar(
+            select(func.count())
+            .select_from(ChatMember)
+            .where(ChatMember.room_id == room_id, ChatMember.left_at.is_(None))
         )
-    ) or 0
+        or 0
+    )
 
 
-async def require_capacity(db: AsyncSession, room: ChatRoom, *, adding: int = 1) -> None:
+async def require_capacity(
+    db: AsyncSession, room: ChatRoom, *, adding: int = 1
+) -> None:
     """房间未满才放行；调用方必须已持有房间行锁，否则并发入群会超卖。"""
     if room.type == "direct":
         return
@@ -56,18 +67,31 @@ async def require_capacity(db: AsyncSession, room: ChatRoom, *, adding: int = 1)
 
 
 async def list_rooms(db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, Any]]:
-    rows = (await db.execute(select(ChatRoom, ChatReadCursor).join(
-        ChatMember, ChatMember.room_id == ChatRoom.id
-    ).outerjoin(ChatReadCursor, (ChatReadCursor.room_id == ChatRoom.id) &
-                (ChatReadCursor.account_id == ChatMember.account_id)).where(
-        ChatMember.user_id == user_id, ChatMember.left_at.is_(None),
-        ChatRoom.deleted_at.is_(None),
-    ).order_by(ChatRoom.created_at, ChatRoom.id))).all()
+    rows = (
+        await db.execute(
+            select(ChatRoom, ChatReadCursor)
+            .join(ChatMember, ChatMember.room_id == ChatRoom.id)
+            .outerjoin(
+                ChatReadCursor,
+                (ChatReadCursor.room_id == ChatRoom.id)
+                & (ChatReadCursor.account_id == ChatMember.account_id),
+            )
+            .where(
+                ChatMember.user_id == user_id,
+                ChatMember.left_at.is_(None),
+                ChatRoom.deleted_at.is_(None),
+            )
+            .order_by(ChatRoom.created_at, ChatRoom.id)
+        )
+    ).all()
     return [room_json(room, cursor) for room, cursor in rows]
 
 
 async def create_room(
-    db: AsyncSession, user_id: uuid.UUID, *, public: dict[str, Any],
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    public: dict[str, Any],
     peer_id: str | None = None,
 ) -> ChatRoom:
     uid = await identity(user_id)
@@ -81,22 +105,45 @@ async def create_room(
         if peer_user == user_id:
             raise BizError(CommonErr.INVALID_INPUT, "Cannot open direct chat with self")
         pair = ":".join(sorted([str(user_id), str(peer_user)]))
-        await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"chat:direct:{pair}", 0))))
+        await db.execute(
+            select(
+                func.pg_advisory_xact_lock(
+                    func.hashtextextended(f"chat:direct:{pair}", 0)
+                )
+            )
+        )
         # 搬迁进来的房间沿用原 topic id；先复用，再分配新 id。
         other = ChatMember.__table__.alias("peer")
-        old = await db.scalar(select(ChatRoom).join(ChatMember).join(
-            other, (other.c.room_id == ChatRoom.id) & (other.c.user_id == peer_user)
-        ).where(ChatRoom.type == "direct", ChatRoom.deleted_at.is_(None),
-                ChatMember.user_id == user_id).limit(1))
+        old = await db.scalar(
+            select(ChatRoom)
+            .join(ChatMember)
+            .join(
+                other, (other.c.room_id == ChatRoom.id) & (other.c.user_id == peer_user)
+            )
+            .where(
+                ChatRoom.type == "direct",
+                ChatRoom.deleted_at.is_(None),
+                ChatMember.user_id == user_id,
+            )
+            .limit(1)
+        )
         if old:
-            for member in (await db.scalars(select(ChatMember).where(ChatMember.room_id == old.id))).all():
+            for member in (
+                await db.scalars(select(ChatMember).where(ChatMember.room_id == old.id))
+            ).all():
                 member.left_at = None
             return old
         rid = "p2p" + hashlib.sha256(pair.encode()).hexdigest()[:40]
     else:
         rid = "grp" + uuid.uuid4().hex
-    room = ChatRoom(id=rid, type="direct" if peer_id else "group", owner_id=uid,
-                    public=public, is_public=public.get("is_public") is True, last_seq=0)
+    room = ChatRoom(
+        id=rid,
+        type="direct" if peer_id else "group",
+        owner_id=uid,
+        public=public,
+        is_public=public.get("is_public") is True,
+        last_seq=0,
+    )
     if not peer_id:
         # 群号只给群聊；序列保证不撞号，唯一索引兜住任何异常路径。
         room.room_number = await db.scalar(select(func.nextval("chat_room_number_seq")))
@@ -104,7 +151,11 @@ async def create_room(
     await db.flush()
     db.add(ChatMember(room_id=rid, account_id=uid, user_id=user_id, role="owner"))
     if peer_user:
-        db.add(ChatMember(room_id=rid, account_id=peer_id, user_id=peer_user, role="member"))
+        db.add(
+            ChatMember(
+                room_id=rid, account_id=peer_id, user_id=peer_user, role="member"
+            )
+        )
     await db.flush()
     await enqueue_realtime(db, room_id=rid, event="room", payload={"action": "created"})
     return room
@@ -112,16 +163,24 @@ async def create_room(
 
 async def join_room(db: AsyncSession, room_id: str, user_id: uuid.UUID) -> ChatRoom:
     uid = await identity(user_id)
-    room = await db.scalar(select(ChatRoom).where(ChatRoom.id == room_id).with_for_update())
+    room = await db.scalar(
+        select(ChatRoom).where(ChatRoom.id == room_id).with_for_update()
+    )
     if room is None or room.deleted_at:
         raise BizError(CommonErr.NOT_FOUND)
     member = await db.get(ChatMember, (room_id, uid))
     if member and not member.left_at:
         return room
-    invitation = await db.scalar(select(ChatInvite).where(
-        ChatInvite.room_id == room_id, ChatInvite.invitee_id == user_id,
-        ChatInvite.status == "pending",
-    ).with_for_update().limit(1))
+    invitation = await db.scalar(
+        select(ChatInvite)
+        .where(
+            ChatInvite.room_id == room_id,
+            ChatInvite.invitee_id == user_id,
+            ChatInvite.status == "pending",
+        )
+        .with_for_update()
+        .limit(1)
+    )
     if not room.is_public and not invitation:
         raise BizError(CommonErr.FORBIDDEN, "Room invitation required")
     await require_capacity(db, room)
@@ -130,14 +189,26 @@ async def join_room(db: AsyncSession, room_id: str, user_id: uuid.UUID) -> ChatR
     if member:
         member.left_at, member.role = None, "member"
     else:
-        db.add(ChatMember(room_id=room_id, account_id=uid, user_id=user_id, role="member"))
+        db.add(
+            ChatMember(room_id=room_id, account_id=uid, user_id=user_id, role="member")
+        )
     await db.flush()
-    await enqueue_realtime(db, room_id=room_id, event="member", payload={"action": "joined", "account_id": uid})
+    await enqueue_realtime(
+        db,
+        room_id=room_id,
+        event="member",
+        payload={"action": "joined", "account_id": uid},
+    )
     return room
 
 
 async def set_member(
-    db: AsyncSession, room_id: str, actor: str, target: str, *, remove: bool,
+    db: AsyncSession,
+    room_id: str,
+    actor: str,
+    target: str,
+    *,
+    remove: bool,
 ) -> None:
     room, manager = await require_member(db, room_id, actor, lock=True)
     if not roles.is_manager(manager.role) and not (remove and actor == target):
@@ -156,12 +227,21 @@ async def set_member(
     if remove:
         if existing:
             existing.left_at = now_iso()
-            await db.execute(update(ChatInvite).where(
-                ChatInvite.room_id == room_id,
-                ChatInvite.invitee_id == existing.user_id,
-                ChatInvite.status.in_(["pending", "accepted"]),
-            ).values(status="revoked", responded_at=existing.left_at))
-            await enqueue_realtime(db, room_id=room_id, event="revoke", payload={"user_id": str(existing.user_id)})
+            await db.execute(
+                update(ChatInvite)
+                .where(
+                    ChatInvite.room_id == room_id,
+                    ChatInvite.invitee_id == existing.user_id,
+                    ChatInvite.status.in_(["pending", "accepted"]),
+                )
+                .values(status="revoked", responded_at=existing.left_at)
+            )
+            await enqueue_realtime(
+                db,
+                room_id=room_id,
+                event="revoke",
+                payload={"user_id": str(existing.user_id)},
+            )
     else:
         profiles = await chat_identity.profiles_by_chat_uids(NO_AUTH_SESSION, [target])
         if not profiles:
@@ -171,13 +251,26 @@ async def set_member(
         if existing:
             existing.left_at, existing.role = None, "member"
         else:
-            db.add(ChatMember(room_id=room_id, account_id=target, user_id=user_id, role="member"))
+            db.add(
+                ChatMember(
+                    room_id=room_id, account_id=target, user_id=user_id, role="member"
+                )
+            )
     await db.flush()
-    await enqueue_realtime(db, room_id=room_id, event="member", payload={"action": "removed" if remove else "joined", "account_id": target})
+    await enqueue_realtime(
+        db,
+        room_id=room_id,
+        event="member",
+        payload={"action": "removed" if remove else "joined", "account_id": target},
+    )
 
 
 async def set_member_role(
-    db: AsyncSession, room_id: str, actor: str, target: str, role: str,
+    db: AsyncSession,
+    room_id: str,
+    actor: str,
+    target: str,
+    role: str,
 ) -> ChatMember:
     """升降级管理员。只有群主能任命/罢免管理员。"""
     if role not in roles.ASSIGNABLE_ROLES:
@@ -195,14 +288,19 @@ async def set_member_role(
     existing.role = role
     await db.flush()
     await enqueue_realtime(
-        db, room_id=room_id, event="member",
+        db,
+        room_id=room_id,
+        event="member",
         payload={"action": "role", "account_id": target, "role": role},
     )
     return existing
 
 
 async def transfer_ownership(
-    db: AsyncSession, room_id: str, actor: str, target: str,
+    db: AsyncSession,
+    room_id: str,
+    actor: str,
+    target: str,
 ) -> ChatRoom:
     """把群主身份转给 ``target``；原群主降为管理员，保留管理能力。"""
     room, manager = await require_member(db, room_id, actor, lock=True)
@@ -219,7 +317,9 @@ async def transfer_ownership(
     room.owner_id = target
     await db.flush()
     await enqueue_realtime(
-        db, room_id=room_id, event="member",
+        db,
+        room_id=room_id,
+        event="member",
         payload={"action": "owner", "account_id": target, "role": roles.OWNER},
     )
     return room
@@ -230,7 +330,10 @@ ANNOUNCEMENT_MAX_LENGTH = 2000
 
 
 async def set_announcement(
-    db: AsyncSession, room_id: str, actor: str, text: str | None,
+    db: AsyncSession,
+    room_id: str,
+    actor: str,
+    text: str | None,
 ) -> ChatRoom:
     """发布或撤下群公告。群主与管理员可操作，私聊没有公告。"""
     room, manager = await require_member(db, room_id, actor, lock=True)
@@ -250,13 +353,20 @@ async def set_announcement(
     room.announcement_updated_at = now_iso() if cleaned else None
     await db.flush()
     await enqueue_realtime(
-        db, room_id=room_id, event="room", payload={"action": "announcement"},
+        db,
+        room_id=room_id,
+        event="room",
+        payload={"action": "announcement"},
     )
     return room
 
 
 async def set_mute_all(
-    db: AsyncSession, room_id: str, actor: str, *, enabled: bool,
+    db: AsyncSession,
+    room_id: str,
+    actor: str,
+    *,
+    enabled: bool,
 ) -> ChatRoom:
     """全员禁言开关。打开后普通成员不能发言，群主与管理员不受影响。"""
     room, manager = await require_member(db, room_id, actor, lock=True)
@@ -267,7 +377,9 @@ async def set_mute_all(
     room.mute_all = enabled
     await db.flush()
     await enqueue_realtime(
-        db, room_id=room_id, event="room",
+        db,
+        room_id=room_id,
+        event="room",
         payload={"action": "mute_all", "enabled": enabled},
     )
     return room
@@ -279,8 +391,12 @@ def _like_escape(raw: str) -> str:
 
 
 async def search_public_rooms(
-    db: AsyncSession, *, query: str, self_uid: str,
-    offset: int = 0, take: int = 20,
+    db: AsyncSession,
+    *,
+    query: str,
+    self_uid: str,
+    offset: int = 0,
+    take: int = 20,
 ) -> tuple[list[dict[str, Any]], int]:
     """按群号（纯数字）或群名搜索公开房间。
 
@@ -300,32 +416,43 @@ async def search_public_rooms(
         base = base.where(ChatRoom.room_number == int(cleaned))
     else:
         base = base.where(
-            ChatRoom.public["fn"].as_string().ilike(
-                f"%{_like_escape(cleaned)}%", escape="\\"
-            )
+            ChatRoom.public["fn"]
+            .as_string()
+            .ilike(f"%{_like_escape(cleaned)}%", escape="\\")
         )
-    total = await db.scalar(
-        select(func.count()).select_from(base.subquery())
-    ) or 0
-    rows = list((await db.scalars(
-        base.order_by(ChatRoom.created_at.desc(), ChatRoom.id)
-        .offset(offset).limit(take)
-    )).all())
+    total = await db.scalar(select(func.count()).select_from(base.subquery())) or 0
+    rows = list(
+        (
+            await db.scalars(
+                base.order_by(ChatRoom.created_at.desc(), ChatRoom.id)
+                .offset(offset)
+                .limit(take)
+            )
+        ).all()
+    )
     if not rows:
         return [], total
     room_ids = [room.id for room in rows]
-    counts = dict((await db.execute(
-        select(ChatMember.room_id, func.count())
-        .where(ChatMember.room_id.in_(room_ids), ChatMember.left_at.is_(None))
-        .group_by(ChatMember.room_id)
-    )).all())
-    joined = set((await db.scalars(
-        select(ChatMember.room_id).where(
-            ChatMember.room_id.in_(room_ids),
-            ChatMember.account_id == self_uid,
-            ChatMember.left_at.is_(None),
-        )
-    )).all())
+    counts = dict(
+        (
+            await db.execute(
+                select(ChatMember.room_id, func.count())
+                .where(ChatMember.room_id.in_(room_ids), ChatMember.left_at.is_(None))
+                .group_by(ChatMember.room_id)
+            )
+        ).all()
+    )
+    joined = set(
+        (
+            await db.scalars(
+                select(ChatMember.room_id).where(
+                    ChatMember.room_id.in_(room_ids),
+                    ChatMember.account_id == self_uid,
+                    ChatMember.left_at.is_(None),
+                )
+            )
+        ).all()
+    )
     return [
         {
             **room_json(room),
@@ -334,4 +461,3 @@ async def search_public_rooms(
         }
         for room in rows
     ], total
-

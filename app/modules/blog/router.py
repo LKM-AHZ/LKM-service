@@ -95,7 +95,12 @@ async def put_blog_file(
     db: AsyncSession = Depends(get_session),
 ) -> BlogFileInfo:
     return await write_series_file(
-        db, series_id, cur.id, filepath, body.content, body.message,
+        db,
+        series_id,
+        cur.id,
+        filepath,
+        body.content,
+        body.message,
         base_version=body.base_version,
     )
 
@@ -126,9 +131,11 @@ async def blog_file_revisions(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    return {"items": await list_file_revisions(
-        db, series_id, cur.id, filepath, before=before_version, limit=limit
-    )}
+    return {
+        "items": await list_file_revisions(
+            db, series_id, cur.id, filepath, before=before_version, limit=limit
+        )
+    }
 
 
 @router.get(
@@ -146,9 +153,7 @@ async def blog_file_revision(
     return await get_file_revision(db, series_id, cur.id, filepath, version)
 
 
-@router.post(
-    "/series/{series_id}/restore", response_model=ApiResp[BlogFileInfo]
-)
+@router.post("/series/{series_id}/restore", response_model=ApiResp[BlogFileInfo])
 @respond
 async def restore_blog_file(
     series_id: uuid.UUID,
@@ -170,7 +175,11 @@ async def publish_series_file_endpoint(
     db: AsyncSession = Depends(get_session),
 ) -> ContentItemInfo:
     content_id = await publish_series_file(
-        db, series_id, cur.id, body.filepath, body.override,
+        db,
+        series_id,
+        cur.id,
+        body.filepath,
+        body.override,
         base_version=body.base_version,
     )
     return await content_port.get_item_info(db, content_id)

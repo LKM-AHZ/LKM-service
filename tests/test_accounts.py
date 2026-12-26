@@ -9,12 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tests.conftest import AuthUser, Client, auth_user_uid
 
 
-async def _user(
-    auth_db: AsyncSession, name: str, *, role: str = "member"
-) -> AuthUser:
-    return await auth_user_uid(
-        auth_db, username=name, nickname=name.title(), role=role
-    )
+async def _user(auth_db: AsyncSession, name: str, *, role: str = "member") -> AuthUser:
+    return await auth_user_uid(auth_db, username=name, nickname=name.title(), role=role)
 
 
 def _h(user: AuthUser) -> dict[str, str]:
@@ -29,9 +25,7 @@ async def test_board_round_trip(
     assert empty.status_code == 200
     assert empty.json() == []
 
-    items = [
-        {"order": 0, "kind": 0, "widget_key": "activity", "is_enabled": True}
-    ]
+    items = [{"order": 0, "kind": 0, "widget_key": "activity", "is_enabled": True}]
     saved = await client.put(
         "/api/v1/stargate/accounts/me/board", headers=_h(alice), json=items
     )
@@ -51,9 +45,7 @@ async def test_status_lifecycle(
 ) -> None:
     alice = await _user(auth_db, "alice")
     assert (
-        await client.get(
-            "/api/v1/stargate/accounts/me/statuses", headers=_h(alice)
-        )
+        await client.get("/api/v1/stargate/accounts/me/statuses", headers=_h(alice))
     ).status_code == 404
 
     created = await client.post(
@@ -73,9 +65,7 @@ async def test_status_lifecycle(
     assert patched.json()["label"] == "writing"
     assert patched.json()["type"] == 1
 
-    public = await client.get(
-        "/api/v1/stargate/accounts/alice/statuses"
-    )
+    public = await client.get("/api/v1/stargate/accounts/alice/statuses")
     assert public.json()["label"] == "writing"
 
     deleted = await client.delete(
@@ -83,9 +73,7 @@ async def test_status_lifecycle(
     )
     assert deleted.status_code == 200
     assert (
-        await client.get(
-            "/api/v1/stargate/accounts/me/statuses", headers=_h(alice)
-        )
+        await client.get("/api/v1/stargate/accounts/me/statuses", headers=_h(alice))
     ).status_code == 404
 
 
@@ -108,9 +96,7 @@ async def test_credits_and_punishment_reduction(
     assert created.status_code == 200, created.text
     assert created.json()["account_id"] == str(alice.id)
 
-    after = await client.get(
-        "/api/v1/stargate/accounts/me/credits", headers=_h(alice)
-    )
+    after = await client.get("/api/v1/stargate/accounts/me/credits", headers=_h(alice))
     assert after.json() == 95.0
     history = await client.get(
         "/api/v1/stargate/accounts/me/credits/history", headers=_h(alice)
@@ -184,9 +170,7 @@ async def test_affiliations_crud(
     assert spell["spell"] == "invite-x"
     assert spell["meta"]["max_usages"] == 3
 
-    listing = await client.get(
-        "/api/v1/stargate/affiliations", headers=_h(admin)
-    )
+    listing = await client.get("/api/v1/stargate/affiliations", headers=_h(admin))
     assert listing.headers["x-total"] == "1"
 
     detail = await client.get(
@@ -198,9 +182,7 @@ async def test_affiliations_crud(
         f"/api/v1/stargate/affiliations/{spell['id']}", headers=_h(admin)
     )
     assert (
-        await client.get(
-            "/api/v1/stargate/affiliations", headers=_h(admin)
-        )
+        await client.get("/api/v1/stargate/affiliations", headers=_h(admin))
     ).headers["x-total"] == "0"
 
 
@@ -218,14 +200,10 @@ async def test_nfc_tag_lifecycle(
     assert tag["uid"] == "04AABBCC"
     assert tag["label"] == "door"
 
-    listed = await client.get(
-        "/api/v1/stargate/nfc/tags", headers=_h(alice)
-    )
+    listed = await client.get("/api/v1/stargate/nfc/tags", headers=_h(alice))
     assert [row["id"] for row in listed.json()] == [tag["id"]]
 
-    scan = await client.get(
-        f"/api/v1/stargate/nfc/tags/{tag['id']}", headers=_h(alice)
-    )
+    scan = await client.get(f"/api/v1/stargate/nfc/tags/{tag['id']}", headers=_h(alice))
     assert scan.json()["is_claimed"] is True
     assert scan.json()["account"]["name"] == "alice"
 
@@ -233,9 +211,7 @@ async def test_nfc_tag_lifecycle(
         f"/api/v1/stargate/nfc/tags/{tag['id']}/lock", headers=_h(alice)
     )
     assert locked.status_code == 200
-    refreshed = await client.get(
-        "/api/v1/stargate/nfc/tags", headers=_h(alice)
-    )
+    refreshed = await client.get("/api/v1/stargate/nfc/tags", headers=_h(alice))
     assert refreshed.json()[0]["is_locked"] is True
 
     removed = await client.delete(
@@ -263,9 +239,7 @@ async def test_notable_and_fortune(
     client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
     alice = await _user(auth_db, "alice")
-    nxt = await client.get(
-        "/api/v1/stargate/notable/me/next", headers=_h(alice)
-    )
+    nxt = await client.get("/api/v1/stargate/notable/me/next", headers=_h(alice))
     assert nxt.status_code == 200
     body = nxt.json()
     assert body["local_name"]
@@ -280,9 +254,7 @@ async def test_notable_and_fortune(
     assert detail.json()["local_name"] == "圣诞节"
     assert detail.json()["occurrence_key"] == "cn|2026-12-25|christmas"
 
-    fortune = await client.get(
-        "/api/v1/stargate/fortune/random", headers=_h(alice)
-    )
+    fortune = await client.get("/api/v1/stargate/fortune/random", headers=_h(alice))
     assert fortune.json()[0]["language"] == "zh"
 
 
@@ -379,9 +351,7 @@ async def test_account_timeline_service_events(
     assert [item["event_type"] for item in body].count(1) == 1
 
     events = {
-        item["event"]["event_type"]: item["event"]
-        for item in body
-        if item.get("event")
+        item["event"]["event_type"]: item["event"] for item in body if item.get("event")
     }
     assert events["work.reviewed"]["payload"] == {
         "catalog_id": "steam:1",
@@ -392,7 +362,6 @@ async def test_account_timeline_service_events(
     assert events["work.reviewed"]["source"] == "pulsar"
     # 私有清单的状态更新不进入公开时间线。
     assert all(
-        (item.get("event") or {}).get("payload", {}).get("catalog_id")
-        != "steam:2"
+        (item.get("event") or {}).get("payload", {}).get("catalog_id") != "steam:2"
         for item in body
     )

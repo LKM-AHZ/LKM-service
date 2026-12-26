@@ -7,12 +7,12 @@ from typing import Any
 
 import pytest
 
+from app.err import BizError, CommonErr
 from app.modules.content import router as content_router
 from app.modules.content import service as content_service
 from app.modules.content.boards.errors import BoardErr
 from app.modules.content.schemas import ContentItemCreate
 from app.modules.rbac.permissions import Permission
-from app.err import BizError, CommonErr
 
 
 @pytest.mark.asyncio

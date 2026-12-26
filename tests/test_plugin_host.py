@@ -89,9 +89,7 @@ def test_duplicate_capability_provider_is_rejected() -> None:
 
 def test_self_dependency_is_rejected_as_config_error() -> None:
     """requires 自己 provides 的能力是自环：按「成环」报会掩盖真实原因（清单写错）。"""
-    plugins = host.PluginSet(
-        (_manifest("a", provides=("a.x",), requires=("a.x",)),)
-    )
+    plugins = host.PluginSet((_manifest("a", provides=("a.x",), requires=("a.x",)),))
     with pytest.raises(host.PluginError, match="依赖自身"):
         plugins.validate()
 

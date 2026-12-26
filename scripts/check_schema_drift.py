@@ -40,7 +40,12 @@ CHAINS: list[tuple[Path, str, str, str]] = [
 ]
 if AUTH_ROOT is not None:
     CHAINS.append(
-        (AUTH_ROOT / "alembic.auth.ini", "LKM_AUTH_DB_NAME", "lkm_drift_auth", "auth 库")
+        (
+            AUTH_ROOT / "alembic.auth.ini",
+            "LKM_AUTH_DB_NAME",
+            "lkm_drift_auth",
+            "auth 库",
+        )
     )
 
 #: 单次 alembic 调用的硬上界（秒）：基线迁移在冷库上约十秒量级，留足余量。

@@ -219,9 +219,7 @@ def test_ttl_is_clamped_to_upper_bound() -> None:
 async def test_mint_ticket_rejects_non_admin() -> None:
     """非 admin 铸票直接拒（本票据只用于换 bot 面板管理员会话）。"""
     with pytest.raises(ValueError):
-        mint_ticket(
-            sub=str(uuid.uuid4()), username="admin", account_level="normal"
-        )
+        mint_ticket(sub=str(uuid.uuid4()), username="admin", account_level="normal")
 
 
 async def test_mint_ticket_rejects_empty_subject() -> None:
@@ -240,7 +238,9 @@ async def test_internal_ticket_fail_closed_without_token(
     body = {"user_id": str(uuid.uuid4()), "account_level": "admin"}
     assert (await auth_front_client.post(_INTERNAL_PATH, json=body)).status_code == 401
     assert (
-        await auth_front_client.post(_INTERNAL_PATH, json=body, headers=_internal_headers("nope"))
+        await auth_front_client.post(
+            _INTERNAL_PATH, json=body, headers=_internal_headers("nope")
+        )
     ).status_code == 401
 
 

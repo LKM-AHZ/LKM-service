@@ -115,9 +115,7 @@ async def _verify_schema_ready() -> None:
     from app.config import settings
 
     if not settings.use_alembic:
-        raise RuntimeError(
-            "LKM_MIGRATE_ON_START=false requires LKM_USE_ALEMBIC=true"
-        )
+        raise RuntimeError("LKM_MIGRATE_ON_START=false requires LKM_USE_ALEMBIC=true")
     revision = await _schema_revision()
     head = _alembic_head()
     if revision is None or head is None or revision != head:

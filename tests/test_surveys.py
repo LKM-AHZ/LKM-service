@@ -181,9 +181,7 @@ async def test_answer_stats_and_feedback(
         },
     )
 
-    detail = await client.get(
-        f"/api/v1/sphere/surveys/{survey['id']}", headers=_h(bob)
-    )
+    detail = await client.get(f"/api/v1/sphere/surveys/{survey['id']}", headers=_h(bob))
     body = detail.json()
     assert body["user_answer"]["account"]["name"] == "bob"
     stats = body["stats"]
@@ -220,7 +218,11 @@ async def test_anonymous_feedback_hides_account(
     await client.post(
         f"/api/v1/sphere/surveys/{survey['id']}/answer",
         headers=_h(bob),
-        json={"answer": {survey["questions"][0]["id"]: survey["questions"][0]["options"][0]["id"]}},
+        json={
+            "answer": {
+                survey["questions"][0]["id"]: survey["questions"][0]["options"][0]["id"]
+            }
+        },
     )
 
     feedback = await client.get(
@@ -228,9 +230,7 @@ async def test_anonymous_feedback_hides_account(
     )
     assert feedback.json()[0]["account"] is None
 
-    detail = await client.get(
-        f"/api/v1/sphere/surveys/{survey['id']}", headers=_h(bob)
-    )
+    detail = await client.get(f"/api/v1/sphere/surveys/{survey['id']}", headers=_h(bob))
     assert detail.json()["user_answer"]["account"] is None
 
 

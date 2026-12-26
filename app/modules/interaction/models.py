@@ -139,9 +139,7 @@ class UserRelationship(UUIDPrimaryKeyMixin, Base):
     expires_at: Mapped[datetime.datetime | None] = mapped_column(
         UTCDateTime, nullable=True
     )
-    degrade_to_status: Mapped[int | None] = mapped_column(
-        SmallInteger, nullable=True
-    )
+    degrade_to_status: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )
@@ -161,19 +159,13 @@ class FriendRelationship(UUIDPrimaryKeyMixin, Base):
         UniqueConstraint(
             "account_id", "related_id", name="uq_friend_relationships_pair"
         ),
-        Index(
-            "ix_friend_relationships_account_status", "account_id", "status"
-        ),
-        Index(
-            "ix_friend_relationships_related_status", "related_id", "status"
-        ),
+        Index("ix_friend_relationships_account_status", "account_id", "status"),
+        Index("ix_friend_relationships_related_status", "related_id", "status"),
     )
 
     account_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     related_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
-    status: Mapped[int] = mapped_column(
-        SmallInteger, nullable=False, default=0
-    )
+    status: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
     alias: Mapped[str | None] = mapped_column(String(128), nullable=True)
     expires_at: Mapped[datetime.datetime | None] = mapped_column(
         UTCDateTime, nullable=True
@@ -211,9 +203,7 @@ class ContentSubscription(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     target_type: Mapped[str] = mapped_column(String(10), nullable=False)
     target_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    notify_level: Mapped[str] = mapped_column(
-        String(10), nullable=False, default="all"
-    )
+    notify_level: Mapped[str] = mapped_column(String(10), nullable=False, default="all")
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )
@@ -237,9 +227,7 @@ class PostWatch(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     content_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("content_items.id", ondelete="CASCADE"), nullable=False
     )
-    notify_level: Mapped[str] = mapped_column(
-        String(10), nullable=False, default="all"
-    )
+    notify_level: Mapped[str] = mapped_column(String(10), nullable=False, default="all")
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )

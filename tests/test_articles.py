@@ -2,13 +2,13 @@ import datetime
 import uuid
 from typing import Any
 
+from auth.security import create_access_token
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.content.articles.models import Article, ArticleCategory
 from app.modules.content.articles.service import list_articles_by_status
-from auth.security import create_access_token
 from tests.conftest import AuthUser, auth_user_uid
 
 

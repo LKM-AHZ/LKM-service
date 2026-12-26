@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.err import BizError
 from app.modules.columns.models import Column
-from app.modules.content.models import ContentItem
 from app.modules.content.models import Board, ContentItem
 from app.modules.exam.errors import ExamErr
 from app.modules.exam.models import Exam

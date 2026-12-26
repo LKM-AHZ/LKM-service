@@ -1,9 +1,10 @@
 """metrics_relay 聚合者用 Redis 租约选主，避免多副本重复计数。"""
 
-import app.metrics_relay as mod
 from unittest.mock import AsyncMock
 
 import pytest
+
+import app.metrics_relay as mod
 
 
 class _FakeRedis:
@@ -120,6 +121,9 @@ async def test_lost_lease_after_scan_does_not_modify_metrics(monkeypatch):
     monkeypatch.setattr(mod, "_parse_payload", lambda *_args: [])
     original = dict(mod._remote_totals)
     assert not await mod.collect_once(
-        Snapshots(), seed_only=True, lease_client=lease, lease_token="expired-owner",
+        Snapshots(),
+        seed_only=True,
+        lease_client=lease,
+        lease_token="expired-owner",
     )
     assert mod._remote_totals == original

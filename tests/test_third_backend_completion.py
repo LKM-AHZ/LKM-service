@@ -16,13 +16,13 @@ from app.modules.accounts import presence
 from app.modules.accounts import service as accounts
 from app.modules.accounts.models import AccountContact, AccountSocialCreditRecord
 from app.modules.accounts.schemas import ContactIn, StatusIn
+from app.modules.organizations.models import Organization, OrganizationMember
 from app.modules.points import engine
 from app.modules.points import service as points
 from app.modules.points.models import Achievement, PointsLedger
 from app.modules.posts import search
 from app.modules.posts import service as posts
 from app.modules.posts.models import Post, PostEmbedding, PostFeatured
-from app.modules.organizations.models import Organization, OrganizationMember
 from app.ports.accounts import account_profiles
 from tests.conftest import auth_user_uid
 
@@ -63,11 +63,7 @@ async def test_accounts_are_consistent_across_posts_and_me(db, auth_db, client):
     alice = await user(auth_db)
     await points.reward(db, alice.id, 1555, "earned", "test", "growth")
     db.add(AccountSocialCreditRecord(account_id=alice.id, delta=11, reason_type="test"))
-    db.add(
-        AccountContact(
-            account_id=alice.id, content="public@x.test", is_public=True
-        )
-    )
+    db.add(AccountContact(account_id=alice.id, content="public@x.test", is_public=True))
     row = await post(db, alice.id)
     wire = (await posts.serialize_posts(db, [row], alice.id, "http://site/"))[0][
         "author"

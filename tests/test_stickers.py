@@ -79,21 +79,15 @@ async def test_pack_and_sticker_crud(
     assert listing.headers["x-total"] == "1"
     assert listing.json()[0]["id"] == pack["id"]
 
-    filtered = await client.get(
-        "/api/v1/sphere/stickers", params={"org": "pub"}
-    )
+    filtered = await client.get("/api/v1/sphere/stickers", params={"org": "pub"})
     assert len(filtered.json()) == 1
-    searched = await client.get(
-        "/api/v1/sphere/stickers", params={"query": "cats"}
-    )
+    searched = await client.get("/api/v1/sphere/stickers", params={"query": "cats"})
     assert len(searched.json()) == 1
 
     detail = await client.get(f"/api/v1/sphere/stickers/{pack['id']}")
     assert [item["slug"] for item in detail.json()["stickers"]] == ["smile"]
 
-    content = await client.get(
-        f"/api/v1/sphere/stickers/{pack['id']}/content"
-    )
+    content = await client.get(f"/api/v1/sphere/stickers/{pack['id']}/content")
     assert [item["id"] for item in content.json()] == [sticker["id"]]
 
     updated = await client.patch(
@@ -117,9 +111,7 @@ async def test_pack_and_sticker_crud(
             ]
         },
     )
-    reordered = await client.get(
-        f"/api/v1/sphere/stickers/{pack['id']}/content"
-    )
+    reordered = await client.get(f"/api/v1/sphere/stickers/{pack['id']}/content")
     assert [item["slug"] for item in reordered.json()] == ["grin", "smile"]
 
     await client.patch(
@@ -137,9 +129,7 @@ async def test_pack_and_sticker_crud(
         headers=_h(alice),
     )
     assert deleted.status_code == 200
-    remaining = await client.get(
-        f"/api/v1/sphere/stickers/{pack['id']}/content"
-    )
+    remaining = await client.get(f"/api/v1/sphere/stickers/{pack['id']}/content")
     assert [item["slug"] for item in remaining.json()] == ["grin"]
 
 
@@ -187,13 +177,11 @@ async def test_lookup_by_prefix_and_open(
         follow_redirects=False,
     )
     assert opened.status_code == 302
-    assert f"api/v1/files/{sticker['image']['id']}/preview" in (
-        opened.headers["location"]
+    assert (
+        f"api/v1/files/{sticker['image']['id']}/preview" in (opened.headers["location"])
     )
 
-    found = await client.get(
-        "/api/v1/sphere/stickers/search", params={"query": "hap"}
-    )
+    found = await client.get("/api/v1/sphere/stickers/search", params={"query": "hap"})
     assert [item["slug"] for item in found.json()] == ["happy"]
 
     missing = await client.get("/api/v1/sphere/stickers/lookup/meow+nope")
@@ -237,9 +225,7 @@ async def test_ownership_flow(
         headers=_h(bob),
         json={"items": [{"id": acquired.json()["id"], "order": 5}]},
     )
-    mine_after = await client.get(
-        "/api/v1/sphere/stickers/me", headers=_h(bob)
-    )
+    mine_after = await client.get("/api/v1/sphere/stickers/me", headers=_h(bob))
     assert mine_after.json()[0]["order"] == 5
 
     released = await client.delete(

@@ -161,8 +161,6 @@ def test_extended_fields_are_parsed(tmp_path: Path) -> None:
 
 def test_invalid_graphql_version_is_rejected(tmp_path: Path) -> None:
     """版本名会进端点路径，只允许 v<数字>（排除 ``../`` 之类的路径注入面）。"""
-    path = _write(
-        tmp_path, "alpha", 'name = "alpha"\ngraphql_versions = ["2"]\n'
-    )
+    path = _write(tmp_path, "alpha", 'name = "alpha"\ngraphql_versions = ["2"]\n')
     with pytest.raises(ManifestError, match="v<数字>"):
         load_manifest(path)

@@ -42,9 +42,7 @@ _fake.seed_instance(20260101)
 
 
 def _body(title: str) -> str:
-    paragraphs = "\n\n".join(
-        _fake.paragraph(nb_sentences=3) for _ in range(2)
-    )
+    paragraphs = "\n\n".join(_fake.paragraph(nb_sentences=3) for _ in range(2))
     return (
         f"# {title}\n\n"
         "这是一条由 seed 脚本生成的示例内容，用于界面联调。\n\n"

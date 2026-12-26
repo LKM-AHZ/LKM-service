@@ -48,6 +48,7 @@ async def _seed_normal(db: DB) -> None:
     await _seed_perm(db, "normal:member", "notification.read")
     await _seed_perm(db, "normal:member", "notification.manage")
 
+
 async def test_anonymous_rejected(client: Client, auth_seam_realm: None) -> None:
     r = await client.get("/api/v1/notification/me")
 

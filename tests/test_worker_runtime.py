@@ -28,7 +28,9 @@ def signals(monkeypatch):
 
 @pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGINT])
 def test_worker_signal_waits_for_subscribers_before_dependency_cleanup(
-    monkeypatch, signals, signum,
+    monkeypatch,
+    signals,
+    signum,
 ):
     events = []
 
@@ -71,7 +73,9 @@ def test_outbox_finishes_current_claim_before_releasing_lease(monkeypatch, signa
     monkeypatch.setattr(settings, "message_bus", "rabbitmq")
     monkeypatch.setattr(settings, "rabbitmq_url", "amqp://test:secret@localhost/")
     monkeypatch.setattr(
-        outbox_relay.redis_client, "get_redis", AsyncMock(return_value=redis),
+        outbox_relay.redis_client,
+        "get_redis",
+        AsyncMock(return_value=redis),
     )
     monkeypatch.setattr(outbox_relay, "_acquire_lease", AsyncMock(return_value="owned"))
     monkeypatch.setattr(outbox_relay, "_renew_lease", AsyncMock(return_value=True))
@@ -81,7 +85,8 @@ def test_outbox_finishes_current_claim_before_releasing_lease(monkeypatch, signa
         signals[signal.SIGTERM](signal.SIGTERM, None)
         # The accepted publish is shielded, while new claims are disabled.
         async with asyncio.timeout(1):
-            while can_publish():
+            # 等待外部停止标志翻转；没有可等待的 Event，只能让出事件循环
+            while can_publish():  # noqa: ASYNC110
                 await asyncio.sleep(0)
         events.append("claim-settled")
         return 1
@@ -111,11 +116,14 @@ async def test_one_failed_shutdown_step_does_not_skip_other_resources(monkeypatc
             events.append(name)
             if fail:
                 raise RuntimeError("close failed")
+
         return close
 
     monkeypatch.setattr(runtime.lifecycle, "run_shutdown", step("plugins"))
     monkeypatch.setattr(
-        runtime.metrics_relay, "stop_publisher", step("metrics", fail=True),
+        runtime.metrics_relay,
+        "stop_publisher",
+        step("metrics", fail=True),
     )
     monkeypatch.setattr(runtime.bus_runtime, "shutdown", step("messaging"))
     monkeypatch.setattr(runtime.clickhouse, "close", step("clickhouse"))
@@ -124,5 +132,11 @@ async def test_one_failed_shutdown_step_does_not_skip_other_resources(monkeypatc
     monkeypatch.setattr(runtime, "shutdown_tracing", lambda: events.append("tracing"))
     await runtime._cleanup()
     assert events == [
-        "plugins", "metrics", "messaging", "clickhouse", "redis", "database", "tracing",
+        "plugins",
+        "metrics",
+        "messaging",
+        "clickhouse",
+        "redis",
+        "database",
+        "tracing",
     ]

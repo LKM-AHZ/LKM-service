@@ -24,7 +24,11 @@ async def main() -> None:
                 select(LibraryFile)
                 .where(
                     LibraryFile.status != FileStatus.DELETED,
-                    or_(LibraryFile.mime_type.like("image/%"), LibraryFile.mime_type.like("video/%"), LibraryFile.mime_type.like("audio/%")),
+                    or_(
+                        LibraryFile.mime_type.like("image/%"),
+                        LibraryFile.mime_type.like("video/%"),
+                        LibraryFile.mime_type.like("audio/%"),
+                    ),
                 )
                 .order_by(LibraryFile.id)
                 .limit(100)

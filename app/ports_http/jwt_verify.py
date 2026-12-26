@@ -198,9 +198,7 @@ async def refresh_public_key_from_jwks() -> bool:
     if not isinstance(keys, list) or not keys:
         return False
 
-    jwk = next(
-        (k for k in keys if isinstance(k, dict) and k.get("kty") == "RSA"), None
-    )
+    jwk = next((k for k in keys if isinstance(k, dict) and k.get("kty") == "RSA"), None)
     if jwk is None:
         return False
 

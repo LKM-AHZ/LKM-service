@@ -48,9 +48,7 @@ async def test_now_playing_lifecycle(
     )
     assert renewed.json()["id"] == created.json()["id"]
     assert (
-        await client.get(
-            "/api/v1/pulsar/users/alice/now-playing", headers=_h(alice)
-        )
+        await client.get("/api/v1/pulsar/users/alice/now-playing", headers=_h(alice))
     ).json()[0]["title"] == "Dark Souls"
 
     ended = await client.post(
@@ -60,9 +58,7 @@ async def test_now_playing_lifecycle(
     )
     assert ended.status_code == 200
     assert (
-        await client.get(
-            "/api/v1/pulsar/users/alice/now-playing", headers=_h(alice)
-        )
+        await client.get("/api/v1/pulsar/users/alice/now-playing", headers=_h(alice))
     ).json() == []
 
 
@@ -94,15 +90,11 @@ async def test_scrobbles_stats_and_history(
     )
     assert posted.status_code == 200, posted.text
 
-    history = await client.get(
-        "/api/v1/pulsar/users/alice/history", headers=_h(alice)
-    )
+    history = await client.get("/api/v1/pulsar/users/alice/history", headers=_h(alice))
     assert {row["title"] for row in history.json()} == {"Song A", "Movie B"}
     assert len(history.json()) == 2
 
-    stats = await client.get(
-        "/api/v1/pulsar/users/alice/stats", headers=_h(alice)
-    )
+    stats = await client.get("/api/v1/pulsar/users/alice/stats", headers=_h(alice))
     body = stats.json()
     assert body["total_scrobbles"] == 2
     assert body["total_seconds"] == 3720
@@ -123,9 +115,7 @@ async def test_collections_and_items(
     assert created.status_code == 200, created.text
     collection_id = created.json()["id"]
 
-    listed = await client.get(
-        "/api/v1/pulsar/collections", headers=_h(alice)
-    )
+    listed = await client.get("/api/v1/pulsar/collections", headers=_h(alice))
     assert listed.json()[0]["items"] == []
 
     added = await client.post(
@@ -268,9 +258,7 @@ async def test_bangumi_defaults_and_patch(
     client: Client, auth_db: AsyncSession, auth_seam_realm: None
 ) -> None:
     alice = await _user(auth_db, "alice")
-    default = await client.get(
-        "/api/v1/pulsar/bangumi/connection", headers=_h(alice)
-    )
+    default = await client.get("/api/v1/pulsar/bangumi/connection", headers=_h(alice))
     assert default.json()["configured"] is False
     assert default.json()["sync_enabled"] is True
 
@@ -282,9 +270,7 @@ async def test_bangumi_defaults_and_patch(
     assert patched.json()["sync_enabled"] is False
     assert patched.json()["conflict_policy"] == "local"
 
-    synced = await client.post(
-        "/api/v1/pulsar/bangumi/sync", headers=_h(alice)
-    )
+    synced = await client.post("/api/v1/pulsar/bangumi/sync", headers=_h(alice))
     assert synced.json() == {
         "pulled": 0,
         "pushed": 0,
@@ -345,17 +331,13 @@ async def test_catalog_item_detail(
     db.add(item)
     await db.flush()
 
-    by_id = await client.get(
-        f"/api/v1/pulsar/catalog/{item.id}", headers=_h(alice)
-    )
+    by_id = await client.get(f"/api/v1/pulsar/catalog/{item.id}", headers=_h(alice))
     assert by_id.status_code == 200, by_id.text
     assert by_id.json()["title"] == "Dune: Part Two"
     assert by_id.json()["duration_seconds"] == 166
 
     # 外部标识（provider_key / slug）也能定位同一条目。
-    by_key = await client.get(
-        "/api/v1/pulsar/catalog/693134", headers=_h(alice)
-    )
+    by_key = await client.get("/api/v1/pulsar/catalog/693134", headers=_h(alice))
     assert by_key.json()["id"] == str(item.id)
     by_slug = await client.get(
         "/api/v1/pulsar/catalog/dune-part-two", headers=_h(alice)
@@ -417,9 +399,7 @@ async def test_reviews_list_stats_and_friends_filter(
     assert len(rest.json()) == 1
 
     # 好友过滤：只回好友的评价，不含自己/陌生人。
-    await friends_service.update_status(
-        db, alice.id, bob.id, FRIEND_STATUS_FRIEND
-    )
+    await friends_service.update_status(db, alice.id, bob.id, FRIEND_STATUS_FRIEND)
     friends_only = await client.get(
         "/api/v1/pulsar/reviews",
         params={"catalog_id": catalog_id, "friends_only": "true"},

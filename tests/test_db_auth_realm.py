@@ -4,10 +4,10 @@
 （主库 + auth 独立库 schema-per-test）。
 """
 
+from auth.db.base import AuthBase, auth_metadata
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.db.base import AuthBase, auth_metadata
 from app.config import settings
 from app.db.base import Base
 

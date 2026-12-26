@@ -90,13 +90,9 @@ class E2eeGroup(UUIDPrimaryKeyMixin, Base):
 
     group_id: Mapped[str] = mapped_column(String(200), nullable=False)
     chat_room_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    bootstrap_device_id: Mapped[str | None] = mapped_column(
-        String(128), nullable=True
-    )
+    bootstrap_device_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     epoch: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    state_version: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=1
-    )
+    state_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     group_info: Mapped[str | None] = mapped_column(Text, nullable=True)
     ratchet_tree: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
@@ -137,19 +133,13 @@ class E2eeEnvelope(UUIDPrimaryKeyMixin, Base):
     )
 
     group_id: Mapped[str] = mapped_column(String(200), nullable=False)
-    recipient_account_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, nullable=False
-    )
-    recipient_device_id: Mapped[str] = mapped_column(
-        String(128), nullable=False
-    )
+    recipient_account_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    recipient_device_id: Mapped[str] = mapped_column(String(128), nullable=False)
     type: Mapped[int] = mapped_column(Integer, nullable=False)
     ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
     header: Mapped[str | None] = mapped_column(Text, nullable=True)
     meta: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
-    client_message_id: Mapped[str | None] = mapped_column(
-        String(128), nullable=True
-    )
+    client_message_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     acked_at: Mapped[datetime.datetime | None] = mapped_column(
         UTCDateTime, nullable=True
     )

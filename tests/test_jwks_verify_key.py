@@ -139,7 +139,9 @@ class TestVerificationStatus:
     def should_not_raise_on_broken_config(self, monkeypatch) -> None:
         """配置成「有钥但内容为空」时 ``_pem`` 会抛——状态判定必须吞掉，探针不能 500。"""
         monkeypatch.setattr(auth_settings, "jwt_public_key", SecretStr(""))
-        monkeypatch.setattr(auth_settings, "jwt_public_key_file", "/nonexistent/key.pem")
+        monkeypatch.setattr(
+            auth_settings, "jwt_public_key_file", "/nonexistent/key.pem"
+        )
         assert jk.verification_status() == "unavailable"
 
 

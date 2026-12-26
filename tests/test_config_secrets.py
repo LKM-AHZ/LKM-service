@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from app.config import Settings
@@ -15,8 +17,8 @@ _SECRETS = {
 }
 
 
-def _mk(**over: object) -> Settings:
-    return Settings(_env_file=None, **{**_SECRETS, **over})  # type: ignore[arg-type]
+def _mk(**over: Any) -> Settings:
+    return Settings(_env_file=None, **{**_SECRETS, **over})
 
 
 def test_production_base_ok_without_conditional_fields() -> None:

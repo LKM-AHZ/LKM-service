@@ -156,7 +156,9 @@ def main() -> int:
     ] = []  # 门禁自身故障（读不了文件/语法错/扫描根缺失/allowlist 失效）
     scanned: set[str] = set()
     if AUTH_ROOT is None:
-        scan_errors.append("LKM-auth 源码树不存在（需并排检出 ../LKM-auth 或 ./LKM-auth）")
+        scan_errors.append(
+            "LKM-auth 源码树不存在（需并排检出 ../LKM-auth 或 ./LKM-auth）"
+        )
     for base, scan_root in SCAN_ROOTS:
         if not scan_root.is_dir():
             scan_errors.append(f"扫描根不存在或不是目录：{scan_root}")

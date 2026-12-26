@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.err import BizError
 from app.modules.comment.models import ContentComment
 from app.modules.content.models import (
     Board,
@@ -37,7 +38,6 @@ from app.modules.notification.service import (
     unread_count,
 )
 from app.modules.qa.models import QAAnswer, QAQuestion
-from app.err import BizError
 from tests.conftest import auth_user_uid
 
 # 聚合目标 id（Notification.target_id 为 uuid 列）；同一测试内多次复用同一值。

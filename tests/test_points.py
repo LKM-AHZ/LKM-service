@@ -14,6 +14,8 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
 )
 
+from app.db.base import Base
+from app.err import BizError
 from app.modules.points.errors import PointsErr
 from app.modules.points.service import (
     get_balance,
@@ -23,8 +25,6 @@ from app.modules.points.service import (
     spend,
     transfer,
 )
-from app.db.base import Base
-from app.err import BizError
 from tests.conftest import auth_user_uid
 
 

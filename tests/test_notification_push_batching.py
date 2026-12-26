@@ -28,7 +28,9 @@ async def _device(
     return row
 
 
-async def test_push_many_groups_by_platform(db: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_push_many_groups_by_platform(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
     user = uuid.uuid4()
     other = uuid.uuid4()
     android = await _device(db, user, "tok-android", "android")
@@ -81,7 +83,13 @@ async def test_push_many_groups_by_platform(db: AsyncSession, monkeypatch: pytes
     assert dispatched == {android.id, web.id, ios.id, huawei.id}
     # A token the provider reports dead is dropped, by primary key only.
     alive = set((await db.scalars(select(NotificationToken.token))).all())
-    assert alive == {"tok-android", "tok-ios", "tok-huawei", "tok-unknown", "tok-foreign"}
+    assert alive == {
+        "tok-android",
+        "tok-ios",
+        "tok-huawei",
+        "tok-unknown",
+        "tok-foreign",
+    }
 
 
 async def test_push_many_does_not_delete_a_foreign_row_sharing_a_dead_token(
@@ -98,14 +106,18 @@ async def test_push_many_does_not_delete_a_foreign_row_sharing_a_dead_token(
 
     monkeypatch.setattr(push_service, "send_fcm", fake_fcm)
     monkeypatch.setattr(push_service, "send_apns", lambda *a, **k: asyncio.sleep(0, []))
-    monkeypatch.setattr(push_service, "send_notification", lambda *a, **k: asyncio.sleep(0))
+    monkeypatch.setattr(
+        push_service, "send_notification", lambda *a, **k: asyncio.sleep(0)
+    )
 
     await push_service.send_chat_push_many(db, [(user, mine.id)], {"room_id": "grp"})
     remaining = set((await db.scalars(select(NotificationToken.id))).all())
     assert remaining == {theirs.id}
 
 
-async def test_push_many_raises_provider_failure(db: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_push_many_raises_provider_failure(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
     user = uuid.uuid4()
     device = await _device(db, user, "tok", "android")
     await db.commit()
@@ -115,7 +127,9 @@ async def test_push_many_raises_provider_failure(db: AsyncSession, monkeypatch: 
 
     monkeypatch.setattr(push_service, "send_fcm", boom)
     with pytest.raises(RuntimeError, match="status=500"):
-        await push_service.send_chat_push_many(db, [(user, device.id)], {"room_id": "grp"})
+        await push_service.send_chat_push_many(
+            db, [(user, device.id)], {"room_id": "grp"}
+        )
 
 
 async def test_push_many_with_no_devices_touches_nothing(
@@ -143,9 +157,15 @@ class _Response:
 
 def _fcm_credentials(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     key = tmp_path / "fcm.json"
-    key.write_text(json.dumps({
-        "client_email": "svc@example.test", "private_key": "fake", "project_id": "project",
-    }))
+    key.write_text(
+        json.dumps(
+            {
+                "client_email": "svc@example.test",
+                "private_key": "fake",
+                "project_id": "project",
+            }
+        )
+    )
     monkeypatch.setattr(fcm.settings, "fcm_service_account_file", str(key))
     monkeypatch.setattr(fcm.jwt, "encode", lambda *args, **kwargs: "signed-assertion")
 
@@ -178,7 +198,9 @@ async def test_fcm_sends_overlap_and_collects_every_dead_token(
             in_flight -= 1
             token = kwargs["json"]["message"]["token"]
             if token in {"tok-1", "tok-9"}:
-                return _Response(404, {"error": {"details": [{"errorCode": "UNREGISTERED"}]}})
+                return _Response(
+                    404, {"error": {"details": [{"errorCode": "UNREGISTERED"}]}}
+                )
             return _Response(200, {})
 
     monkeypatch.setattr(fcm.httpx, "AsyncClient", Client)
@@ -227,8 +249,10 @@ async def test_apns_sends_overlap_and_collects_every_dead_token(
     path = tmp_path / "apns.p8"
     path.write_text("fake-key")
     for key, value in {
-        "apns_private_key_file": str(path), "apns_key_id": "kid",
-        "apns_team_id": "team", "apns_bundle_id": "org.example.app",
+        "apns_private_key_file": str(path),
+        "apns_key_id": "kid",
+        "apns_team_id": "team",
+        "apns_bundle_id": "org.example.app",
     }.items():
         monkeypatch.setattr(apns.settings, key, value)
     monkeypatch.setattr(apns.jwt, "encode", lambda *args, **kwargs: "signed")
@@ -268,8 +292,10 @@ async def test_apns_failure_is_reported_in_token_order_not_race_order(
     path = tmp_path / "apns.p8"
     path.write_text("fake-key")
     for key, value in {
-        "apns_private_key_file": str(path), "apns_key_id": "kid",
-        "apns_team_id": "team", "apns_bundle_id": "org.example.app",
+        "apns_private_key_file": str(path),
+        "apns_key_id": "kid",
+        "apns_team_id": "team",
+        "apns_bundle_id": "org.example.app",
     }.items():
         monkeypatch.setattr(apns.settings, key, value)
     monkeypatch.setattr(apns.jwt, "encode", lambda *args, **kwargs: "signed")

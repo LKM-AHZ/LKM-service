@@ -260,7 +260,9 @@ def test_duplicate_resource_across_manifests_is_rejected() -> None:
     with pytest.raises(ManifestError, match="同时由"):
         spec._check_unique_resources(
             (
-                ModuleSpec(name="alpha", module_path="alpha", models=("shared.models",)),
+                ModuleSpec(
+                    name="alpha", module_path="alpha", models=("shared.models",)
+                ),
                 ModuleSpec(name="beta", module_path="beta", models=("shared.models",)),
             )
         )
@@ -411,7 +413,5 @@ def test_registry_middlewares_collects_from_all_specs(
             SimpleNamespace(name="b"),
         ),
     )
-    monkeypatch.setattr(
-        registry, "MODULE_PATHS", {"a": "fake_mw_a", "b": "fake_mw_b"}
-    )
+    monkeypatch.setattr(registry, "MODULE_PATHS", {"a": "fake_mw_a", "b": "fake_mw_b"})
     assert registry.middlewares() == [_First, _Second]

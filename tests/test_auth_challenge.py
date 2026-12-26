@@ -173,9 +173,7 @@ class TestChallengeLifecycle:
         )
 
         assert await issue_login_code(auth_db, challenge) is None
-        assert [f["kind"] for f in state_payload(challenge)["factors"]] == [
-            FACTOR_CODE
-        ]
+        assert [f["kind"] for f in state_payload(challenge)["factors"]] == [FACTOR_CODE]
 
 
 class TestChallengeGuards:
@@ -192,13 +190,9 @@ class TestChallengeGuards:
             await load_challenge(auth_db, uuid.uuid4(), "device-a")
 
         # 同码：区分开就是「这个 id 是真的，只是设备不对」的探测面。
-        assert _errcode(mismatch) == _errcode(missing) == (
-            AuthErr.CHALLENGE_NOT_FOUND
-        )
+        assert _errcode(mismatch) == _errcode(missing) == (AuthErr.CHALLENGE_NOT_FOUND)
 
-    async def test_expired_challenge_is_rejected(
-        self, auth_db: AsyncSession
-    ) -> None:
+    async def test_expired_challenge_is_rejected(self, auth_db: AsyncSession) -> None:
         challenge = await create_challenge(
             auth_db, account="alma", device_id="device-a"
         )
@@ -209,9 +203,7 @@ class TestChallengeGuards:
             await load_challenge(auth_db, challenge.id, "device-a")
         assert _errcode(exc) == AuthErr.CHALLENGE_EXPIRED
 
-    async def test_out_of_order_factor_is_rejected(
-        self, auth_db: AsyncSession
-    ) -> None:
+    async def test_out_of_order_factor_is_rejected(self, auth_db: AsyncSession) -> None:
         await _mk_user(auth_db)
         challenge = await create_challenge(
             auth_db, account="alma", device_id="device-a"
@@ -278,9 +270,7 @@ class TestSecondFactor:
         await auth_db.refresh(challenge)
         assert challenge.consumed is True
 
-    async def test_totp_step_rejects_a_bad_code(
-        self, auth_db: AsyncSession
-    ) -> None:
+    async def test_totp_step_rejects_a_bad_code(self, auth_db: AsyncSession) -> None:
         user = await _mk_user(auth_db)
         await _enable_totp(auth_db, user)
         challenge = await create_challenge(

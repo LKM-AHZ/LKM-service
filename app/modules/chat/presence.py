@@ -46,9 +46,7 @@ async def _presence_many(uids: list[str]) -> dict[str, dict[str, Any]]:
     ordered = list(dict.fromkeys(uids))
     if not ordered:
         return {}
-    replies = await batch(
-        [{"presence": {"channel": f"user:{uid}"}} for uid in ordered]
-    )
+    replies = await batch([{"presence": {"channel": f"user:{uid}"}} for uid in ordered])
     result: dict[str, dict[str, Any]] = {}
     for uid, reply in zip(ordered, replies, strict=False):
         method_reply = reply.get("presence") if isinstance(reply, dict) else None

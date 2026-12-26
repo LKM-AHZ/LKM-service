@@ -10,12 +10,6 @@ from __future__ import annotations
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from app.modules.blog.errors import BlogErr
-from app.modules.content.boards.errors import BoardErr
-from app.modules.content.errors import ContentErr
-from app.modules.interaction.errors import FollowErr, InteractionErr
-from app.modules.notification.errors import NotificationErr
-from app.modules.projects.errors import ProjectErr
 from app.db.session import (
     _is_unique_violation,
     _unique_constraint_name,
@@ -33,6 +27,12 @@ from app.err import (
     err_info,
     resp_json,
 )
+from app.modules.blog.errors import BlogErr
+from app.modules.content.boards.errors import BoardErr
+from app.modules.content.errors import ContentErr
+from app.modules.interaction.errors import FollowErr, InteractionErr
+from app.modules.notification.errors import NotificationErr
+from app.modules.projects.errors import ProjectErr
 
 
 class _AsyncpgUniqueViolation(Exception):
@@ -160,7 +160,9 @@ class TestUniqueViolationErrcode:
         assert unique_violation_errcode(exc) == ProjectErr.DUPLICATE_APPLICATION
 
     def should_map_blog_slug(self) -> None:
-        exc = _ie(_SqlalchemyAsyncpgWrapper(_AsyncpgUniqueViolation("uq_blog_series_slug")))
+        exc = _ie(
+            _SqlalchemyAsyncpgWrapper(_AsyncpgUniqueViolation("uq_blog_series_slug"))
+        )
         assert unique_violation_errcode(exc) == BlogErr.SLUG_TAKEN
 
     def should_fall_back_to_neutral_conflict(self) -> None:

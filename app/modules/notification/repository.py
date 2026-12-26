@@ -110,10 +110,16 @@ class NotificationTokenRepository(AsyncRepository[NotificationToken]):
 
     async def claim_token(self, user_id: uuid.UUID, token: str) -> None:
         """A provider token can only deliver to its currently signed-in owner."""
-        await self.db.execute(select(func.pg_advisory_xact_lock(
-            func.hashtextextended(f"push-token:{token}", 0))))
-        await self.hard_delete_where(NotificationToken.token == token,
-            NotificationToken.user_id != user_id)
+        await self.db.execute(
+            select(
+                func.pg_advisory_xact_lock(
+                    func.hashtextextended(f"push-token:{token}", 0)
+                )
+            )
+        )
+        await self.hard_delete_where(
+            NotificationToken.token == token, NotificationToken.user_id != user_id
+        )
 
     async def upsert(
         self,

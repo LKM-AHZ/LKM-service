@@ -167,8 +167,11 @@ async def create_series(
     if await repo.get_by_slug(slug):
         raise BizError(BlogErr.SLUG_TAKEN)
     series = await repo.create(
-        owner_id=user_id, title=info.title, description=info.description,
-        cover_url=info.cover_url, slug=slug,
+        owner_id=user_id,
+        title=info.title,
+        description=info.description,
+        cover_url=info.cover_url,
+        slug=slug,
     )
     return _series_to_info(series)
 
@@ -369,16 +372,24 @@ async def delete_comment(
 
 
 def _filepath(value: str) -> str:
-    if (not value or len(value) > 500 or value.startswith("/")
-            or "\\" in value or any(ord(c) < 32 for c in value)
-            or any(part in {"", ".", ".."} for part in value.split("/"))):
+    if (
+        not value
+        or len(value) > 500
+        or value.startswith("/")
+        or "\\" in value
+        or any(ord(c) < 32 for c in value)
+        or any(part in {"", ".", ".."} for part in value.split("/"))
+    ):
         raise BizError(CommonErr.INVALID_INPUT, "Invalid blog file path")
     return value
 
 
 async def _lock_series(
-    db: DbSession, series_id: uuid.UUID, user_id: uuid.UUID,
-    *, as_admin: bool = False,
+    db: DbSession,
+    series_id: uuid.UUID,
+    user_id: uuid.UUID,
+    *,
+    as_admin: bool = False,
 ) -> BlogSeries:
     series = await BlogSeriesRepository(db).lock(series_id)
     if series is None:
@@ -389,8 +400,12 @@ async def _lock_series(
 
 
 def _file_info(row: BlogContent) -> BlogFileInfo:
-    return BlogFileInfo(filepath=row.path, content=row.content,
-                        version=row.version, updated_at=row.updated_at)
+    return BlogFileInfo(
+        filepath=row.path,
+        content=row.content,
+        version=row.version,
+        updated_at=row.updated_at,
+    )
 
 
 async def get_file_content(
@@ -412,9 +427,15 @@ async def get_owned_file(
 
 
 async def _save_content(
-    db: DbSession, series: BlogSeries, user_id: uuid.UUID, filepath: str,
-    content: str, message: str | None, base_version: int,
-    *, force_revision: bool = False,
+    db: DbSession,
+    series: BlogSeries,
+    user_id: uuid.UUID,
+    filepath: str,
+    content: str,
+    message: str | None,
+    base_version: int,
+    *,
+    force_revision: bool = False,
 ) -> BlogFileInfo:
     filepath = _filepath(filepath)
     if len(content.encode("utf-8")) > 2 * 1024 * 1024:
@@ -428,38 +449,56 @@ async def _save_content(
         raise BizError(BlogErr.VERSION_CONFLICT)
     digest = _sha3(content)
     if row is None:
-        row = BlogContent(series_id=series.id, path=filepath, content=content,
-                          sha3=digest, version=1)
+        row = BlogContent(
+            series_id=series.id, path=filepath, content=content, sha3=digest, version=1
+        )
         db.add(row)
         await db.flush()
     else:
         # Existing PG data has only its current revision; never invent lost history.
         if await db.get(BlogContentRevision, (row.id, row.version)) is None:
-            db.add(BlogContentRevision(
-                content_id=row.id, version=row.version, content=row.content,
-                sha3=row.sha3, author_id=None, message="PostgreSQL baseline",
-                created_at=row.updated_at,
-            ))
+            db.add(
+                BlogContentRevision(
+                    content_id=row.id,
+                    version=row.version,
+                    content=row.content,
+                    sha3=row.sha3,
+                    author_id=None,
+                    message="PostgreSQL baseline",
+                    created_at=row.updated_at,
+                )
+            )
             await db.flush()
         if row.content == content and not force_revision:
             return _file_info(row)
         row.content, row.sha3 = content, digest
         row.version += 1
         row.updated_at = now_iso()
-    db.add(BlogContentRevision(
-        content_id=row.id, version=row.version, content=row.content,
-        sha3=row.sha3, author_id=user_id, message=message,
-        created_at=row.updated_at,
-    ))
+    db.add(
+        BlogContentRevision(
+            content_id=row.id,
+            version=row.version,
+            content=row.content,
+            sha3=row.sha3,
+            author_id=user_id,
+            message=message,
+            created_at=row.updated_at,
+        )
+    )
     series.updated_at = row.updated_at
     await db.flush()
     return _file_info(row)
 
 
 async def write_series_file(
-    db: DbSession, series_id: uuid.UUID, user_id: uuid.UUID,
-    filepath: str, content: str, message: str | None = None,
-    *, base_version: int,
+    db: DbSession,
+    series_id: uuid.UUID,
+    user_id: uuid.UUID,
+    filepath: str,
+    content: str,
+    message: str | None = None,
+    *,
+    base_version: int,
 ) -> BlogFileInfo:
     series = await _lock_series(db, series_id, user_id)
     return await _save_content(
@@ -468,8 +507,13 @@ async def write_series_file(
 
 
 async def list_file_revisions(
-    db: DbSession, series_id: uuid.UUID, user_id: uuid.UUID, filepath: str,
-    *, before: int | None = None, limit: int = 20,
+    db: DbSession,
+    series_id: uuid.UUID,
+    user_id: uuid.UUID,
+    filepath: str,
+    *,
+    before: int | None = None,
+    limit: int = 20,
 ) -> list[BlogRevisionInfo]:
     await _lock_series(db, series_id, user_id)
     row = await _get_content_row(db, series_id, _filepath(filepath))
@@ -480,8 +524,11 @@ async def list_file_revisions(
 
 
 async def get_file_revision(
-    db: DbSession, series_id: uuid.UUID, user_id: uuid.UUID,
-    filepath: str, version: int,
+    db: DbSession,
+    series_id: uuid.UUID,
+    user_id: uuid.UUID,
+    filepath: str,
+    version: int,
 ) -> BlogRevisionDetail:
     await _lock_series(db, series_id, user_id)
     row = await _get_content_row(db, series_id, _filepath(filepath))
@@ -492,14 +539,24 @@ async def get_file_revision(
 
 
 async def restore_file_revision(
-    db: DbSession, series_id: uuid.UUID, user_id: uuid.UUID,
-    filepath: str, version: int, base_version: int,
+    db: DbSession,
+    series_id: uuid.UUID,
+    user_id: uuid.UUID,
+    filepath: str,
+    version: int,
+    base_version: int,
 ) -> BlogFileInfo:
     series = await _lock_series(db, series_id, user_id)
     revision = await get_file_revision(db, series_id, user_id, filepath, version)
     return await _save_content(
-        db, series, user_id, filepath, revision.content,
-        f"Restore revision {version}", base_version, force_revision=True,
+        db,
+        series,
+        user_id,
+        filepath,
+        revision.content,
+        f"Restore revision {version}",
+        base_version,
+        force_revision=True,
     )
 
 
@@ -520,7 +577,8 @@ async def publish_series_file(
     user_id: uuid.UUID,
     filepath: str,
     override: dict[str, Any] | None = None,
-    *, base_version: int,
+    *,
+    base_version: int,
 ) -> uuid.UUID:
     """把 series 指定 MDX 读出来、解析 frontmatter、落库为 content_items（blog_post，幂等更新）。
 

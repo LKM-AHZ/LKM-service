@@ -2,10 +2,14 @@ import uuid
 from typing import Any
 
 import pytest
+from auth.schemas import ProfileUpdate
+from auth.security import create_access_token, hashpwd
+from auth.service import update_profile
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError, CommonErr
 from app.modules.blog.errors import BlogErr
 from app.modules.blog.models import BlogSeriesStatus
 from app.modules.blog.schemas import (
@@ -27,10 +31,6 @@ from app.modules.blog.service import (
     update_series,
     write_series_file,
 )
-from auth.schemas import ProfileUpdate
-from auth.security import create_access_token, hashpwd
-from auth.service import update_profile
-from app.err import BizError, CommonErr
 
 
 @pytest.fixture
@@ -87,9 +87,7 @@ async def _series(
     return await create_series(
         db,
         user_id,
-        BlogSeriesCreate(
-            title="My Blog", description="A test blog series", slug=slug
-        ),
+        BlogSeriesCreate(title="My Blog", description="A test blog series", slug=slug),
     )
 
 
@@ -121,9 +119,7 @@ class TestBlogSeries:
         assert series.star_count == 0
         assert not series.is_starred
 
-    async def should_reject_duplicate_slug(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_reject_duplicate_slug(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         await _series(db, user_id=user_id, slug="taken")
 
@@ -140,9 +136,7 @@ class TestBlogSeries:
         items = await list_series(db)
         assert items.total == 2
 
-    async def should_list_series_with_star_info(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_list_series_with_star_info(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
@@ -168,14 +162,16 @@ class TestBlogSeries:
         assert detail.id == series.id
         assert detail.file_tree is None  # empty series
 
-    async def should_get_series_with_file_tree(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_get_series_with_file_tree(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
-        await write_series_file(db, series.id, user_id, "README.md", "# Hello", base_version=0)
-        await write_series_file(db, series.id, user_id, "posts/2026-01-01.md", "# Post", base_version=0)
+        await write_series_file(
+            db, series.id, user_id, "README.md", "# Hello", base_version=0
+        )
+        await write_series_file(
+            db, series.id, user_id, "posts/2026-01-01.md", "# Post", base_version=0
+        )
 
         detail = await get_series(db, series.id)
         assert detail.file_tree is not None
@@ -200,9 +196,7 @@ class TestBlogSeries:
         assert updated.title == "New Title"
         assert updated.description == "New desc"
 
-    async def should_reject_update_by_non_owner(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_reject_update_by_non_owner(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         other = await _user(db, username="bob", email="bob@bob.com")
         series = await _series(db, user_id=user_id)
@@ -222,9 +216,7 @@ class TestBlogSeries:
             await get_series(db, series.id)
         assert exc.value.errcode == BlogErr.SERIES_NOT_FOUND
 
-    async def should_reject_delete_by_non_owner(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_reject_delete_by_non_owner(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         other = await _user(db, username="bob", email="bob@bob.com")
         series = await _series(db, user_id=user_id)
@@ -233,6 +225,7 @@ class TestBlogSeries:
             await delete_series(db, series.id, other)
 
         assert exc.value.errcode == CommonErr.FORBIDDEN
+
 
 # ---- stars ----
 
@@ -255,9 +248,7 @@ class TestBlogStars:
             await toggle_star(db, _MISSING_ID, uuid.uuid4())
         assert exc.value.errcode == BlogErr.SERIES_NOT_FOUND
 
-    async def should_count_stars_correctly(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_count_stars_correctly(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         other = await _user(db, username="bob", email="bob@bob.com")
         series = await _series(db, user_id=user_id)
@@ -352,9 +343,7 @@ class TestBlogComments:
         )
         assert reply.parent_id == parent.id
 
-    async def should_list_threaded_comments(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_list_threaded_comments(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
@@ -384,9 +373,7 @@ class TestBlogComments:
             )
         assert exc.value.errcode == BlogErr.SERIES_NOT_FOUND
 
-    async def should_reject_reply_to_nonexistent_parent(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_reject_reply_to_nonexistent_parent(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
@@ -429,9 +416,7 @@ class TestBlogComments:
         await delete_comment(db, series.id, comment.id, user_id)
         assert await list_comments(db, series.id) == []
 
-    async def should_cascade_delete_replies(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_cascade_delete_replies(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
         c1 = await create_comment(
@@ -444,9 +429,7 @@ class TestBlogComments:
         await delete_comment(db, series.id, c1.id, user_id)
         assert await list_comments(db, series.id) == []
 
-    async def should_reject_delete_comment_wrong_user(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_reject_delete_comment_wrong_user(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         other = await _user(db, username="bob", email="bob@bob.com")
         series = await _series(db, user_id=user_id)
@@ -458,9 +441,7 @@ class TestBlogComments:
             await delete_comment(db, series.id, comment.id, other)
         assert exc.value.errcode == CommonErr.FORBIDDEN
 
-    async def should_reject_delete_nonexistent_comment(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_reject_delete_nonexistent_comment(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
@@ -468,9 +449,7 @@ class TestBlogComments:
             await delete_comment(db, series.id, _MISSING_ID, user_id)
         assert exc.value.errcode == BlogErr.COMMENT_NOT_FOUND
 
-    async def should_show_comment_with_profile(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_show_comment_with_profile(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         await update_profile(db, user_id, ProfileUpdate(nickname="Alice"))
         series = await _series(db, user_id=user_id)
@@ -490,7 +469,9 @@ class TestBlogFiles:
     async def should_read_file_from_db(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
-        await write_series_file(db, series.id, user_id, "README.md", "# Hello World\n", base_version=0)
+        await write_series_file(
+            db, series.id, user_id, "README.md", "# Hello World\n", base_version=0
+        )
 
         result = await get_file_content(db, series.id, "README.md")
         assert result["filepath"] == "README.md"
@@ -504,7 +485,9 @@ class TestBlogFiles:
     async def should_reject_missing_file(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
-        await write_series_file(db, series.id, user_id, "README.md", "# Hi", base_version=0)
+        await write_series_file(
+            db, series.id, user_id, "README.md", "# Hi", base_version=0
+        )
 
         # 非法路径在查询数据库之前拒绝。
         with pytest.raises(BizError) as exc:
@@ -515,7 +498,11 @@ class TestBlogFiles:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
         await write_series_file(
-            db, series.id, user_id, "posts/2026-07-23-hello.md", "# My Post\n",
+            db,
+            series.id,
+            user_id,
+            "posts/2026-07-23-hello.md",
+            "# My Post\n",
             base_version=0,
         )
 
@@ -701,9 +688,7 @@ class TestBlogRoutes:
         )
         assert data["blogSeriesDetail"] is None
 
-    async def should_star_via_api(
-        self, client: AsyncClient, db: AsyncSession
-    ) -> None:
+    async def should_star_via_api(self, client: AsyncClient, db: AsyncSession) -> None:
         _, token = await self._setup_user(db)
         created = await client.post(
             "/api/v1/blog/series",
@@ -889,7 +874,8 @@ class TestBlogWriteFiles:
         sid = await self._create_series(client, owner_token, "w_noauth")
 
         resp = await client.put(
-            f"/api/v1/blog/series/{sid}/files/posts/a.mdx", json={"base_version": 0, "content": "x"}
+            f"/api/v1/blog/series/{sid}/files/posts/a.mdx",
+            json={"base_version": 0, "content": "x"},
         )
         assert resp.status_code == 403
 
@@ -1039,7 +1025,9 @@ slug: {slug}
 
         # 改 series 文件内容再重发：读回新 content，且不重复建记录
         new_content = self._mdx(body="# Second\nv2 更新")
-        await self._write_file(client, token, sid, "posts/a.mdx", new_content, base_version=1)
+        await self._write_file(
+            client, token, sid, "posts/a.mdx", new_content, base_version=1
+        )
         r2 = await client.post(
             f"/api/v1/blog/series/{sid}/publish",
             headers=auth,
@@ -1089,7 +1077,8 @@ slug: {slug}
             headers=auth,
             json={
                 "filepath": "posts/a.mdx",
-                "base_version": 1, "override": {
+                "base_version": 1,
+                "override": {
                     "slug": "from-override",
                     "category": "life",
                     "tags": ["override-tag"],
@@ -1127,7 +1116,8 @@ slug: {slug}
         sid = await self._make_series(client, token)
 
         resp = await client.post(
-            f"/api/v1/blog/series/{sid}/publish", json={"base_version": 1, "filepath": "posts/a.mdx"}
+            f"/api/v1/blog/series/{sid}/publish",
+            json={"base_version": 1, "filepath": "posts/a.mdx"},
         )
         assert resp.status_code == 403
 
@@ -1151,19 +1141,17 @@ class TestBlogContent:
             .first()
         )
 
-    async def should_write_then_read_back(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_write_then_read_back(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 
-        await write_series_file(db, series.id, user_id, "a.md", "# hello", base_version=0)
+        await write_series_file(
+            db, series.id, user_id, "a.md", "# hello", base_version=0
+        )
         result = await get_file_content(db, series.id, "a.md")
         assert result["content"] == "# hello"
 
-    async def should_upsert_inplace_on_rewrite(
-        self, db: AsyncSession
-    ) -> None:
+    async def should_upsert_inplace_on_rewrite(self, db: AsyncSession) -> None:
         user_id = await _user(db)
         series = await _series(db, user_id=user_id)
 

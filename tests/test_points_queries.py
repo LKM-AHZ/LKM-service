@@ -8,9 +8,11 @@ import datetime
 import uuid
 
 import pytest
+from auth.security import create_access_token
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError
 from app.modules.points.errors import PointsErr
 from app.modules.points.models import (
     Achievement,
@@ -35,8 +37,6 @@ from app.modules.points.service import (
     list_exchange_items,
     list_tasks,
 )
-from auth.security import create_access_token
-from app.err import BizError
 from tests.conftest import auth_user_uid
 
 

@@ -210,8 +210,11 @@ async def is_type_enabled(db: DbSession, user_id: uuid.UUID, type: str) -> bool:
 
 
 async def register_token(
-    db: DbSession, user_id: uuid.UUID, token: str, platform: str = "web",
-    device_id: str | None = None
+    db: DbSession,
+    user_id: uuid.UUID,
+    token: str,
+    platform: str = "web",
+    device_id: str | None = None,
 ) -> TokenOut:
     """注册推送 token：同 (user_id, token) 幂等（刷新 platform）。"""
     if platform == "huawei" and not settings.huawei_push_enabled:

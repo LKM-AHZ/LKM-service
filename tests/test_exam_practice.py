@@ -60,9 +60,7 @@ async def _source_exam(db: AsyncSession) -> tuple[uuid.UUID, uuid.UUID]:
     return comp.id, group.id
 
 
-async def _practice_exam(
-    db: AsyncSession, comp_id: uuid.UUID
-) -> uuid.UUID:
+async def _practice_exam(db: AsyncSession, comp_id: uuid.UUID) -> uuid.UUID:
     practice = await bank_service.publish_practice(db, comp_id)
     await bank_service.publish_exam(db, practice.id)
     return practice.id
@@ -113,9 +111,7 @@ class TestPractice:
         assert certs == 0
         assert calls == []
 
-    async def test_practice_groups_listing_and_shared_question(
-        self, db: AsyncSession
-    ):
+    async def test_practice_groups_listing_and_shared_question(self, db: AsyncSession):
         comp_id, group_id = await _source_exam(db)
         practice_id = await _practice_exam(db, comp_id)
 
@@ -129,9 +125,7 @@ class TestPractice:
         q_groups = (await db.execute(select(ExamQuestionGroup))).scalars().all()
         assert len(q_groups) == 1
 
-    async def test_wrong_book_upsert_streak_master_and_remove(
-        self, db: AsyncSession
-    ):
+    async def test_wrong_book_upsert_streak_master_and_remove(self, db: AsyncSession):
         comp_id, _ = await _source_exam(db)
         practice_id = await _practice_exam(db, comp_id)
         user = uuid.uuid4()

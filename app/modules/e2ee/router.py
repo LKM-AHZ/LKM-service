@@ -229,4 +229,6 @@ async def message_fanout(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    return await service.message_fanout(db, cur.id, device_id, payload.room_id, payload.payload.model_dump())
+    return await service.message_fanout(
+        db, cur.id, device_id, payload.room_id, payload.payload.model_dump()
+    )

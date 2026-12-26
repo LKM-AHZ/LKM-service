@@ -10,11 +10,11 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError
 from app.modules.calendar import service
 from app.modules.calendar.errors import CalendarErr
 from app.modules.calendar.schemas import EventCreate, EventUpdate, RecurrenceIn
 from app.modules.interaction.models import UserFollow
-from app.err import BizError
 from tests.conftest import AuthUser, auth_user_uid
 
 UTC = datetime.UTC
@@ -54,9 +54,7 @@ async def _create(
     )
 
 
-async def _follow(
-    db: AsyncSession, follower: uuid.UUID, target: uuid.UUID
-) -> None:
+async def _follow(db: AsyncSession, follower: uuid.UUID, target: uuid.UUID) -> None:
     db.add(UserFollow(follower_id=follower, following_id=target))
     await db.flush()
 

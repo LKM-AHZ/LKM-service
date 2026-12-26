@@ -1,5 +1,4 @@
-"""LKM Bot 部署资产静态验收。
-"""
+"""LKM Bot 部署资产静态验收。"""
 
 from __future__ import annotations
 
@@ -277,7 +276,8 @@ def should_configure_bot_for_ha_in_k8s() -> None:
     assert dep["spec"]["replicas"] == 2
     assert dep["spec"]["strategy"]["type"] == "RollingUpdate"
     assert dep["spec"]["strategy"]["rollingUpdate"] == {
-        "maxUnavailable": 1, "maxSurge": 0,
+        "maxUnavailable": 1,
+        "maxSurge": 0,
     }
 
 
@@ -288,7 +288,10 @@ def should_inject_pg_url_and_drop_trace_path_in_k8s() -> None:
         "spec"
     ]["containers"][0]
     env = {entry["name"]: entry for entry in container["env"]}
-    assert env["LKM_BOT_DATABASE_URL"]["valueFrom"]["secretKeyRef"]["name"] == "lkm-secrets"
+    assert (
+        env["LKM_BOT_DATABASE_URL"]["valueFrom"]["secretKeyRef"]["name"]
+        == "lkm-secrets"
+    )
     assert env["LKM_BOT_HA"]["value"] == "true"
     assert "LKM_BOT_TRACE_DB_PATH" not in env
     assert not any(

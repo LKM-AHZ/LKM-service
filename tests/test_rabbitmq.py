@@ -93,7 +93,10 @@ async def test_failed_delivery_requeues_and_dlq_keeps_source(
         message_id = "event-1"
 
         def __init__(self) -> None:
-            self.headers = {"routing_key": bus_topics.RKEY_POINTS, "x-delivery-count": 1}
+            self.headers = {
+                "routing_key": bus_topics.RKEY_POINTS,
+                "x-delivery-count": 1,
+            }
             self.ack = AsyncMock()
             self.reject = AsyncMock()
 
@@ -107,7 +110,9 @@ async def test_failed_delivery_requeues_and_dlq_keeps_source(
 
     seen: list[bus_runtime.MessageMeta] = []
 
-    async def persist(_payload: dict[str, object], meta: bus_runtime.MessageMeta) -> None:
+    async def persist(
+        _payload: dict[str, object], meta: bus_runtime.MessageMeta
+    ) -> None:
         seen.append(meta)
 
     message = Message()

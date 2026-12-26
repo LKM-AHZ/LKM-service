@@ -5,10 +5,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.modules.content import graphql as content_graphql
-from app.modules.content.errors import ContentErr
 from app.common import PageData
 from app.err import BizError
+from app.modules.content import graphql as content_graphql
+from app.modules.content.errors import ContentErr
 
 
 @pytest.mark.asyncio

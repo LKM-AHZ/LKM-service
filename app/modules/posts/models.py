@@ -74,9 +74,7 @@ class Post(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     type: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     visibility: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     meta: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
-    embed_view: Mapped[dict[str, Any] | None] = mapped_column(
-        JSONB, nullable=True
-    )
+    embed_view: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     attachments: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"
     )
@@ -151,9 +149,7 @@ class PostBookmark(UUIDPrimaryKeyMixin, Base):
 
     __tablename__: str = "post_bookmarks"
     __table_args__: tuple[Any, ...] = (
-        UniqueConstraint(
-            "post_id", "account_id", name="uq_post_bookmarks_slot"
-        ),
+        UniqueConstraint("post_id", "account_id", name="uq_post_bookmarks_slot"),
         Index("ix_post_bookmarks_account", "account_id"),
     )
 
@@ -171,9 +167,7 @@ class PostBoost(UUIDPrimaryKeyMixin, Base):
 
     __tablename__: str = "post_boosts"
     __table_args__: tuple[Any, ...] = (
-        UniqueConstraint(
-            "post_id", "account_id", name="uq_post_boosts_slot"
-        ),
+        UniqueConstraint("post_id", "account_id", name="uq_post_boosts_slot"),
         Index("ix_post_boosts_post", "post_id"),
     )
 
@@ -215,9 +209,7 @@ class PostCollection(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
     icon_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
-    background_id: Mapped[uuid.UUID | None] = mapped_column(
-        Uuid, nullable=True
-    )
+    background_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )
@@ -263,9 +255,7 @@ class PostFeatured(UUIDPrimaryKeyMixin, Base):
     featured_at: Mapped[datetime.datetime | None] = mapped_column(
         UTCDateTime, nullable=True
     )
-    social_credits: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0
-    )
+    social_credits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )
@@ -334,15 +324,11 @@ class DiscoverySignal(UUIDPrimaryKeyMixin, Base):
     reference_id: Mapped[str] = mapped_column(String(100), nullable=False)
     label: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    interaction_count: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0
-    )
+    interaction_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_signal_type: Mapped[str] = mapped_column(
         String(32), nullable=False, default=""
     )
-    uninterested: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False
-    )
+    uninterested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )

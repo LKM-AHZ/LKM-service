@@ -15,9 +15,9 @@ from httpx import ASGITransport, AsyncClient
 
 import app.modules.health.router as health_mod
 import app.pulsar_lag as pulsar_lag
+from app.config import settings
 from app.modules.health.router import DependencyStatus
 from app.modules.health.router import router as health_router
-from app.config import settings
 
 
 @pytest.fixture

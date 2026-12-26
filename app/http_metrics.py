@@ -16,13 +16,19 @@ from app.metrics import _counter
 SERVICE = "backend"
 REGISTRY_FOR_EXPORT = REGISTRY
 requests = _counter(
-    "lkm_http_requests_total", "Completed non-probe HTTP requests", ("service",),
+    "lkm_http_requests_total",
+    "Completed non-probe HTTP requests",
+    ("service",),
 )
 completed = requests.labels(SERVICE)
 completed.inc(0)
 PROBES = {
-    "/liveness", "/readiness", "/health",
-    "/api/v1/liveness", "/api/v1/readiness", "/api/v1/health",
+    "/liveness",
+    "/readiness",
+    "/health",
+    "/api/v1/liveness",
+    "/api/v1/readiness",
+    "/api/v1/health",
 }
 
 
@@ -31,10 +37,9 @@ class RequestRateMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if (
-            scope["type"] != "http"
-            or scope.get("path") in PROBES | {settings.metrics_endpoint}
-        ):
+        if scope["type"] != "http" or scope.get("path") in PROBES | {
+            settings.metrics_endpoint
+        }:
             await self.app(scope, receive, send)
             return
         counted = False
@@ -44,7 +49,8 @@ class RequestRateMiddleware:
             await send(message)
             if (
                 message["type"] == "http.response.body"
-                and not message.get("more_body", False) and not counted
+                and not message.get("more_body", False)
+                and not counted
             ):
                 counted = True
                 completed.inc()
@@ -66,15 +72,19 @@ async def exporter() -> AsyncIterator[None]:
         yield
         return
     server, thread = start_http_server(
-        settings.metrics_port, addr="0.0.0.0", registry=REGISTRY_FOR_EXPORT,
+        settings.metrics_port,
+        addr="0.0.0.0",
+        registry=REGISTRY_FOR_EXPORT,
     )
     try:
         yield
     finally:
+
         def close() -> None:
             try:
                 server.shutdown()
             finally:
                 server.server_close()
                 thread.join(timeout=5)
+
         await asyncio.to_thread(close)

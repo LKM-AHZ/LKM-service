@@ -1,13 +1,14 @@
 """Online migration DDL is serialized on PostgreSQL, even without Redis."""
 
-from types import SimpleNamespace
 import asyncio
+from types import SimpleNamespace
 
-import app.db.advisory_lock as service_lock
 import auth.db.advisory_lock as auth_lock
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
+
+import app.db.advisory_lock as service_lock
 
 
 class Server:
@@ -52,7 +53,9 @@ class Connection:
 
     def invalidate(self):
         self.invalidated = True
-        self.server.owners = {k: v for k, v in self.server.owners.items() if v is not self}
+        self.server.owners = {
+            k: v for k, v in self.server.owners.items() if v is not self
+        }
 
 
 @pytest.mark.parametrize("module", [service_lock, auth_lock])
@@ -63,9 +66,11 @@ def test_competing_session_cannot_enter_same_migration_chain(module):
         assert not first.in_transaction()
         # Alembic autocommit does not release a session advisory lock.
         first.commit()
-        with pytest.raises(TimeoutError):
-            with module.migration_guard(second, key=module.MIGRATION_KEY, timeout=0):
-                pytest.fail("second DDL writer entered")
+        with (
+            pytest.raises(TimeoutError),
+            module.migration_guard(second, key=module.MIGRATION_KEY, timeout=0),
+        ):
+            pytest.fail("second DDL writer entered")
         assert server.owners[module.MIGRATION_KEY] is first
     assert not server.owners
 
@@ -74,9 +79,11 @@ def test_auth_and_business_chains_have_distinct_keys():
     assert service_lock.MIGRATION_KEY != auth_lock.MIGRATION_KEY
     server = Server()
     first, second = Connection(server), Connection(server)
-    with service_lock.migration_guard(first, key=service_lock.MIGRATION_KEY):
-        with auth_lock.migration_guard(second, key=auth_lock.MIGRATION_KEY):
-            assert len(server.owners) == 2
+    with (
+        service_lock.migration_guard(first, key=service_lock.MIGRATION_KEY),
+        auth_lock.migration_guard(second, key=auth_lock.MIGRATION_KEY),
+    ):
+        assert len(server.owners) == 2
     assert not server.owners
 
 
@@ -85,10 +92,12 @@ def test_cleanup_failure_keeps_original_ddl_error_and_discards_session(module):
     server = Server()
     connection = Connection(server)
     connection.fail_unlock = True
-    with pytest.raises(ValueError, match="DDL failed"):
-        with module.migration_guard(connection, key=module.MIGRATION_KEY):
-            connection.transaction = True
-            raise ValueError("DDL failed")
+    with (
+        pytest.raises(ValueError, match="DDL failed"),
+        module.migration_guard(connection, key=module.MIGRATION_KEY),
+    ):
+        connection.transaction = True
+        raise ValueError("DDL failed")
     assert connection.invalidated and not server.owners
 
 
@@ -96,9 +105,11 @@ def test_cleanup_failure_keeps_original_ddl_error_and_discards_session(module):
 def test_cleanup_failure_after_success_is_not_silently_ignored(module):
     connection = Connection(Server())
     connection.fail_unlock = True
-    with pytest.raises(OSError):
-        with module.migration_guard(connection, key=module.MIGRATION_KEY):
-            pass
+    with (
+        pytest.raises(OSError),
+        module.migration_guard(connection, key=module.MIGRATION_KEY),
+    ):
+        pass
     assert connection.invalidated
 
 
@@ -107,7 +118,9 @@ def test_lock_can_be_acquired_after_another_session_finishes(monkeypatch):
     server.owners[service_lock.MIGRATION_KEY] = "other"
     connection = Connection(server)
     monkeypatch.setattr(service_lock.time, "monotonic", lambda: 0)
-    monkeypatch.setattr(service_lock.time, "sleep", lambda _seconds: server.owners.clear())
+    monkeypatch.setattr(
+        service_lock.time, "sleep", lambda _seconds: server.owners.clear()
+    )
     with service_lock.migration_guard(connection, key=service_lock.MIGRATION_KEY):
         assert connection.calls == ["acquire", "acquire"]
     assert connection.calls[-1] == "unlock"
@@ -116,9 +129,11 @@ def test_lock_can_be_acquired_after_another_session_finishes(monkeypatch):
 def test_existing_transaction_is_not_committed_or_rolled_back():
     connection = Connection(Server())
     connection.transaction = True
-    with pytest.raises(RuntimeError, match="idle"):
-        with service_lock.migration_guard(connection, key=service_lock.MIGRATION_KEY):
-            pass
+    with (
+        pytest.raises(RuntimeError, match="idle"),
+        service_lock.migration_guard(connection, key=service_lock.MIGRATION_KEY),
+    ):
+        pass
     assert connection.transaction and connection.calls == []
 
 
@@ -131,16 +146,25 @@ async def test_postgres_session_lock_spans_commit_and_blocks_other_session(db, m
     def exercise():
         engine = create_engine(url, poolclass=NullPool)
         try:
-            with engine.connect() as first, engine.connect() as second:
-                with module.migration_guard(first, key=module.MIGRATION_KEY):
-                    first.commit()
-                    first.rollback()
-                    with pytest.raises(TimeoutError):
-                        with module.migration_guard(second, key=module.MIGRATION_KEY, timeout=0):
-                            pytest.fail("concurrent PostgreSQL migration entered")
-            with engine.connect() as next_session:
-                with module.migration_guard(next_session, key=module.MIGRATION_KEY, timeout=0):
-                    pass
+            with (
+                engine.connect() as first,
+                engine.connect() as second,
+                module.migration_guard(first, key=module.MIGRATION_KEY),
+            ):
+                first.commit()
+                first.rollback()
+                with (
+                    pytest.raises(TimeoutError),
+                    module.migration_guard(second, key=module.MIGRATION_KEY, timeout=0),
+                ):
+                    pytest.fail("concurrent PostgreSQL migration entered")
+            with (
+                engine.connect() as next_session,
+                module.migration_guard(
+                    next_session, key=module.MIGRATION_KEY, timeout=0
+                ),
+            ):
+                pass
         finally:
             engine.dispose()
 

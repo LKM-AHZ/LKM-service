@@ -271,8 +271,11 @@ def _apply_gauge(name: str, labels: tuple[str, ...], value: float) -> None:
 
 
 async def collect_once(
-    redis: Any | None = None, *, seed_only: bool = False,
-    lease_client: Any | None = None, lease_token: str | None = None,
+    redis: Any | None = None,
+    *,
+    seed_only: bool = False,
+    lease_client: Any | None = None,
+    lease_token: str | None = None,
 ) -> bool:
     """扫一遍全部实例快照并落到本地指标（API 进程调用）。
 
@@ -385,7 +388,8 @@ async def _report_once() -> None:
         # 新 leader 第一轮只建立远端计数基线，不重复施加历史总量。
         collected = await collect_once(
             seed_only=not _was_leader,
-            lease_client=client, lease_token=_leader_token,
+            lease_client=client,
+            lease_token=_leader_token,
         )
         _was_leader = collected
     except BaseException:

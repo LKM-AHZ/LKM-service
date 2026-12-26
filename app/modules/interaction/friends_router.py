@@ -33,9 +33,7 @@ def _base_url(request: Request) -> str:
     return str(request.base_url)
 
 
-@router.get(
-    "/relationships/requests", response_model=list[StargateRelationshipOut]
-)
+@router.get("/relationships/requests", response_model=list[StargateRelationshipOut])
 async def list_friend_requests(
     request: Request,
     cur: CurrentUser = Depends(get_current_user),

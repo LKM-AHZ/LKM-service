@@ -44,9 +44,7 @@ async def collect_rows_from_db(db_url: str) -> list[dict[str, object]]:
         await engine.dispose()
 
 
-async def _post(
-    payload: dict[str, object], *, auth_url: str, auth_token: str
-) -> dict:
+async def _post(payload: dict[str, object], *, auth_url: str, auth_token: str) -> dict:
     async with httpx.AsyncClient(
         base_url=auth_url.rstrip("/"),
         headers={"Authorization": f"Bearer {auth_token}"},

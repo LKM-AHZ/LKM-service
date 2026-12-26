@@ -250,9 +250,7 @@ def register_pool_metrics_collector() -> DBPoolCollector:
         # both modules register a collector exposing db_pool_connections. Keep
         # the first one registered — a second pool collector is meaningless in
         # a combined process, and production runs the two services separately.
-        if "db_pool_connections" not in getattr(
-            REGISTRY, "_names_to_collectors", {}
-        ):
+        if "db_pool_connections" not in getattr(REGISTRY, "_names_to_collectors", {}):
             raise
     _pool_collector = collector
     return collector

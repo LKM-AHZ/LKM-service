@@ -20,8 +20,6 @@ import uuid
 from typing import Any
 
 import pytest
-from auth.config import settings
-from auth.err import BizError
 from auth.bus.topics import (
     RKEY_AUDIT_LOGIN_FAIL,
     RKEY_AUDIT_PERMISSION_CHANGE,
@@ -29,6 +27,8 @@ from auth.bus.topics import (
     TOPIC_AUDIT_LOGIN_FAIL,
     TOPIC_AUDIT_PERMISSION_CHANGE,
 )
+from auth.config import settings
+from auth.err import BizError
 from auth.models import Profile, User
 from auth.schemas import UserLoginPassword
 from auth.security import hashpwd

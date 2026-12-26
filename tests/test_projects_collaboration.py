@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError
 from app.modules.notification.models import Notification
 from app.modules.notification.service import NotificationType
 from app.modules.projects.errors import ProjectErr
@@ -49,7 +50,6 @@ from app.modules.projects.service import (
     submit_join_request,
     update_project,
 )
-from app.err import BizError
 from tests.conftest import AuthUser, auth_user_uid
 
 
@@ -329,13 +329,17 @@ class TestJoinRequests:
             )
         assert exc.value.errcode == ProjectErr.DUPLICATE_JOIN_REQUEST
         rows = (
-            await db.execute(
-                select(ProjectJoinRequest).where(
-                    ProjectJoinRequest.project_id == project.id,
-                    ProjectJoinRequest.applicant_id == applicant.id,
+            (
+                await db.execute(
+                    select(ProjectJoinRequest).where(
+                        ProjectJoinRequest.project_id == project.id,
+                        ProjectJoinRequest.applicant_id == applicant.id,
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert len(rows) == 1
 
     async def test_non_manager_cannot_list_requests(
@@ -462,16 +466,16 @@ class TestProjectWrites:
         await _add_member(db, project, owner_id, editor.id, "editor")
 
         with pytest.raises(BizError) as exc:
-            await update_project(
-                db, project.id, editor.id, ProjectPatch(title="nope")
-            )
+            await update_project(db, project.id, editor.id, ProjectPatch(title="nope"))
         assert exc.value.errcode == ProjectErr.FORBIDDEN
 
         out = await add_project_update(
             db,
             project.id,
             editor.id,
-            ProjectUpdateCreate(kind="progress", title="v1", content="done", progress=10),
+            ProjectUpdateCreate(
+                kind="progress", title="v1", content="done", progress=10
+            ),
         )
         assert out.kind == "progress"
         assert out.progress == 10

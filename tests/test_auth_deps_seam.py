@@ -61,9 +61,7 @@ def _default_user_token(user_id: uuid.UUID) -> str:
     )
 
 
-def _inject_client(
-    handler: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _inject_client(handler: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """把 seam 出站 client 换成 MockTransport handler（离线、确定性）。"""
 
     def _factory() -> httpx.AsyncClient:

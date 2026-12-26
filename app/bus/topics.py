@@ -229,7 +229,9 @@ def _validate_subscription(sub: Subscription) -> None:
     for routing_key in sub.routing_keys:
         topic = ROUTING_KEY_TOPICS.get(routing_key)
         if topic is None:
-            raise ValueError(f"订阅 {sub.name!r} 声明了未知 routing_key {routing_key!r}")
+            raise ValueError(
+                f"订阅 {sub.name!r} 声明了未知 routing_key {routing_key!r}"
+            )
         if namespace_of(topic) != sub_ns:
             raise ValueError(
                 f"订阅 {sub.name!r} 跨命名空间：{routing_key!r} → {topic}"

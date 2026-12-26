@@ -10,10 +10,10 @@ from fastapi import UploadFile
 from PIL import Image
 from pydantic import ValidationError
 
+from app.err import BizError
 from app.modules.qa.errors import QaErr
 from app.modules.qa.images import _webp
 from app.modules.qa.schemas import AnswerCreate, QuestionCreate
-from app.err import BizError
 
 
 def _question(**changes: object) -> QuestionCreate:

@@ -49,7 +49,9 @@ async def _build_exam(db: AsyncSession, pass_score: int = 40) -> uuid.UUID:
             score=10,
         ),
     ):
-        await bank_service.create_question(db, q.model_copy(update={"group_id": group.id}))
+        await bank_service.create_question(
+            db, q.model_copy(update={"group_id": group.id})
+        )
 
     exam = await create_exam_ex(
         db,
@@ -116,9 +118,7 @@ class TestAutoGrading:
             db,
             start2.attempt_id,
             user2,
-            SubmitAnswersRequest(
-                answers=_answers(start2.questions, multiple=["A"])
-            ),
+            SubmitAnswersRequest(answers=_answers(start2.questions, multiple=["A"])),
         )
         assert result2.score == 30
         assert result2.passed is False
@@ -150,9 +150,7 @@ class TestAutoGrading:
             db,
             start.attempt_id,
             user,
-            SubmitAnswersRequest(
-                answers={start.questions[0].id: "Say HELLO to you"}
-            ),
+            SubmitAnswersRequest(answers={start.questions[0].id: "Say HELLO to you"}),
         )
         assert result.passed is True
 

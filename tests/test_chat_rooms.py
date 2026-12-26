@@ -13,12 +13,8 @@ from app.modules.notification.models import Notification
 from tests.conftest import AuthUser, Client, auth_user_uid
 
 
-async def _user(
-    auth_db: AsyncSession, name: str, *, role: str = "member"
-) -> AuthUser:
-    return await auth_user_uid(
-        auth_db, username=name, nickname=name.title(), role=role
-    )
+async def _user(auth_db: AsyncSession, name: str, *, role: str = "member") -> AuthUser:
+    return await auth_user_uid(auth_db, username=name, nickname=name.title(), role=role)
 
 
 def _h(user: AuthUser) -> dict[str, str]:
@@ -101,17 +97,13 @@ async def test_group_crud_and_room_assignment(
         json={"group_id": None},
     )
     assert unassigned.status_code == 200
-    assert (
-        await client.get("/api/v1/chat/groups", headers=_h(alice))
-    ).json()[0]["room_ids"] == []
+    assert (await client.get("/api/v1/chat/groups", headers=_h(alice))).json()[0][
+        "room_ids"
+    ] == []
 
-    removed = await client.delete(
-        f"/api/v1/chat/groups/{group_id}", headers=_h(alice)
-    )
+    removed = await client.delete(f"/api/v1/chat/groups/{group_id}", headers=_h(alice))
     assert removed.status_code == 200
-    assert (
-        await client.get("/api/v1/chat/groups", headers=_h(alice))
-    ).json() == []
+    assert (await client.get("/api/v1/chat/groups", headers=_h(alice))).json() == []
 
 
 async def test_member_state_and_timeout(
@@ -120,7 +112,7 @@ async def test_member_state_and_timeout(
     alice = await _user(auth_db, "alice")
     admin = await _user(auth_db, "root", role="admin")
     await _room(db, "roomA", alice, admin, owner=admin)
-    until = (datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1))
+    until = datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1)
     until_iso = until.isoformat()
     alice_uid = f"usr{alice.id.hex}"
     admin_uid = f"usr{admin.id.hex}"
@@ -176,18 +168,16 @@ async def test_room_mls_enable_and_device_registration(
 ) -> None:
     alice = await _user(auth_db, "alice")
     await _room(db, "roomA", alice)
-    default = await client.get(
-        "/api/v1/chat/rooms/roomA/mls", headers=_h(alice)
-    )
+    default = await client.get("/api/v1/chat/rooms/roomA/mls", headers=_h(alice))
     assert default.json()["encryption_mode"] == 0
 
     enabled = await client.post(
         "/api/v1/chat/rooms/roomA/mls/enable", headers=_h(alice)
     )
     assert enabled.json()["encryption_mode"] == 3
-    assert (
-        await client.get("/api/v1/chat/rooms/roomA/mls", headers=_h(alice))
-    ).json()["encryption_mode"] == 3
+    assert (await client.get("/api/v1/chat/rooms/roomA/mls", headers=_h(alice))).json()[
+        "encryption_mode"
+    ] == 3
 
     joined = await client.post(
         "/api/v1/chat/rooms/roomA/devices/me/joined",
@@ -228,22 +218,16 @@ async def test_realtime_call_lifecycle(
 
     monkeypatch.setattr(settings, "livekit_url", "http://127.0.0.1:9")
     monkeypatch.setattr(settings, "livekit_api_key", "devkey")
-    monkeypatch.setattr(
-        settings, "livekit_api_secret", SecretStr("s" * 40)
-    )
+    monkeypatch.setattr(settings, "livekit_api_secret", SecretStr("s" * 40))
 
-    joined = await client.get(
-        "/api/v1/chat/realtime/roomA/join", headers=_h(alice)
-    )
+    joined = await client.get("/api/v1/chat/realtime/roomA/join", headers=_h(alice))
     assert joined.status_code == 200, joined.text
     body = joined.json()
     assert body["provider"] == "livekit"
     assert body["call_id"]
     assert body["token"].count(".") == 2
 
-    current = await client.get(
-        "/api/v1/chat/realtime/roomA", headers=_h(alice)
-    )
+    current = await client.get("/api/v1/chat/realtime/roomA", headers=_h(alice))
     assert current.status_code == 200
     assert current.json()["id"] == body["call_id"]
 
@@ -264,9 +248,7 @@ async def test_realtime_call_lifecycle(
     assert note.payload["call_id"] == body["call_id"]
     assert note.payload["caller_id"] == str(alice.id)
 
-    ended = await client.delete(
-        "/api/v1/chat/realtime/roomA", headers=_h(alice)
-    )
+    ended = await client.delete("/api/v1/chat/realtime/roomA", headers=_h(alice))
     assert ended.status_code == 200
     assert (
         await client.get("/api/v1/chat/realtime/roomA", headers=_h(alice))

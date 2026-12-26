@@ -135,9 +135,7 @@ async def _notifications(
     )
 
 
-async def _sub_rows(
-    db: AsyncSession, user_id: uuid.UUID
-) -> list[ContentSubscription]:
+async def _sub_rows(db: AsyncSession, user_id: uuid.UUID) -> list[ContentSubscription]:
     return list(
         (
             await db.execute(
@@ -152,9 +150,7 @@ async def _sub_rows(
 
 
 @pytest.fixture
-def patched_handler(
-    monkeypatch: pytest.MonkeyPatch, db: AsyncSession
-) -> None:
+def patched_handler(monkeypatch: pytest.MonkeyPatch, db: AsyncSession) -> None:
     """通知消费者指向本测会话并假化推送/展示名读缝（与 test_notification 同款）。"""
 
     async def _new_session() -> AsyncSession:
@@ -238,9 +234,7 @@ class TestSubscriptionCrud:
         await _item(db, bid, author.id, "搬迁后的版块帖")
         # 迁移后的等价行（target_type='board'）
         db.add(
-            ContentSubscription(
-                user_id=me.id, target_type="board", target_id=str(bid)
-            )
+            ContentSubscription(user_id=me.id, target_type="board", target_id=str(bid))
         )
         await db.flush()
 
@@ -301,12 +295,8 @@ class TestFanout:
         await subscribe_content(db, tag_sub.id, "tag", "Math")
         await subscribe_content(db, col_sub.id, "column", str(cid))
 
-        item_id = await _item(
-            db, bid, author.id, "新帖", tags=["math"], column_id=cid
-        )
-        await notif_tasks.notify_from_point_event(
-            author.id, "post", f"item:{item_id}"
-        )
+        item_id = await _item(db, bid, author.id, "新帖", tags=["math"], column_id=cid)
+        await notif_tasks.notify_from_point_event(author.id, "post", f"item:{item_id}")
 
         for subscriber in (board_sub, tag_sub, col_sub):
             rows = await _notifications(
@@ -319,9 +309,7 @@ class TestFanout:
 
         # 作者自己不是订阅者 → 不通知
         assert (
-            await _notifications(
-                db, author.id, NotificationType.SUBSCRIPTION_NEW_POST
-            )
+            await _notifications(db, author.id, NotificationType.SUBSCRIPTION_NEW_POST)
             == []
         )
 
@@ -336,12 +324,8 @@ class TestFanout:
         bid = await _board(db, "fan2-board")
         await subscribe_content(db, sub.id, "board", str(bid))
 
-        draft = await _item(
-            db, bid, author.id, "草稿", status=ContentStatus.DRAFT
-        )
-        await notif_tasks.notify_from_point_event(
-            author.id, "post", f"item:{draft}"
-        )
+        draft = await _item(db, bid, author.id, "草稿", status=ContentStatus.DRAFT)
+        await notif_tasks.notify_from_point_event(author.id, "post", f"item:{draft}")
         assert (
             await _notifications(db, sub.id, NotificationType.SUBSCRIPTION_NEW_POST)
             == []
@@ -372,9 +356,7 @@ class TestFanout:
         assert await get_followed_board_ids(db, sub.id) == [bid]
 
         item_id = await _item(db, bid, author.id, "静音订阅")
-        await notif_tasks.notify_from_point_event(
-            author.id, "post", f"item:{item_id}"
-        )
+        await notif_tasks.notify_from_point_event(author.id, "post", f"item:{item_id}")
         assert (
             await _notifications(db, sub.id, NotificationType.SUBSCRIPTION_NEW_POST)
             == []
@@ -437,9 +419,7 @@ class TestPostWatch:
         assert rows[0].payload["comment_id"] == str(comment_id)
         # 评论者自己不是 watcher 目标；作者只拿 content_commented
         assert (
-            await _notifications(
-                db, commenter.id, NotificationType.POST_WATCH_ACTIVITY
-            )
+            await _notifications(db, commenter.id, NotificationType.POST_WATCH_ACTIVITY)
             == []
         )
 
@@ -459,9 +439,7 @@ class TestPostWatch:
         await notif_tasks.notify_from_point_event(actor.id, "like", f"item:{item_id}")
 
         assert (
-            await _notifications(
-                db, watcher.id, NotificationType.POST_WATCH_ACTIVITY
-            )
+            await _notifications(db, watcher.id, NotificationType.POST_WATCH_ACTIVITY)
             == []
         )
 
@@ -477,23 +455,21 @@ class TestPostWatch:
         await watch_post(db, author.id, item_id)
 
         # 自己给自己的帖点赞、自己评论：都不通知自己
-        await notif_tasks.notify_from_point_event(
-            author.id, "like", f"item:{item_id}"
-        )
+        await notif_tasks.notify_from_point_event(author.id, "like", f"item:{item_id}")
         my_comment = await _comment(db, item_id, author.id)
         await notif_tasks.notify_from_point_event(
             author.id, "comment", f"comment:{my_comment}"
         )
 
-        assert await _notifications(
-            db, author.id, NotificationType.POST_WATCH_ACTIVITY
-        ) == []
-        assert await _notifications(
-            db, author.id, NotificationType.CONTENT_LIKED
-        ) == []
-        assert await _notifications(
-            db, author.id, NotificationType.CONTENT_COMMENTED
-        ) == []
+        assert (
+            await _notifications(db, author.id, NotificationType.POST_WATCH_ACTIVITY)
+            == []
+        )
+        assert await _notifications(db, author.id, NotificationType.CONTENT_LIKED) == []
+        assert (
+            await _notifications(db, author.id, NotificationType.CONTENT_COMMENTED)
+            == []
+        )
 
     async def test_watch_activity_aggregates(
         self,

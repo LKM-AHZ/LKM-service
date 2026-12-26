@@ -66,9 +66,7 @@ async def _room(
     await db.flush()
 
 
-async def _message(
-    db: AsyncSession, room_id: str, *, seq: int, sender: str
-) -> str:
+async def _message(db: AsyncSession, room_id: str, *, seq: int, sender: str) -> str:
     """建一条未撤回的消息行，返回其 id（``<room>:<seq>``）。
 
     置顶列表只返回**真实存在且未删除**的消息，所以 pin 之前必须先有消息行。
@@ -293,9 +291,7 @@ async def test_admin_ban_and_bridge_rejection(
     assert resp.status_code == 403, resp.text
 
     # 解封后恢复。
-    resp = await client.delete(
-        f"/api/v1/admin/chat/bans/{bob.id}", headers=_hdr(admin)
-    )
+    resp = await client.delete(f"/api/v1/admin/chat/bans/{bob.id}", headers=_hdr(admin))
     assert resp.json() == {"removed": True}
     resp = await auth_app_client.post(
         "/api/v1/auth/centrifugo/connect-token",
@@ -365,9 +361,7 @@ async def test_message_pins_round_trip(
     )
     assert any(row["message_id"] == f"{room}:13" for row in with_expired.json())
 
-    removed = await client.delete(
-        f"{base}/{pin['id']}", headers=_hdr(alice)
-    )
+    removed = await client.delete(f"{base}/{pin['id']}", headers=_hdr(alice))
     assert removed.status_code == 200, removed.text
     assert removed.json()["message_id"] == f"{room}:12"
     remaining = await client.get(base, headers=_hdr(alice))

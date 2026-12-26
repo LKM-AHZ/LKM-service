@@ -71,7 +71,9 @@ class RelationshipView:
     updated_at: datetime.datetime
 
 
-async def _ensure_target(db: DbSession, user_id: uuid.UUID, target_id: uuid.UUID) -> None:
+async def _ensure_target(
+    db: DbSession, user_id: uuid.UUID, target_id: uuid.UUID
+) -> None:
     """不能对自己操作，且目标用户必须存在。"""
     if user_id == target_id:
         raise BizError(InteractionErr.CANNOT_RELATE_SELF)
@@ -110,9 +112,7 @@ def _other_id(row: FriendRelationship, me: uuid.UUID) -> uuid.UUID:
 # ---------------------------------------------------------------------------
 
 
-async def _is_blocked(
-    db: DbSession, me: uuid.UUID, target_id: uuid.UUID
-) -> bool:
+async def _is_blocked(db: DbSession, me: uuid.UUID, target_id: uuid.UUID) -> bool:
     """任一方向存在**未过期**的 block。"""
     repo = UserRelationshipRepository(db)
     now = now_iso()
@@ -120,9 +120,11 @@ async def _is_blocked(
         await repo.get_relation(me, target_id, "block"),
         await repo.get_relation(target_id, me, "block"),
     ):
-        if row is not None and _effective_status(
-            row, FRIEND_STATUS_BLOCKED, now
-        ) == FRIEND_STATUS_BLOCKED:
+        if (
+            row is not None
+            and _effective_status(row, FRIEND_STATUS_BLOCKED, now)
+            == FRIEND_STATUS_BLOCKED
+        ):
             return True
     return False
 
@@ -157,9 +159,7 @@ async def send_request(db: DbSession, me: uuid.UUID, target_id: uuid.UUID) -> No
     )
 
 
-async def accept_request(
-    db: DbSession, me: uuid.UUID, requester_id: uuid.UUID
-) -> None:
+async def accept_request(db: DbSession, me: uuid.UUID, requester_id: uuid.UUID) -> None:
     """接受来自 ``requester_id`` 的请求；已是好友时幂等。"""
     await _ensure_target(db, me, requester_id)
     repo = FriendRelationshipRepository(db)
@@ -271,9 +271,7 @@ async def unmute(db: DbSession, me: uuid.UUID, target_id: uuid.UUID) -> None:
         await rel.remove(me, target_id, "block")
 
 
-async def add_close_friend(
-    db: DbSession, me: uuid.UUID, target_id: uuid.UUID
-) -> None:
+async def add_close_friend(db: DbSession, me: uuid.UUID, target_id: uuid.UUID) -> None:
     pair = await FriendRelationshipRepository(db).get_between(me, target_id)
     if pair is None or pair.status < FRIEND_STATUS_FRIEND:
         raise BizError(InteractionErr.NOT_FRIENDS)
@@ -288,9 +286,7 @@ async def remove_close_friend(
     pair = await FriendRelationshipRepository(db).get_between(me, target_id)
     if pair is None or pair.status < FRIEND_STATUS_FRIEND:
         raise BizError(InteractionErr.NOT_FRIENDS)
-    await FriendRelationshipRepository(db).update(
-        pair, status=FRIEND_STATUS_FRIEND
-    )
+    await FriendRelationshipRepository(db).update(pair, status=FRIEND_STATUS_FRIEND)
 
 
 async def update_alias(
@@ -300,9 +296,7 @@ async def update_alias(
     if pair is None or pair.status < FRIEND_STATUS_FRIEND:
         raise BizError(InteractionErr.NOT_FRIENDS)
     normalized = alias.strip() if isinstance(alias, str) else None
-    await FriendRelationshipRepository(db).update(
-        pair, alias=normalized or None
-    )
+    await FriendRelationshipRepository(db).update(pair, alias=normalized or None)
 
 
 # ---------------------------------------------------------------------------

@@ -105,11 +105,12 @@ class TestRegisterLocal:
         assert profile is not None
         assert profile.role == "member"
 
-    async def should_reject_duplicate_username(self, db: AsyncSession):
-        await _reg_local(db, username="alice")
-        with pytest.raises(BizError) as exc:
-            await _reg_local(db, username="alice", password="other1234567")
-        assert exc.value.errcode == AuthErr.ALREADY_REGISTERED
+    async def should_suffix_duplicate_username(self, db: AsyncSession):
+        first = await _reg_local(db, username="alice")
+        second = await _reg_local(db, username="alice", password="other1234567")
+        user = await _get(db, User, User.id == second["user_id"])
+        assert user.username == "alice1"
+        assert str(second["user_id"]) != str(first["user_id"])
 
 
 # ===================================================================

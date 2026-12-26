@@ -104,9 +104,7 @@ class InviteCreateRequest(BaseModel):
 class ChatReportRequest(BaseModel):
     room_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     # 桌面消息 id 形如 `<topic>:<seq>`，也接受服务端不透明 id。
-    message_id: str = Field(
-        min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_:.-]+$"
-    )
+    message_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_:.-]+$")
     reason: str = Field(min_length=1, max_length=500)
     detail: str | None = Field(default=None, max_length=1000)
 
@@ -120,9 +118,7 @@ class ChatBanRequest(BaseModel):
 class ChatPinIn(BaseModel):
     """置顶请求；桌面发 ``expires_at`` 的 epoch 毫秒，也可传 ISO 字符串。"""
 
-    message_id: str = Field(
-        min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_:.-]+$"
-    )
+    message_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_:.-]+$")
     expires_at: int | datetime.datetime | None = None
     # 桌面用当前消息快照填充，读端直接回放；缺省时只剩 id。
     message: dict[str, Any] | None = None
@@ -130,7 +126,10 @@ class ChatPinIn(BaseModel):
 
 class ChatSendIn(BaseModel):
     client_msg_id: str = Field(min_length=1, max_length=128)
-    kind: str = Field(default="message", pattern=r"^(message|reaction|edit|pin|thread|forward|mention)$")
+    kind: str = Field(
+        default="message",
+        pattern=r"^(message|reaction|edit|pin|thread|forward|mention)$",
+    )
     payload: dict[str, Any]
 
 
@@ -143,7 +142,9 @@ class ChatSyncIn(BaseModel):
 
     @model_validator(mode="after")
     def valid_cursors(self) -> ChatSyncIn:
-        if any(not 0 < len(room) <= 64 or seq < 0 for room, seq in self.cursors.items()):
+        if any(
+            not 0 < len(room) <= 64 or seq < 0 for room, seq in self.cursors.items()
+        ):
             raise ValueError("Invalid room sequence cursor")
         return self
 

@@ -21,7 +21,10 @@ logger = logging.getLogger(__name__)
 
 @contextmanager
 def migration_guard(
-    connection: Connection, *, key: int, timeout: float = 120,
+    connection: Connection,
+    *,
+    key: int,
+    timeout: float = 120,
 ) -> Iterator[None]:
     """Hold a session lock across transactions and Alembic autocommit blocks."""
     if connection.dialect.name != "postgresql":
@@ -34,9 +37,12 @@ def migration_guard(
     deadline = time.monotonic() + timeout
     try:
         while True:
-            acquired = bool(connection.execute(
-                select(func.pg_catalog.pg_try_advisory_lock(bindparam("key"))), {"key": key}
-            ).scalar_one())
+            acquired = bool(
+                connection.execute(
+                    select(func.pg_catalog.pg_try_advisory_lock(bindparam("key"))),
+                    {"key": key},
+                ).scalar_one()
+            )
             # This ends SQLAlchemy's implicit transaction, but the session
             # advisory lock remains held on this exact database connection.
             connection.commit()
@@ -56,7 +62,8 @@ def migration_guard(
                 if connection.invalidated:
                     raise RuntimeError("migration lock connection was lost")
                 unlocked = connection.execute(
-                    select(func.pg_catalog.pg_advisory_unlock(bindparam("key"))), {"key": key}
+                    select(func.pg_catalog.pg_advisory_unlock(bindparam("key"))),
+                    {"key": key},
                 ).scalar_one()
                 connection.commit()
                 if not unlocked:
@@ -76,4 +83,3 @@ def migration_guard(
             # lost. Drop the physical session rather than reuse unknown state.
             with suppress(Exception):
                 connection.invalidate()
-

@@ -57,18 +57,14 @@ async def _column(db: AsyncSession, owner_id: uuid.UUID, title: str) -> Column:
     return column
 
 
-async def test_board_features_default_empty(
-    db: AsyncSession, client: Client
-) -> None:
+async def test_board_features_default_empty(db: AsyncSession, client: Client) -> None:
     board = await _board(db, "feat-default", None)
     r = await client.get(f"/api/v1/content/boards/{board.id}/features")
     assert r.status_code == 200
     assert r.json()["data"] == {}
 
 
-async def test_column_features_default_empty(
-    db: AsyncSession, client: Client
-) -> None:
+async def test_column_features_default_empty(db: AsyncSession, client: Client) -> None:
     column = await _column(db, uuid.uuid4(), "默认空")
     r = await client.get(f"/api/v1/content/columns/{column.id}/features")
     assert r.status_code == 200

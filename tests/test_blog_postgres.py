@@ -63,7 +63,9 @@ async def test_concurrent_first_save_and_edit_require_the_exact_base(db, series)
     assert await db.scalar(select(func.count()).select_from(BlogContentRevision)) == 2
 
 
-async def test_restore_appends_history_checks_owner_and_rejects_stale_publish(db, series):
+async def test_restore_appends_history_checks_owner_and_rejects_stale_publish(
+    db, series
+):
     series_id, owner = series
     await write_series_file(db, series_id, owner, "a.md", "first", base_version=0)
     await write_series_file(db, series_id, owner, "a.md", "second", base_version=1)
@@ -75,7 +77,9 @@ async def test_restore_appends_history_checks_owner_and_rejects_stale_publish(db
     assert conflict.value.errcode == BlogErr.VERSION_CONFLICT
     restored = await restore_file_revision(db, series_id, owner, "a.md", 1, 2)
     assert (restored.content, restored.version) == ("first", 3)
-    assert (await get_file_revision(db, series_id, owner, "a.md", 2)).content == "second"
+    assert (
+        await get_file_revision(db, series_id, owner, "a.md", 2)
+    ).content == "second"
     first_page = await list_file_revisions(db, series_id, owner, "a.md", limit=2)
     assert [r.version for r in first_page] == [3, 2]
     earlier = await list_file_revisions(db, series_id, owner, "a.md", before=2)
@@ -84,7 +88,9 @@ async def test_restore_appends_history_checks_owner_and_rejects_stale_publish(db
     assert first_page[0].message == "Restore revision 1"
 
 
-async def test_save_rollback_preserves_current_and_history_and_delete_cascades(db, series):
+async def test_save_rollback_preserves_current_and_history_and_delete_cascades(
+    db, series
+):
     series_id, owner = series
     await write_series_file(db, series_id, owner, "a.md", "first", base_version=0)
     await db.commit()

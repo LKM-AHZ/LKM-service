@@ -15,9 +15,7 @@ from app.modules.rbac.permissions import Permission
 from tests.conftest import DB
 
 
-def _actor(
-    user_id: uuid.UUID, level: str, role: str, *permissions: str
-) -> CurrentUser:
+def _actor(user_id: uuid.UUID, level: str, role: str, *permissions: str) -> CurrentUser:
     return CurrentUser(
         id=user_id,
         account_level=level,
@@ -35,9 +33,7 @@ async def _check(db: DB, user: CurrentUser, perm: Permission) -> CurrentUser:
 
 
 async def test_granted_role_passes(db: DB) -> None:
-    actor = _actor(
-        uuid.uuid4(), "normal", "member", Permission.content_create.value
-    )
+    actor = _actor(uuid.uuid4(), "normal", "member", Permission.content_create.value)
     got = await _check(db, actor, Permission.content_create)
     assert got is not None
     assert got.id == actor.id

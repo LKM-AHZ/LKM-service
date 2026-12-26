@@ -40,7 +40,8 @@ async def _target_role(
 
 
 async def require_chat_access(
-    request: Request, cur: CurrentUser = Depends(get_current_user),
+    request: Request,
+    cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> None:
     uid = await identity(cur.id)
@@ -55,8 +56,12 @@ async def require_chat_access(
         return
     path = request.url.path
     manager_action = (
-        "/timeout" in path or "/mls/enable" in path or "/pins" in path
-        or "/kick/" in path or "/mute/" in path or "/unmute/" in path
+        "/timeout" in path
+        or "/mls/enable" in path
+        or "/pins" in path
+        or "/kick/" in path
+        or "/mute/" in path
+        or "/unmute/" in path
     )
     target = request.path_params.get("account_id")
     if "/state" in path or path.endswith("/nick"):

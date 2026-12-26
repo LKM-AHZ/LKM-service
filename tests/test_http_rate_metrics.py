@@ -3,9 +3,9 @@
 from unittest.mock import Mock
 
 import pytest
+from auth import http_metrics as authentication
 
 from app import http_metrics as business
-from auth import http_metrics as authentication
 
 
 @pytest.fixture(params=[business, authentication], ids=["backend", "auth"])
@@ -27,18 +27,25 @@ async def test_stream_counts_only_after_successful_final_body(metrics, monkeypat
     async def send(message):
         messages.append(message)
 
-    await metrics.RequestRateMiddleware(app)({"type": "http", "path": "/messages"}, None, send)
+    await metrics.RequestRateMiddleware(app)(
+        {"type": "http", "path": "/messages"}, None, send
+    )
     counter.inc.assert_called_once_with()
     assert len(messages) == 3
 
 
-@pytest.mark.parametrize("scope", [
-    {"type": "http", "path": "/metrics"},
-    {"type": "http", "path": "/api/v1/readiness"},
-    {"type": "http", "path": "/liveness"},
-    {"type": "websocket", "path": "/socket"},
-])
-async def test_probes_scrapes_and_websockets_do_not_drive_rps(metrics, monkeypatch, scope):
+@pytest.mark.parametrize(
+    "scope",
+    [
+        {"type": "http", "path": "/metrics"},
+        {"type": "http", "path": "/api/v1/readiness"},
+        {"type": "http", "path": "/liveness"},
+        {"type": "websocket", "path": "/socket"},
+    ],
+)
+async def test_probes_scrapes_and_websockets_do_not_drive_rps(
+    metrics, monkeypatch, scope
+):
     counter = Mock()
     monkeypatch.setattr(metrics, "completed", counter)
 
@@ -49,7 +56,9 @@ async def test_probes_scrapes_and_websockets_do_not_drive_rps(metrics, monkeypat
     counter.inc.assert_not_called()
 
 
-async def test_exporter_releases_listener_even_on_lifespan_failure(metrics, monkeypatch):
+async def test_exporter_releases_listener_even_on_lifespan_failure(
+    metrics, monkeypatch
+):
     server, thread = Mock(), Mock()
     monkeypatch.setattr(metrics.settings, "metrics_enabled", True)
     monkeypatch.setattr(metrics.settings, "metrics_port", 9100)

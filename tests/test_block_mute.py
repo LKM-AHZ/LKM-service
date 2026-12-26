@@ -14,6 +14,7 @@ from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError, CommonErr
 from app.modules.comment.models import ContentComment
 from app.modules.comment.schemas import ContentCommentCreate
 from app.modules.comment.service import create_comment, like_comment
@@ -38,7 +39,6 @@ from app.modules.interaction.service import (
 )
 from app.modules.notification.service import create_notification, list_notifications
 from app.modules.search.service import search_items
-from app.err import BizError, CommonErr
 from tests.conftest import AuthUser, auth_user_uid
 
 
@@ -168,13 +168,17 @@ class TestBlockMuteSemantics:
         await block_user(db, a.id, b.id)
 
         rows = (
-            await db.execute(
-                select(UserFollow).where(
-                    (UserFollow.follower_id == a.id)
-                    | (UserFollow.follower_id == b.id)
+            (
+                await db.execute(
+                    select(UserFollow).where(
+                        (UserFollow.follower_id == a.id)
+                        | (UserFollow.follower_id == b.id)
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert len(rows) == 2
         assert all(r.deleted_at is not None for r in rows)
 
@@ -447,9 +451,7 @@ class TestRelationshipApi:
         assert [i["user_id"] for i in r.json()["data"]["items"]] == [str(other.id)]
 
         # 自 block / 不存在目标
-        self_resp = await client.post(
-            f"/api/v1/users/{me.id}/block", headers=headers
-        )
+        self_resp = await client.post(f"/api/v1/users/{me.id}/block", headers=headers)
         assert self_resp.status_code == 400
         missing = await client.post(
             f"/api/v1/users/{uuid.uuid4()}/block", headers=headers
@@ -471,9 +473,7 @@ class TestRelationshipApi:
     ) -> None:
         other = uuid.uuid4()
         # 缺 Authorization：authz 端口按既有口径回 403（与其它登录端点一致）
-        assert (
-            await client.post(f"/api/v1/users/{other}/block")
-        ).status_code == 403
+        assert (await client.post(f"/api/v1/users/{other}/block")).status_code == 403
         assert (
             await client.get(f"/api/v1/users/{other}/relationship")
         ).status_code == 403

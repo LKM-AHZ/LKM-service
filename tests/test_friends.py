@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError
 from app.modules.interaction import friends_service
 from app.modules.interaction.errors import InteractionErr
 from app.modules.interaction.models import FriendRelationship, UserRelationship
@@ -21,7 +22,6 @@ from app.modules.interaction.schemas import (
     FRIEND_STATUS_PENDING,
 )
 from app.ws import manager as ws_manager
-from app.err import BizError
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 
@@ -107,9 +107,7 @@ async def test_friend_request_accept_and_list(
     assert accepted.status_code == 200
 
     # 成为好友后，两端主列表都把「对方」放在 account/related 两个槽位。
-    alice_list = await client.get(
-        "/api/v1/stargate/relationships", headers=_h(alice)
-    )
+    alice_list = await client.get("/api/v1/stargate/relationships", headers=_h(alice))
     assert alice_list.status_code == 200
     assert alice_list.headers["x-total"] == "1"
     [row] = alice_list.json()
@@ -118,18 +116,14 @@ async def test_friend_request_accept_and_list(
     assert row["related_id"] == str(bob.id)
     assert row["account"]["nick"] == "Bob"
 
-    bob_list = await client.get(
-        "/api/v1/stargate/relationships", headers=_h(bob)
-    )
+    bob_list = await client.get("/api/v1/stargate/relationships", headers=_h(bob))
     [row] = bob_list.json()
     assert row["account_id"] == str(alice.id)
     assert row["account"]["nick"] == "Alice"
 
     # 请求列表清空。
     assert (
-        await client.get(
-            "/api/v1/stargate/relationships/requests", headers=_h(bob)
-        )
+        await client.get("/api/v1/stargate/relationships/requests", headers=_h(bob))
     ).json() == []
 
 
@@ -142,9 +136,7 @@ async def test_reverse_request_becomes_friend(
     await friends_service.send_request(db, alice.id, bob.id)
     await friends_service.send_request(db, bob.id, alice.id)
 
-    pair = await FriendRelationshipRepository(db).get_between(
-        alice.id, bob.id
-    )
+    pair = await FriendRelationshipRepository(db).get_between(alice.id, bob.id)
     assert pair is not None
     assert pair.status == FRIEND_STATUS_FRIEND
     assert pair.expires_at is None
@@ -183,9 +175,7 @@ async def test_block_merges_into_status_and_unblock_restores_friend(
 
     # 解除屏蔽（desktop 的 PATCH status=100）→ 恢复好友。
     await friends_service.update_status(db, alice.id, bob.id, FRIEND_STATUS_FRIEND)
-    views, _ = await friends_service.list_relationships(
-        db, alice.id, offset=0, take=20
-    )
+    views, _ = await friends_service.list_relationships(db, alice.id, offset=0, take=20)
     assert views[0].status == FRIEND_STATUS_FRIEND
     assert not await _is_blocked(db, alice.id, bob.id)
 
@@ -199,16 +189,12 @@ async def test_close_friend_and_alias(
 
     await friends_service.add_close_friend(db, alice.id, bob.id)
     await friends_service.update_alias(db, alice.id, bob.id, "  Bob  ")
-    views, _ = await friends_service.list_relationships(
-        db, alice.id, offset=0, take=20
-    )
+    views, _ = await friends_service.list_relationships(db, alice.id, offset=0, take=20)
     assert views[0].status == FRIEND_STATUS_CLOSE_FRIEND
     assert views[0].alias == "Bob"
 
     await friends_service.remove_close_friend(db, alice.id, bob.id)
-    views, _ = await friends_service.list_relationships(
-        db, alice.id, offset=0, take=20
-    )
+    views, _ = await friends_service.list_relationships(db, alice.id, offset=0, take=20)
     assert views[0].status == FRIEND_STATUS_FRIEND
 
 
@@ -264,9 +250,10 @@ async def test_delete_relationship_removes_both_directions(
     assert await friends_service.list_relationships(
         db, alice.id, offset=0, take=20
     ) == ([], 0)
-    assert await friends_service.list_relationships(
-        db, bob.id, offset=0, take=20
-    ) == ([], 0)
+    assert await friends_service.list_relationships(db, bob.id, offset=0, take=20) == (
+        [],
+        0,
+    )
 
 
 class _FakeWS:
@@ -288,6 +275,7 @@ async def test_overview_online_filter_uses_local_connection(
     monkeypatch.setattr(ws_manager, "get_redis", _no_redis)
     local = ws_manager.ConnectionManager()
     from app.modules.accounts import presence
+
     monkeypatch.setattr(presence, "manager", local)
 
     alice = await _user(auth_db, "alice")
@@ -328,11 +316,15 @@ async def test_friend_rows_are_deduped(
     await friends_service.send_request(db, alice.id, bob.id)
     await friends_service.send_request(db, alice.id, bob.id)
     rows = (
-        await db.execute(
-            select(FriendRelationship).where(
-                FriendRelationship.account_id == alice.id,
-                FriendRelationship.related_id == bob.id,
+        (
+            await db.execute(
+                select(FriendRelationship).where(
+                    FriendRelationship.account_id == alice.id,
+                    FriendRelationship.related_id == bob.id,
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert len(rows) == 1

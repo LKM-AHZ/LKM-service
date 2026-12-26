@@ -193,9 +193,7 @@ def _load_specs() -> tuple[ModuleSpec, ...]:
             f"LKM_PLUGIN_DENYLIST 不能禁用内置模块：{blocked}"
             "（内置模块是宿主的一部分，只能禁用外部插件）"
         )
-    ordered = PluginSet(
-        (*builtin, *discover_entry_points(exclude=disabled))
-    ).validate()
+    ordered = PluginSet((*builtin, *discover_entry_points(exclude=disabled))).validate()
     specs = tuple(
         _to_spec(manifest, builtin=manifest.name in builtin_names)
         for manifest in ordered
@@ -211,7 +209,9 @@ def _resolve_migration_dir(package: str) -> Path:
         raise ManifestError(f"迁移目录包 {package!r} 无法导入")
     locations = found.submodule_search_locations
     if not locations:
-        raise ManifestError(f"迁移目录包 {package!r} 不是包（需是含 revision 文件的目录）")
+        raise ManifestError(
+            f"迁移目录包 {package!r} 不是包（需是含 revision 文件的目录）"
+        )
     return Path(next(iter(locations)))
 
 

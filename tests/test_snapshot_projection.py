@@ -4,10 +4,10 @@ from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock
 
+from auth.snapshot import list_user_snapshots
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.schemas import AdminUserListItem
-from auth.snapshot import list_user_snapshots
 
 
 async def test_management_list_selects_pii_only_when_requested() -> None:

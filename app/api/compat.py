@@ -77,9 +77,7 @@ class _MetaParser(HTMLParser):
         self._in_title = False
         self._title_parts: list[str] = []
 
-    def handle_starttag(
-        self, tag: str, attrs: list[tuple[str, str | None]]
-    ) -> None:
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {k.lower(): (v or "") for k, v in attrs}
         if tag == "title":
             self._in_title = True
@@ -138,9 +136,7 @@ def _parse_html(html: str, base_url: str) -> dict[str, Any]:
         "site_name": _first(meta, "og:site_name", "application-name"),
         "content_type": _first(meta, "og:type"),
         "author": _first(meta, "author", "article:author"),
-        "published_date": _first(
-            meta, "article:published_time", "og:published_time"
-        ),
+        "published_date": _first(meta, "article:published_time", "og:published_time"),
     }
 
 
@@ -159,9 +155,7 @@ async def _fetch_preview(url: str) -> dict[str, Any]:
                 request = client.build_request("GET", current)
                 response = await client.send(request, stream=True)
             except httpx.HTTPError:
-                raise BizError(
-                    CommonErr.INVALID_INPUT, "failed to fetch url"
-                ) from None
+                raise BizError(CommonErr.INVALID_INPUT, "failed to fetch url") from None
             try:
                 if response.status_code in _REDIRECT_CODES:
                     location = response.headers.get("location")
@@ -172,9 +166,7 @@ async def _fetch_preview(url: str) -> dict[str, Any]:
                     current = urljoin(current, location)
                     continue
                 if response.status_code >= 400:
-                    raise BizError(
-                        CommonErr.INVALID_INPUT, "upstream rejected url"
-                    )
+                    raise BizError(CommonErr.INVALID_INPUT, "upstream rejected url")
                 content_type = response.headers.get("content-type", "")
                 if "html" not in content_type.lower():
                     return {

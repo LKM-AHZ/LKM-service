@@ -84,9 +84,7 @@ def register_worker_subscription(worker: str, subscription: str) -> None:
     :data:`WORKER_NAMES` 之一。挂到 ``default`` 最省事（该进程本来就多订阅并发消费）。
     """
     if worker not in WORKER_NAMES:
-        raise ValueError(
-            f"未知 worker {worker!r}；可选：{sorted(WORKER_NAMES)}"
-        )
+        raise ValueError(f"未知 worker {worker!r}；可选：{sorted(WORKER_NAMES)}")
     if subscription not in bus_topics.SUBSCRIPTIONS:
         raise ValueError(
             f"订阅 {subscription!r} 未登记；请先调用 app.bus.topics.register_subscription"
@@ -172,7 +170,9 @@ async def _consume(subscription_name: str) -> None:
     handlers = task_registry.handlers_for(subscription_name)
 
     @log_exceptions
-    async def _on_payload(payload: dict[str, Any], meta: bus_runtime.MessageMeta) -> None:
+    async def _on_payload(
+        payload: dict[str, Any], meta: bus_runtime.MessageMeta
+    ) -> None:
         # 契约错误负确认；缺少 routing_key 时只校验 fn/args。
         problems = event_contract.payload_violations(
             payload, meta.properties.get("routing_key")

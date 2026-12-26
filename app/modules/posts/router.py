@@ -324,15 +324,15 @@ async def create_post(
     row = await service.create_post(
         db, account_id=cur.id, organization_name=org, payload=payload
     )
-    return (
-        await service.serialize_posts(db, [row], cur.id, _base_url(request))
-    )[0]
+    return (await service.serialize_posts(db, [row], cur.id, _base_url(request)))[0]
 
 
 # ── 组织帖子与合集 ──────────────────────────────────────────────────
 
 
-async def _org_owner(db: AsyncSession, name: str) -> tuple[service.CollectionOwner, str]:
+async def _org_owner(
+    db: AsyncSession, name: str
+) -> tuple[service.CollectionOwner, str]:
     organization = await get_organization(db, name)
     return service.CollectionOwner(organization_id=organization.id), organization.name
 
@@ -479,9 +479,7 @@ async def org_add_collection_post(
     )
 
 
-@router.delete(
-    "/organizations/{organization_name}/collections/{slug}/posts/{post_id}"
-)
+@router.delete("/organizations/{organization_name}/collections/{slug}/posts/{post_id}")
 async def org_remove_collection_post(
     organization_name: str,
     slug: str,
@@ -499,9 +497,7 @@ async def org_remove_collection_post(
     )
 
 
-@router.post(
-    "/organizations/{organization_name}/collections/{slug}/posts/batch"
-)
+@router.post("/organizations/{organization_name}/collections/{slug}/posts/batch")
 async def org_batch_add_collection_posts(
     organization_name: str,
     slug: str,
@@ -519,9 +515,7 @@ async def org_batch_add_collection_posts(
     )
 
 
-@router.post(
-    "/organizations/{organization_name}/collections/{slug}/posts/batch/remove"
-)
+@router.post("/organizations/{organization_name}/collections/{slug}/posts/batch/remove")
 async def org_batch_remove_collection_posts(
     organization_name: str,
     slug: str,
@@ -539,9 +533,7 @@ async def org_batch_remove_collection_posts(
     )
 
 
-@router.put(
-    "/organizations/{organization_name}/collections/{slug}/posts/reorder"
-)
+@router.put("/organizations/{organization_name}/collections/{slug}/posts/reorder")
 async def org_reorder_collection(
     organization_name: str,
     slug: str,
@@ -795,9 +787,7 @@ async def account_reorder_collection(
     )
 
 
-@router.get(
-    "/accounts/{account_name}/collections/{slug}/posts/{post_id}/{direction}"
-)
+@router.get("/accounts/{account_name}/collections/{slug}/posts/{post_id}/{direction}")
 async def account_collection_neighbor(
     request: Request,
     account_name: str,
@@ -1026,12 +1016,8 @@ async def update_post(
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     row = await service.get_post(db, _uuid_or_404(post_id))
-    row = await service.update_post(
-        db, account_id=cur.id, post=row, payload=payload
-    )
-    return (
-        await service.serialize_posts(db, [row], cur.id, _base_url(request))
-    )[0]
+    row = await service.update_post(db, account_id=cur.id, post=row, payload=payload)
+    return (await service.serialize_posts(db, [row], cur.id, _base_url(request)))[0]
 
 
 @router.delete("/posts/{post_id}")
@@ -1053,9 +1039,7 @@ async def publish_post(
 ) -> dict[str, Any]:
     row = await service.get_post(db, _uuid_or_404(post_id))
     row = await service.publish_post(db, account_id=cur.id, post=row)
-    return (
-        await service.serialize_posts(db, [row], cur.id, _base_url(request))
-    )[0]
+    return (await service.serialize_posts(db, [row], cur.id, _base_url(request)))[0]
 
 
 @router.post("/posts/{post_id}/pin")
@@ -1115,9 +1099,7 @@ async def post_forwards(
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
     row = await service.get_post(db, _uuid_or_404(post_id))
-    rows, total = await service.list_forwards(
-        db, post=row, offset=offset, take=take
-    )
+    rows, total = await service.list_forwards(db, post=row, offset=offset, take=take)
     response.headers["X-Total"] = str(total)
     return await service.serialize_posts(
         db, rows, cur.id if cur else None, _base_url(request)
@@ -1219,9 +1201,7 @@ async def create_reply(
     row = await service.reply_to_post(
         db, account_id=cur.id, parent=parent, payload=payload
     )
-    return (
-        await service.serialize_posts(db, [row], cur.id, _base_url(request))
-    )[0]
+    return (await service.serialize_posts(db, [row], cur.id, _base_url(request)))[0]
 
 
 @router.get("/posts/{post_id}/reactions")
@@ -1257,9 +1237,7 @@ async def add_reaction(
     db: AsyncSession = Depends(get_session),
 ) -> None:
     post = await service.get_post(db, _uuid_or_404(post_id))
-    await service.add_reaction(
-        db, account_id=cur.id, post=post, symbol=payload.type
-    )
+    await service.add_reaction(db, account_id=cur.id, post=post, symbol=payload.type)
 
 
 @router.delete("/posts/{post_id}/reactions")

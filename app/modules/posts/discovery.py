@@ -123,7 +123,11 @@ async def suggestions(
             "reference_id": identity,
             "label": label,
             "score": round(score, 4),
-            "reasons": ["interest" if signal else ("recent_activity" if score > 0 else "public_profile")],
+            "reasons": [
+                "interest"
+                if signal
+                else ("recent_activity" if score > 0 else "public_profile")
+            ],
             "data": data,
         }
 

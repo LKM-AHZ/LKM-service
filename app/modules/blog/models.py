@@ -61,7 +61,12 @@ BLOG_TABLE_PLAN = {
         "updated_at",
     ],
     "blog_content_revisions": [
-        "content_id", "version", "content", "sha3", "author_id", "message",
+        "content_id",
+        "version",
+        "content",
+        "sha3",
+        "author_id",
+        "message",
         "created_at",
     ],
 }

@@ -197,9 +197,7 @@ def _filter_hidden(
     items = [hit for hit in page.items if hit.author_id not in hidden]
     if len(items) == len(page.items):
         return page
-    return PageData(
-        items=items, total=page.total, page=page.page, pages=page.pages
-    )
+    return PageData(items=items, total=page.total, page=page.page, pages=page.pages)
 
 
 async def search_items(
