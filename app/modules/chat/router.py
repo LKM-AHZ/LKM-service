@@ -129,9 +129,7 @@ async def accept_invite(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
-    return _json(
-        await service.respond_invite(db, cur.id, room_id, accept=True)
-    )
+    return _json(await service.respond_invite(db, cur.id, room_id, accept=True))
 
 
 @router.post("/rooms/{room_id}/invites/decline")
@@ -140,9 +138,7 @@ async def decline_invite(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
-    return _json(
-        await service.respond_invite(db, cur.id, room_id, accept=False)
-    )
+    return _json(await service.respond_invite(db, cur.id, room_id, accept=False))
 
 
 # ── 治理 ────────────────────────────────────────────────────────────────
@@ -159,9 +155,7 @@ async def report_message(
         if profiles
         else str(cur.id)
     )
-    return _json(
-        await service.report_message(db, cur.id, reporter_name, payload)
-    )
+    return _json(await service.report_message(db, cur.id, reporter_name, payload))
 
 
 @admin_router.get("/bans")
@@ -171,9 +165,7 @@ async def list_bans(
     _cur: CurrentUser = RequireLevel("admin"),
     auth: AsyncSession = Depends(get_chat_auth_read_session),
 ) -> JSONResponse:
-    rows, total = await chat_identity_port.list_bans(
-        auth, offset=offset, limit=limit
-    )
+    rows, total = await chat_identity_port.list_bans(auth, offset=offset, limit=limit)
     return JSONResponse(
         content=jsonable_encoder(
             {"items": [service.ban_json(row) for row in rows], "total": total}
@@ -202,14 +194,18 @@ async def set_ban(
         created_by=cur.id,
     )
     from app.modules.chat.realtime import command
-    await command("disconnect", {"user": str(user_id),
-        "disconnect": {"code": 3503, "reason": "Chat account banned"}})
+
+    await command(
+        "disconnect",
+        {
+            "user": str(user_id),
+            "disconnect": {"code": 3503, "reason": "Chat account banned"},
+        },
+    )
     return _json(
         {
             "user_id": str(ban.user_id),
-            "banned_until": ban.banned_until.isoformat()
-            if ban.banned_until
-            else None,
+            "banned_until": ban.banned_until.isoformat() if ban.banned_until else None,
             "reason": ban.reason,
         }
     )
@@ -291,9 +287,7 @@ async def patch_member_state(
     _cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
-    return _json(
-        await service.patch_member_state(db, room_id, account_id, payload)
-    )
+    return _json(await service.patch_member_state(db, room_id, account_id, payload))
 
 
 @router.delete("/rooms/{room_id}/members/{account_id}/nick")
@@ -316,9 +310,7 @@ async def set_timeout(
 ) -> JSONResponse:
     # 房间房主/管理员位由业务库成员角色表达；这里只允许平台管理员，避免任意登录用户禁言他人。
     return _json(
-        await service.set_timeout(
-            db, room_id, account_id, payload.timeout_until
-        )
+        await service.set_timeout(db, room_id, account_id, payload.timeout_until)
     )
 
 
@@ -435,6 +427,7 @@ async def list_mls_rooms(
 ) -> JSONResponse:
     rows = await service.list_mls_rooms(db)
     from app.modules.chat.room_service import list_rooms
+
     visible = {row["topic"] for row in await list_rooms(db, _cur.id)}
     rows = [row for row in rows if row["room_id"] in visible]
     return _json(rows)
@@ -467,9 +460,7 @@ async def register_mls_device(
 
 
 # ── 通话（LiveKit）───────────────────────────────────────────────────────
-async def _call_identity(
-    cur: CurrentUser, auth: AsyncSession
-) -> tuple[str, str]:
+async def _call_identity(cur: CurrentUser, auth: AsyncSession) -> tuple[str, str]:
     uid = (await chat_identity_port.resolve_uids(auth, [cur.id])).get(cur.id)
     identity = f"usr{uid}" if uid else str(cur.id)
     profiles = await chat_identity_port.profiles_by_user_ids(auth, [cur.id])
@@ -540,9 +531,7 @@ async def mute_participant(
     await service.require_call_manager(
         db, room_id, cur.id, is_admin=cur.role == "admin"
     )
-    await service.set_participant_publish(
-        db, room_id, account_id, enabled=False
-    )
+    await service.set_participant_publish(db, room_id, account_id, enabled=False)
     return _json({"ok": True})
 
 
@@ -556,9 +545,7 @@ async def unmute_participant(
     await service.require_call_manager(
         db, room_id, cur.id, is_admin=cur.role == "admin"
     )
-    await service.set_participant_publish(
-        db, room_id, account_id, enabled=True
-    )
+    await service.set_participant_publish(db, room_id, account_id, enabled=True)
     return _json({"ok": True})
 
 
@@ -587,7 +574,5 @@ async def invite_to_call(
         invitee_id = uuid.UUID(account_id)
     except ValueError:
         raise BizError(CommonErr.INVALID_INPUT, "invalid account id") from None
-    await service.invite_to_call(
-        db, room_id, inviter_id=cur.id, invitee_id=invitee_id
-    )
+    await service.invite_to_call(db, room_id, inviter_id=cur.id, invitee_id=invitee_id)
     return _json({"ok": True})

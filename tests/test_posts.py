@@ -72,16 +72,12 @@ async def test_post_crud_and_listing(
     assert created["published_at"] is not None
     assert created["categories"][0]["slug"] == "tech"
 
-    listing = await client.get(
-        "/api/v1/sphere/posts", params={"take": 20}
-    )
+    listing = await client.get("/api/v1/sphere/posts", params={"take": 20})
     assert listing.status_code == 200
     assert listing.headers["x-total"] == "1"
     assert listing.json()[0]["id"] == created["id"]
 
-    filtered = await client.get(
-        "/api/v1/sphere/posts", params={"categories": "tech"}
-    )
+    filtered = await client.get("/api/v1/sphere/posts", params={"categories": "tech"})
     assert len(filtered.json()) == 1
     filtered_none = await client.get(
         "/api/v1/sphere/posts", params={"categories": "other"}
@@ -105,9 +101,7 @@ async def test_post_crud_and_listing(
         f"/api/v1/sphere/posts/{created['id']}", headers=_h(alice)
     )
     assert deleted.status_code == 200
-    gone = await client.get(
-        "/api/v1/sphere/posts", params={"take": 20}
-    )
+    gone = await client.get("/api/v1/sphere/posts", params={"take": 20})
     assert gone.json() == []
 
 
@@ -149,9 +143,7 @@ async def test_post_attachments_and_publisher_images_carry_metadata(
     assert updated.json()["picture"]["mime_type"] == "image/*"
     assert updated.json()["background"]["mime_type"] == "image/*"
 
-    created = await _create_post(
-        client, alice, "pub", attachments=[str(attachment.id)]
-    )
+    created = await _create_post(client, alice, "pub", attachments=[str(attachment.id)])
     got = await client.get(f"/api/v1/sphere/posts/{created['id']}")
     assert got.status_code == 200, got.text
     [ref] = got.json()["attachments"]
@@ -179,34 +171,22 @@ async def test_post_listing_order_and_shuffle(
         )
     await db.flush()
 
-    desc = await client.get(
-        "/api/v1/sphere/posts", params={"order": "views_total"}
-    )
-    assert [p["id"] for p in desc.json()] == [
-        second["id"], first["id"], third["id"]
-    ]
-    asc = await client.get(
-        "/api/v1/sphere/posts", params={"order": "views_total asc"}
-    )
-    assert [p["id"] for p in asc.json()] == [
-        third["id"], first["id"], second["id"]
-    ]
-    unknown = await client.get(
-        "/api/v1/sphere/posts", params={"order": "bogus"}
-    )
+    desc = await client.get("/api/v1/sphere/posts", params={"order": "views_total"})
+    assert [p["id"] for p in desc.json()] == [second["id"], first["id"], third["id"]]
+    asc = await client.get("/api/v1/sphere/posts", params={"order": "views_total asc"})
+    assert [p["id"] for p in asc.json()] == [third["id"], first["id"], second["id"]]
+    unknown = await client.get("/api/v1/sphere/posts", params={"order": "bogus"})
     # 未知字段回落 created_at desc：后发先至，且不报错。
     assert unknown.status_code == 200
-    assert [p["id"] for p in unknown.json()] == [
-        third["id"], second["id"], first["id"]
-    ]
+    assert [p["id"] for p in unknown.json()] == [third["id"], second["id"], first["id"]]
 
-    shuffled = await client.get(
-        "/api/v1/sphere/posts", params={"shuffle": "true"}
-    )
+    shuffled = await client.get("/api/v1/sphere/posts", params={"shuffle": "true"})
     assert shuffled.status_code == 200
     assert shuffled.headers["x-total"] == "3"
     assert {p["id"] for p in shuffled.json()} == {
-        first["id"], second["id"], third["id"]
+        first["id"],
+        second["id"],
+        third["id"],
     }
 
     # 不支持的检索引擎应明确拒绝，不能静默伪装成执行了所选引擎。
@@ -250,9 +230,7 @@ async def test_cloud_drafts_and_publish(
     public_list = await client.get("/api/v1/sphere/posts")
     assert public_list.json() == []
 
-    drafts = await client.get(
-        "/api/v1/sphere/posts/drafts", headers=_h(alice)
-    )
+    drafts = await client.get("/api/v1/sphere/posts/drafts", headers=_h(alice))
     assert [item["id"] for item in drafts.json()] == [draft["id"]]
 
     published = await client.post(
@@ -290,15 +268,11 @@ async def test_replies_thread_and_counts(
     assert nested.status_code == 200
     assert nested.json()["threaded_post_id"] == root["id"]
 
-    replies = await client.get(
-        f"/api/v1/sphere/posts/{root['id']}/replies"
-    )
+    replies = await client.get(f"/api/v1/sphere/posts/{root['id']}/replies")
     assert replies.headers["x-total"] == "1"
     assert len(replies.json()) == 1
 
-    threaded = await client.get(
-        f"/api/v1/sphere/posts/{root['id']}/replies/threaded"
-    )
+    threaded = await client.get(f"/api/v1/sphere/posts/{root['id']}/replies/threaded")
     assert threaded.status_code == 200
     assert threaded.json()[0]["post"]["content"] == "reply"
     assert threaded.json()[0]["depth"] == 1
@@ -306,9 +280,7 @@ async def test_replies_thread_and_counts(
     detail = await client.get(f"/api/v1/sphere/posts/{root['id']}")
     assert detail.json()["replies_count"] == 1
 
-    thread = await client.get(
-        f"/api/v1/sphere/posts/{nested.json()['id']}/thread"
-    )
+    thread = await client.get(f"/api/v1/sphere/posts/{nested.json()['id']}/thread")
     assert thread.status_code == 200
     data = thread.json()
     assert data["current"]["post"]["content"] == "nested"
@@ -338,16 +310,12 @@ async def test_reactions_bookmarks_and_boost(
     assert reactions.headers["x-total"] == "1"
     assert reactions.json()[0]["symbol"] == "thumb_up"
 
-    detail = await client.get(
-        f"/api/v1/sphere/posts/{post['id']}", headers=_h(bob)
-    )
+    detail = await client.get(f"/api/v1/sphere/posts/{post['id']}", headers=_h(bob))
     assert detail.json()["reactions_count"] == {"thumb_up": 1}
     assert detail.json()["reactions_made"] == {"thumb_up": True}
     assert detail.json()["upvotes"] == 1
 
-    await client.delete(
-        f"/api/v1/sphere/posts/{post['id']}/reactions", headers=_h(bob)
-    )
+    await client.delete(f"/api/v1/sphere/posts/{post['id']}/reactions", headers=_h(bob))
     detail_after = await client.get(
         f"/api/v1/sphere/posts/{post['id']}", headers=_h(bob)
     )
@@ -357,9 +325,7 @@ async def test_reactions_bookmarks_and_boost(
         f"/api/v1/sphere/posts/{post['id']}/bookmark", headers=_h(bob)
     )
     assert bookmark.status_code == 200
-    bookmarks = await client.get(
-        "/api/v1/sphere/posts/bookmarks", headers=_h(bob)
-    )
+    bookmarks = await client.get("/api/v1/sphere/posts/bookmarks", headers=_h(bob))
     assert [item["id"] for item in bookmarks.json()] == [post["id"]]
     fetched = await client.get(
         f"/api/v1/sphere/posts/{post['id']}/bookmark", headers=_h(bob)
@@ -398,9 +364,7 @@ async def test_pin_feature_and_forwards(
     forward = await _create_post(
         client, alice, "pub", content="forward", forwarded_post_id=post["id"]
     )
-    forwards = await client.get(
-        f"/api/v1/sphere/posts/{post['id']}/forwards"
-    )
+    forwards = await client.get(f"/api/v1/sphere/posts/{post['id']}/forwards")
     assert forwards.headers["x-total"] == "1"
     assert forwards.json()[0]["id"] == forward["id"]
     assert forwards.json()[0]["forwarded_post"]["id"] == post["id"]
@@ -431,13 +395,9 @@ async def test_categories_tags_and_subscriptions(
     assert tags.json()[0]["usage"] == 1
 
     # 发帖标签联想按 name/slug 过滤（大小写不敏感）。
-    filtered = await client.get(
-        "/api/v1/sphere/posts/tags", params={"query": "AI"}
-    )
+    filtered = await client.get("/api/v1/sphere/posts/tags", params={"query": "AI"})
     assert [tag["slug"] for tag in filtered.json()] == ["ai"]
-    no_match = await client.get(
-        "/api/v1/sphere/posts/tags", params={"query": "rust"}
-    )
+    no_match = await client.get("/api/v1/sphere/posts/tags", params={"query": "rust"})
     assert no_match.json() == []
 
     subscribed = await client.post(
@@ -554,7 +514,9 @@ async def test_watch_preferences_persist_and_isolate_accounts(
     path = "/api/v1/sphere/posts/watch"
     defaults = (await client.get(path, headers=_h(alice))).json()
     assert [x["source"] for x in defaults] == ["bookmark", "reaction", "reply"]
-    updated = await client.put(path, headers=_h(alice), json={"bookmark": {"reactions": False}})
+    updated = await client.put(
+        path, headers=_h(alice), json={"bookmark": {"reactions": False}}
+    )
     assert updated.status_code == 200
     assert updated.json()[0]["notify_reactions"] is False
     await client.put(path, headers=_h(alice), json={"reaction": {"edits": False}})
@@ -584,20 +546,26 @@ async def test_watch_notifications_respect_source_filters_and_deduplicate(
     item = await _create_post(client, alice, "pub")
     post = await db.get(Post, uuid.UUID(item["id"]))
     assert post is not None
-    db.add_all([
-        PostBookmark(post_id=post.id, account_id=bob.id),
-        PostReaction(post_id=post.id, account_id=bob.id, symbol="like"),
-        PostBookmark(post_id=post.id, account_id=alice.id),
-    ])
+    db.add_all(
+        [
+            PostBookmark(post_id=post.id, account_id=bob.id),
+            PostReaction(post_id=post.id, account_id=bob.id, symbol="like"),
+            PostBookmark(post_id=post.id, account_id=alice.id),
+        ]
+    )
     await db.flush()
-    await service.update_watch_preferences(db, bob.id, WatchUpdate.model_validate({
-        "bookmark": {"edits": False}, "reaction": {"edits": False}
-    }))
+    await service.update_watch_preferences(
+        db,
+        bob.id,
+        WatchUpdate.model_validate(
+            {"bookmark": {"edits": False}, "reaction": {"edits": False}}
+        ),
+    )
     await service.notify_watchers(db, post, alice.id, "edits")
     assert (await db.scalars(select(Notification))).all() == []
-    await service.update_watch_preferences(db, bob.id, WatchUpdate.model_validate({
-        "reaction": {"edits": True}
-    }))
+    await service.update_watch_preferences(
+        db, bob.id, WatchUpdate.model_validate({"reaction": {"edits": True}})
+    )
     await service.notify_watchers(db, post, alice.id, "edits")
     rows = (await db.scalars(select(Notification))).all()
     assert len(rows) == 1
@@ -645,9 +613,7 @@ async def test_personal_signing_coauthors_and_edit_permissions(
     assert forbidden.status_code == 403
 
     # 个人账号按作者过滤可见。
-    listing = await client.get(
-        "/api/v1/sphere/posts", params={"author": "alice"}
-    )
+    listing = await client.get("/api/v1/sphere/posts", params={"author": "alice"})
     assert listing.status_code == 200
     assert [item["id"] for item in listing.json()] == [data["id"]]
 
@@ -689,7 +655,5 @@ async def test_personal_collections_lifecycle(
         json={"post_id": post_id},
     )
     assert added.status_code == 200
-    detail = await client.get(
-        "/api/v1/sphere/accounts/alice/collections/notes/posts"
-    )
+    detail = await client.get("/api/v1/sphere/accounts/alice/collections/notes/posts")
     assert [p["id"] for p in detail.json()] == [post_id]

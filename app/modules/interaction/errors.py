@@ -64,6 +64,4 @@ register_unique_constraint("like", InteractionErr.DUPLICATE_LIKE)
 register_unique_constraint("user_follows", FollowErr.DUPLICATE_FOLLOW)
 register_unique_constraint("board_follows", FollowErr.DUPLICATE_FOLLOW)
 # 好友配对唯一键：并发重复请求收敛为「已经是好友」。
-register_unique_constraint(
-    "friend_relationships", InteractionErr.FRIEND_ALREADY_EXISTS
-)
+register_unique_constraint("friend_relationships", InteractionErr.FRIEND_ALREADY_EXISTS)

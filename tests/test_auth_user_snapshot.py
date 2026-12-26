@@ -12,8 +12,6 @@ import uuid
 from dataclasses import FrozenInstanceError
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from auth.models import Profile, User
 from auth.security import hashpwd
 from auth.snapshot import (
@@ -21,6 +19,8 @@ from auth.snapshot import (
     get_user_snapshot,
     get_user_snapshot_batch,
 )
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from tests.conftest import DB
 
 # 固定 uuid7 形态常量（跨断言复用；第 3 段以 7 开头、第 4 段以 8 开头）

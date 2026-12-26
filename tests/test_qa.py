@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError
 from app.modules.points.service import get_balance, reward
 from app.modules.qa.errors import QaErr
 from app.modules.qa.models import QAQuestion
@@ -27,7 +28,6 @@ from app.modules.qa.service import (
     get_question,
     list_questions,
 )
-from app.err import BizError
 from tests.conftest import auth_user_uid
 
 

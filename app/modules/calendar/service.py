@@ -65,7 +65,9 @@ def normalize_tags(tags: Sequence[str]) -> list[str]:
     return sorted(seen)
 
 
-def _recurrence_wire(rec: RecurrenceIn | dict[str, Any] | None) -> dict[str, Any] | None:
+def _recurrence_wire(
+    rec: RecurrenceIn | dict[str, Any] | None,
+) -> dict[str, Any] | None:
     if rec is None:
         return None
     if isinstance(rec, RecurrenceIn):
@@ -163,7 +165,9 @@ def _parse_dt(value: Any) -> datetime.datetime | None:
     if isinstance(value, datetime.datetime):
         return _as_utc(value)
     try:
-        return _as_utc(datetime.datetime.fromisoformat(str(value).replace("Z", "+00:00")))
+        return _as_utc(
+            datetime.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        )
     except ValueError:
         return None
 
@@ -275,7 +279,9 @@ def next_instance(
 # ---------------------------------------------------------------------------
 # 可见性
 # ---------------------------------------------------------------------------
-async def _following_ids(db: AsyncSession, viewer_id: uuid.UUID | None) -> list[uuid.UUID]:
+async def _following_ids(
+    db: AsyncSession, viewer_id: uuid.UUID | None
+) -> list[uuid.UUID]:
     if viewer_id is None:
         return []
     return await get_following_ids(db, viewer_id)
@@ -307,7 +313,9 @@ def _can_view(
     return event.visibility == VIS_FRIENDS and event.owner_id in following_ids
 
 
-async def _subscribed_ids(db: AsyncSession, subscriber_id: uuid.UUID) -> list[uuid.UUID]:
+async def _subscribed_ids(
+    db: AsyncSession, subscriber_id: uuid.UUID
+) -> list[uuid.UUID]:
     rows = await db.execute(
         select(CalendarSubscription.target_id).where(
             CalendarSubscription.subscriber_id == subscriber_id

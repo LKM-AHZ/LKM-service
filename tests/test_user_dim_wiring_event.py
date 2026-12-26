@@ -19,6 +19,10 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
+from auth.db.base import auth_metadata
+from auth.models import Profile, User
+from auth.security import hashpwd
+from auth.tasks import invalidate_user_snap, reconcile_user_dim
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -27,10 +31,6 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import StaticPool
 
-from auth.db.base import auth_metadata
-from auth.models import Profile, User
-from auth.security import hashpwd
-from auth.tasks import invalidate_user_snap, reconcile_user_dim
 from app.config import settings
 from app.db.base import Base
 from app.db.model_registry import ensure_all_models

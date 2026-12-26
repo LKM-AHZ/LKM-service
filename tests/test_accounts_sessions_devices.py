@@ -6,10 +6,10 @@ import datetime
 import secrets
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from auth.models import RefreshToken
 from auth.security import create_access_token
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 
@@ -49,8 +49,7 @@ def _refresh(
         trusted=True,
         parent_id=parent_id,
         last_used_at=last_used_at or datetime.datetime.now(datetime.UTC),
-        expires_at=datetime.datetime.now(datetime.UTC)
-        + datetime.timedelta(days=7),
+        expires_at=datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=7),
     )
     auth_db.add(row)
     return row
@@ -113,9 +112,7 @@ async def test_devices_group_by_device_and_expose_metadata(
         str(current.id),
         str(rotated.id),
     }
-    current_session = next(
-        s for s in first["sessions"] if s["id"] == str(current.id)
-    )
+    current_session = next(s for s in first["sessions"] if s["id"] == str(current.id))
     assert current_session["is_current"] is True
     assert current_session["ip_address"] == "203.0.113.7"
     assert current_session["user_agent"].startswith("Solian/")

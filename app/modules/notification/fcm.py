@@ -21,25 +21,45 @@ _auth_lock = asyncio.Lock()
 MAX_CONCURRENT_SENDS = 20
 
 
-async def _access_token(client: httpx.AsyncClient, credentials: dict, fingerprint: str) -> str:
+async def _access_token(
+    client: httpx.AsyncClient, credentials: dict, fingerprint: str
+) -> str:
     global _auth_cache
     async with _auth_lock:
-        if _auth_cache and _auth_cache[0] == fingerprint and _auth_cache[2] > time.time():
+        if (
+            _auth_cache
+            and _auth_cache[0] == fingerprint
+            and _auth_cache[2] > time.time()
+        ):
             return _auth_cache[1]
         now = int(time.time())
-        assertion = jwt.encode({
-            "iss": credentials["client_email"],
-            "scope": "https://www.googleapis.com/auth/firebase.messaging",
-            "aud": "https://oauth2.googleapis.com/token", "iat": now, "exp": now + 3600,
-        }, credentials["private_key"], algorithm="RS256")
-        auth = await client.post("https://oauth2.googleapis.com/token", data={
-            "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": assertion,
-        })
+        assertion = jwt.encode(
+            {
+                "iss": credentials["client_email"],
+                "scope": "https://www.googleapis.com/auth/firebase.messaging",
+                "aud": "https://oauth2.googleapis.com/token",
+                "iat": now,
+                "exp": now + 3600,
+            },
+            credentials["private_key"],
+            algorithm="RS256",
+        )
+        auth = await client.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                "assertion": assertion,
+            },
+        )
         if auth.status_code != 200:
             raise RuntimeError("FCM authentication failed")
         result = auth.json()
         bearer = result["access_token"]
-        _auth_cache = (fingerprint, bearer, time.time() + max(0, int(result.get("expires_in", 3600)) - 60))
+        _auth_cache = (
+            fingerprint,
+            bearer,
+            time.time() + max(0, int(result.get("expires_in", 3600)) - 60),
+        )
         return bearer
 
 
@@ -59,18 +79,42 @@ async def send_fcm(tokens: list[str], data: dict) -> list[str]:
 
         async def deliver(token: str) -> str | None:
             async with semaphore:
-                result = await client.post(f"https://fcm.googleapis.com/v1/projects/{project}/messages:send",
-                    headers={"Authorization": f"Bearer {bearer}"}, json={"message": {
-                        "token": token,
-                        "notification": {"title": "理科迷", "body": "您有一条新消息"},
-                        "data": {k: str(v) for k, v in data.items() if k in {"room_id", "message_id"}},
-                        "android": {"collapse_key": str(data.get("room_id", "chat"))},
-                        "apns": {"headers": {"apns-collapse-id": str(data.get("room_id", "chat"))[:64]}},
-                    }})
+                result = await client.post(
+                    f"https://fcm.googleapis.com/v1/projects/{project}/messages:send",
+                    headers={"Authorization": f"Bearer {bearer}"},
+                    json={
+                        "message": {
+                            "token": token,
+                            "notification": {
+                                "title": "理科迷",
+                                "body": "您有一条新消息",
+                            },
+                            "data": {
+                                k: str(v)
+                                for k, v in data.items()
+                                if k in {"room_id", "message_id"}
+                            },
+                            "android": {
+                                "collapse_key": str(data.get("room_id", "chat"))
+                            },
+                            "apns": {
+                                "headers": {
+                                    "apns-collapse-id": str(
+                                        data.get("room_id", "chat")
+                                    )[:64]
+                                }
+                            },
+                        }
+                    },
+                )
             if result.status_code == 200:
                 return None
             error = result.json().get("error", {})
-            codes = {item.get("errorCode") for item in error.get("details", []) if isinstance(item, dict)}
+            codes = {
+                item.get("errorCode")
+                for item in error.get("details", [])
+                if isinstance(item, dict)
+            }
             if "UNREGISTERED" in codes:
                 return token
             # Raised outside the semaphore: a failure must not hold a slot.

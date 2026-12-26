@@ -239,7 +239,9 @@ class TestInternalEndpointAuth:
             headers={"Authorization": "Bearer wrong"},
         )
         assert resp.status_code == 401
-        resp2 = await auth_front_client.get(f"/api/v1/auth/internal/users/{snap_user}/snapshot")
+        resp2 = await auth_front_client.get(
+            f"/api/v1/auth/internal/users/{snap_user}/snapshot"
+        )
         assert resp2.status_code == 401
 
     async def test_valid_token_returns_frozen_fields_no_pii(
@@ -375,7 +377,9 @@ class TestBatchByIds:
 
 
 class TestBatchEndpoint:
-    async def _get(self, auth_front_client: Client, ids: str, token: str = "real-token"):
+    async def _get(
+        self, auth_front_client: Client, ids: str, token: str = "real-token"
+    ):
         return await auth_front_client.get(
             "/api/v1/auth/internal/users/by-ids",
             params={"ids": ids},
@@ -401,7 +405,9 @@ class TestBatchEndpoint:
         self, auth_front_client: Client, db: DB, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(settings, "auth_http_token", "real-token")
-        assert (await self._get(auth_front_client, _WIRE_UID, token="wrong")).status_code == 401
+        assert (
+            await self._get(auth_front_client, _WIRE_UID, token="wrong")
+        ).status_code == 401
         monkeypatch.setattr(settings, "auth_http_token", "")
         assert (await self._get(auth_front_client, _WIRE_UID)).status_code == 401
 

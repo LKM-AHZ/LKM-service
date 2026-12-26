@@ -132,9 +132,7 @@ def _device_json(row: dict[str, Any], account_id: uuid.UUID) -> dict[str, Any]:
         "device_label": row.get("device_label"),
         "account_id": str(account_id),
         "platform": int(row.get("platform") or 0),
-        "sessions": [
-            _session_json(session, account_id) for session in row["sessions"]
-        ],
+        "sessions": [_session_json(session, account_id) for session in row["sessions"]],
         "is_current": bool(row.get("is_current")),
         "category": row.get("category") or "device",
         "trusted": bool(row.get("trusted")),
@@ -165,9 +163,7 @@ async def develop_board(
     ]
 
 
-def _activation_payload(
-    cur: CurrentUser, *, invite_consumed: bool
-) -> dict[str, Any]:
+def _activation_payload(cur: CurrentUser, *, invite_consumed: bool) -> dict[str, Any]:
     """激活进度：已验证联系方式或邀请码激活即视为已激活。
 
     LKM 没有站内测试提供方（桌面「参加测试」指向外部站点），因此 ``tests`` 恒为空；
@@ -175,9 +171,7 @@ def _activation_payload(
     输入区，而不是像旧实现那样被恒定显示为「已免除测试」。
     """
     has_contact = cur.has_verified_contact
-    is_activated = (
-        has_contact or cur.activated_at is not None or invite_consumed
-    )
+    is_activated = has_contact or cur.activated_at is not None or invite_consumed
     return {
         "is_activated": is_activated,
         "tests_enabled": False,
@@ -406,9 +400,7 @@ async def my_credit_history(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    rows, total = await service.credit_history(
-        db, cur.id, offset=offset, take=take
-    )
+    rows, total = await service.credit_history(db, cur.id, offset=offset, take=take)
     return _page(response, rows, total)
 
 
@@ -452,9 +444,7 @@ async def list_punishments(
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
     del cur
-    rows, total = await service.list_punishments(
-        db, username, offset=offset, take=take
-    )
+    rows, total = await service.list_punishments(db, username, offset=offset, take=take)
     return _page(response, rows, total)
 
 
@@ -923,9 +913,7 @@ async def account_timeline(
     session_where = ActivitySession.account_id == user_id
     total += (
         await db.scalar(
-            select(func.count()).select_from(ActivitySession).where(
-                session_where
-            )
+            select(func.count()).select_from(ActivitySession).where(session_where)
         )
         or 0
     )
@@ -953,9 +941,7 @@ async def account_timeline(
         review_where = ActivityReview.account_id == user_id
         total += (
             await db.scalar(
-                select(func.count()).select_from(ActivityReview).where(
-                    review_where
-                )
+                select(func.count()).select_from(ActivityReview).where(review_where)
             )
             or 0
         )
@@ -994,8 +980,7 @@ async def account_timeline(
                 .select_from(ActivityCollectionItem)
                 .join(
                     ActivityCollection,
-                    ActivityCollection.id
-                    == ActivityCollectionItem.collection_id,
+                    ActivityCollection.id == ActivityCollectionItem.collection_id,
                 )
                 .where(*status_where)
             )
@@ -1006,8 +991,7 @@ async def account_timeline(
                 select(ActivityCollectionItem)
                 .join(
                     ActivityCollection,
-                    ActivityCollection.id
-                    == ActivityCollectionItem.collection_id,
+                    ActivityCollection.id == ActivityCollectionItem.collection_id,
                 )
                 .where(*status_where)
                 .order_by(ActivityCollectionItem.updated_at.desc())
@@ -1213,9 +1197,7 @@ async def authorize_app_scopes(
     auth: AsyncSession = Depends(_auth_write_session),
 ) -> dict[str, Any]:
     scopes = list(dict.fromkeys(payload.scopes))
-    updated = await oauth_store_port.update_grant_scopes(
-        auth, cur.id, app_id, scopes
-    )
+    updated = await oauth_store_port.update_grant_scopes(auth, cur.id, app_id, scopes)
     if updated is None:
         raise BizError(CommonErr.NOT_FOUND, "authorized app not found")
     return {"id": app_id, "scopes": updated["scopes"]}

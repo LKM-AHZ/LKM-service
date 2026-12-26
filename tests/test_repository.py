@@ -39,9 +39,7 @@ class BoardRepository(AsyncRepository[Board]):
     model = Board
 
 
-async def _make_event(
-    db: DB, owner_id: uuid.UUID, title: str = "f"
-) -> CalendarEvent:
+async def _make_event(db: DB, owner_id: uuid.UUID, title: str = "f") -> CalendarEvent:
     return await CalendarEventRepository(db).create(
         owner_id=owner_id,
         title=title,

@@ -14,12 +14,12 @@
 
 import uuid
 
+from auth.models import User
+from auth.snapshot import get_user_snapshot_batch
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth.models import User
-from auth.snapshot import get_user_snapshot_batch
 from tests.conftest import DB, auth_user_uid
 
 

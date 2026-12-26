@@ -1,7 +1,8 @@
 """Contract between the service permission enum and auth's central catalog."""
 
-from app.modules.rbac import permissions as service_permissions
 from auth import permissions as auth_permissions
+
+from app.modules.rbac import permissions as service_permissions
 
 
 def _values(enum_cls) -> set[str]:
@@ -50,6 +51,7 @@ def test_super_admin_gets_everything():
 
 
 def test_platform_role_set():
-    assert auth_permissions.PLATFORM_ROLES == frozenset(
-        {"platform:member", "platform:admin"}
+    assert (
+        frozenset({"platform:member", "platform:admin"})
+        == auth_permissions.PLATFORM_ROLES
     )

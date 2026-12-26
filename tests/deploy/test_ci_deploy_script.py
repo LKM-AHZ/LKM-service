@@ -24,7 +24,10 @@ def test_bridge_delegates_to_root_preview_or_explicit_apply(tmp_path, apply):
     result = subprocess.run(args, capture_output=True, text=True)
     assert result.returncode == 0
     assert json.loads(result.stdout) == [
-        "rabbitmq", "--bundle", str(bundle), *(["--apply"] if apply else []),
+        "rabbitmq",
+        "--bundle",
+        str(bundle),
+        *(["--apply"] if apply else []),
     ]
 
 
@@ -33,9 +36,20 @@ def test_old_single_image_invocation_cannot_mutate_cluster(tmp_path):
     marker = tmp_path / "mutated"
     fake.write_text('#!/bin/sh\ntouch "$MUTATION_MARKER"\n')
     fake.chmod(0o755)
-    result = subprocess.run([
-        "bash", str(SCRIPT), "registry/service:" + "a" * 40, "lkm",
-    ], env={**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
-            "MUTATION_MARKER": str(marker)}, capture_output=True, text=True)
+    result = subprocess.run(
+        [
+            "bash",
+            str(SCRIPT),
+            "registry/service:" + "a" * 40,
+            "lkm",
+        ],
+        env={
+            **os.environ,
+            "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
+            "MUTATION_MARKER": str(marker),
+        },
+        capture_output=True,
+        text=True,
+    )
     assert result.returncode == 2
     assert not marker.exists()

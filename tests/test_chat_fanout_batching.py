@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 import pytest
 
 from app.modules.chat import presence, realtime
@@ -23,7 +25,7 @@ class _Response:
 class _Client:
     """记录每次 POST 的假 httpx client。"""
 
-    calls: list[tuple[str, dict]] = []
+    calls: ClassVar[list[tuple[str, dict]]] = []
 
     def __init__(self, **kwargs) -> None:
         pass
@@ -40,11 +42,7 @@ class _Client:
         if url.endswith("/api/batch"):
             # 真实 reply 形如 {"presence": {"presence": {...}}}：比单命令多一层。
             return _Response(
-                {
-                    "replies": [
-                        {"presence": {"presence": {}}} for _ in body["commands"]
-                    ]
-                }
+                {"replies": [{"presence": {"presence": {}}} for _ in body["commands"]]}
             )
         return _Response({"result": {}})
 
@@ -103,14 +101,14 @@ async def test_online_users_dedupes_and_tolerates_failed_replies(
             # 单个 reply 带 error 时，该成员按离线处理，不影响其余成员。
             {"error": {"code": 108, "message": "not available"}},
         ]
+
     monkeypatch.setattr(presence, "batch", fake_batch)
     assert await presence.online_users(["a", "b", "a"]) == {"a"}
 
 
 async def test_batch_chunks_large_command_lists() -> None:
     commands = [
-        {"presence": {"channel": f"user:u{i}"}}
-        for i in range(realtime.BATCH_CHUNK + 5)
+        {"presence": {"channel": f"user:u{i}"}} for i in range(realtime.BATCH_CHUNK + 5)
     ]
     replies = await realtime.batch(commands)
     assert len(replies) == len(commands)

@@ -60,12 +60,8 @@ class Survey(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     notify_subscribers: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )
-    is_anonymous: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False
-    )
-    hide_results: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False
-    )
+    is_anonymous: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    hide_results: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     questions: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"
     )
@@ -83,9 +79,7 @@ class Survey(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
 class SurveyAnswer(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     __tablename__: str = "survey_answers"
     __table_args__: tuple[Any, ...] = (
-        UniqueConstraint(
-            "survey_id", "account_id", name="uq_survey_answers_slot"
-        ),
+        UniqueConstraint("survey_id", "account_id", name="uq_survey_answers_slot"),
         Index("ix_survey_answers_survey", "survey_id"),
     )
 

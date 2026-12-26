@@ -1,5 +1,4 @@
-"""Prefect flow 入口模块：装配后重导出各 flow 对象。
-"""
+"""Prefect flow 入口模块：装配后重导出各 flow 对象。"""
 
 from __future__ import annotations
 

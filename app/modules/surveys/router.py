@@ -105,7 +105,9 @@ async def create_survey(
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     return await service.create_survey(
-        db, account_id=cur.id, organization_name=org,
+        db,
+        account_id=cur.id,
+        organization_name=org,
         payload=payload,
         base_url=_base_url(request),
     )

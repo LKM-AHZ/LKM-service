@@ -39,7 +39,13 @@ async def test_import_rows_posts_payload_and_returns_count(monkeypatch) -> None:
     monkeypatch.setattr(migrate, "_post", fake_post)
 
     imported = await migrate.import_rows(
-        [{"role_name": "platform:member", "permission": "bot.tool.member", "enabled": True}],
+        [
+            {
+                "role_name": "platform:member",
+                "permission": "bot.tool.member",
+                "enabled": True,
+            }
+        ],
         auth_url="http://auth:8001",
         auth_token="secret",
         actor_id="actor-1",

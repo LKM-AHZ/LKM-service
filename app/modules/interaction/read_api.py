@@ -21,16 +21,12 @@ from app.modules.interaction.repository import (
 )
 
 
-async def get_blocked_ids(
-    db: AsyncSession, user_id: uuid.UUID
-) -> list[uuid.UUID]:
+async def get_blocked_ids(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
     """与 ``user_id`` 存在 block 的对方 id（**双向**合并；block 语义互斥）。"""
     return await UserRelationshipRepository(db).list_blocked_either_direction(user_id)
 
 
-async def get_muted_ids(
-    db: AsyncSession, user_id: uuid.UUID
-) -> list[uuid.UUID]:
+async def get_muted_ids(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
     """``user_id`` 主动静音的目标 id（单向：对方不受影响）。"""
     return await UserRelationshipRepository(db).list_target_ids(user_id, "mute")
 
@@ -53,9 +49,7 @@ async def is_blocked_either_direction(
     )
 
 
-async def is_muted(
-    db: AsyncSession, user_id: uuid.UUID, target_id: uuid.UUID
-) -> bool:
+async def is_muted(db: AsyncSession, user_id: uuid.UUID, target_id: uuid.UUID) -> bool:
     """``user_id`` 是否静音了 ``target_id``（单向判定）。"""
     return await UserRelationshipRepository(db).relation_exists(
         user_id, target_id, "mute"

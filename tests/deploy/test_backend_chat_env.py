@@ -24,9 +24,7 @@ _CHAT_KEYS = {
 
 
 def test_compose_backend_inherits_chat_env() -> None:
-    compose = yaml.safe_load(
-        (_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-    )
+    compose = yaml.safe_load((_ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
     env: dict[str, Any] = compose["services"]["backend"].get("environment") or {}
     missing = sorted(_CHAT_KEYS - set(env))
     assert not missing, (

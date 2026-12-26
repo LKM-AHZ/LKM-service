@@ -21,12 +21,12 @@ RolePermission(super_admin 默认 grants) 在 auth realm，由 ``auth_db`` 直�
 
 import uuid
 
+from auth.models import AuditLog, RolePermission, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.deps import COOKIE_NAME, COOKIE_PATH, create_admin_access_token
 from app.modules.content.models import Board, ContentItem
-from auth.models import AuditLog, RolePermission, User
 from tests.conftest import DB, Client, auth_user_uid
 
 # 拆库后业务 realm 无 users：本文件一律经 auth realm 造 User + 从 auth_db ORM row mint
@@ -82,7 +82,7 @@ class TestAdminMe:
     ) -> None:
         """auth 服务未接出 → 即便带有效 admin cookie 也 fail-closed 403。"""
         admin = await _mk_admin(auth_db, "seam_off_admin")
-        await _grant_super_admin(auth_db,"admin.dashboard")
+        await _grant_super_admin(auth_db, "admin.dashboard")
         _set_admin_cookie(client, admin)
         resp = await client.get("/api/v1/admin/auth/me")
         # business 不能本地裁决后台真值 → 一律拒
@@ -98,7 +98,7 @@ class TestAdminMe:
     ) -> None:
         """seam 开 + admin(super_admin 持仓 admin.dashboard) → me 200。"""
         admin = await _mk_admin(auth_db, "seam_me_admin")
-        await _grant_super_admin(auth_db,"admin.dashboard")
+        await _grant_super_admin(auth_db, "admin.dashboard")
         _set_admin_cookie(client, admin)
 
         resp = await client.get("/api/v1/admin/auth/me")
@@ -126,6 +126,7 @@ class TestAdminMe:
         直接替换 authz seam 判定为「该 admin 已失效」，验证 monolith 不本地回落、按不可用拒。
         """
         from auth import user_http as uh
+
         from app.config import settings as _cfg
 
         admin = await _mk_admin(auth_db, "seam_rev_root")
@@ -166,7 +167,7 @@ class TestAdminDangerContentDelete:
     ) -> None:
         """seam admin 带**未 step-up**(无 mfa) cookie 删除 → 401 code=4 MFA_REQUIRED。"""
         admin = await _mk_admin(auth_db, "danger_nomfa")
-        await _grant_super_admin(auth_db,"admin.content_review")
+        await _grant_super_admin(auth_db, "admin.content_review")
         _set_admin_cookie(client, admin, mfa=False)
 
         resp = await client.delete(CONTENT_DELETE)
@@ -185,7 +186,7 @@ class TestAdminDangerContentDelete:
         mfa cookie 由 auth_app 的 /admin/auth/2fa 同源签发；此处直接以同契约 cookie 代用
         （文档见 test_admin_auth_process —— auth 进程 step-up 兜底用例）。"""
         admin = await _mk_admin(auth_db, "danger_stepup")
-        await _grant_super_admin(auth_db,"admin.content_review")
+        await _grant_super_admin(auth_db, "admin.content_review")
         _set_admin_cookie(client, admin, mfa=True)
 
         resp = await client.delete(CONTENT_DELETE)
@@ -203,7 +204,7 @@ class TestAdminDangerContentDelete:
         import datetime
 
         admin = await _mk_admin(auth_db, "danger_stale")
-        await _grant_super_admin(auth_db,"admin.content_review")
+        await _grant_super_admin(auth_db, "admin.content_review")
         # 造一「盖章在 >1h 前」的 step-up cookie → 过期
         old = int(
             (
@@ -230,7 +231,7 @@ class TestAdminDangerContentDelete:
         ``relation "audit_logs" does not exist``，并把删除本身一起回滚。
         """
         admin = await _mk_admin(auth_db, "danger_audit")
-        await _grant_super_admin(auth_db,"admin.content_review")
+        await _grant_super_admin(auth_db, "admin.content_review")
         author = await auth_user_uid(
             auth_db, username="deleted_author", account_level="normal", role="member"
         )

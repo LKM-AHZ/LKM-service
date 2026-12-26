@@ -138,4 +138,3 @@ class TestRecordAuditFromBusiness:
                 fused_db_session, None, "review_file", detail="{}"
             )
         assert exc.value.errcode == CommonErr.UNAVAILABLE
-

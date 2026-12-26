@@ -58,9 +58,7 @@ class ChatInvite(UUIDPrimaryKeyMixin, Base):
     inviter_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     invitee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     role: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    status: Mapped[str] = mapped_column(
-        String(20), nullable=False, default="pending"
-    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )
@@ -94,9 +92,7 @@ class ChatGroupRoom(Base):
     """分组 → 房间的有序关联。"""
 
     __tablename__: str = "chat_group_rooms"
-    __table_args__: tuple[Any, ...] = (
-        Index("ix_chat_group_rooms_room", "room_id"),
-    )
+    __table_args__: tuple[Any, ...] = (Index("ix_chat_group_rooms_room", "room_id"),)
 
     group_id: Mapped[uuid.UUID] = mapped_column(
         Uuid,
@@ -115,9 +111,7 @@ class ChatMemberState(Base):
     """
 
     __tablename__: str = "chat_member_states"
-    __table_args__: tuple[Any, ...] = (
-        Index("ix_chat_member_states_room", "room_id"),
-    )
+    __table_args__: tuple[Any, ...] = (Index("ix_chat_member_states_room", "room_id"),)
 
     room_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     account_id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -140,12 +134,8 @@ class ChatRoomMls(Base):
     __tablename__: str = "chat_room_mls"
 
     room_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    encryption_mode: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=3
-    )
-    mls_group_id: Mapped[str | None] = mapped_column(
-        String(200), nullable=True
-    )
+    encryption_mode: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    mls_group_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )
@@ -188,9 +178,7 @@ class ChatMessagePin(UUIDPrimaryKeyMixin, Base):
 
     __tablename__: str = "chat_message_pins"
     __table_args__: tuple[Any, ...] = (
-        UniqueConstraint(
-            "room_id", "message_id", name="uq_chat_message_pins_slot"
-        ),
+        UniqueConstraint("room_id", "message_id", name="uq_chat_message_pins_slot"),
         Index("ix_chat_message_pins_room", "room_id", "created_at"),
     )
 
@@ -200,9 +188,7 @@ class ChatMessagePin(UUIDPrimaryKeyMixin, Base):
     expires_at: Mapped[datetime.datetime | None] = mapped_column(
         UTCDateTime, nullable=True
     )
-    message_json: Mapped[dict[str, Any] | None] = mapped_column(
-        JSON, nullable=True
-    )
+    message_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )
@@ -238,9 +224,7 @@ class ChatMessageIndex(UUIDPrimaryKeyMixin, Base):
         UTCDateTime, nullable=False, default=now_iso
     )
     message_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
-    room_json: Mapped[dict[str, Any] | None] = mapped_column(
-        JSON, nullable=True
-    )
+    room_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )
@@ -266,7 +250,10 @@ class ChatRoom(Base):
     last_seq: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # 群成员上限；入群与拉人都要在房间行锁内校验，防止并发超卖。
     max_members: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=DEFAULT_MAX_MEMBERS, server_default=str(DEFAULT_MAX_MEMBERS)
+        Integer,
+        nullable=False,
+        default=DEFAULT_MAX_MEMBERS,
+        server_default=str(DEFAULT_MAX_MEMBERS),
     )
     # 群公告：群主与管理员可编辑，清空即撤下。单独成列而不是塞进 ``public``，
     # 是为了能随房间广播变更并保留「谁改的 / 什么时候改的」。
@@ -346,8 +333,6 @@ class ChatReadCursor(Base):
     updated_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
     )
-
-
 
 
 class ChatPushDelivery(Base):

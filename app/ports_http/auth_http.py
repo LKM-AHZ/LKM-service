@@ -151,7 +151,9 @@ def _headers() -> dict[str, str]:
 def _build_client() -> httpx.AsyncClient:
     timeout = settings.auth_http_timeout_s
     return httpx.AsyncClient(
-        timeout=httpx.Timeout(connect=timeout, read=timeout, write=timeout, pool=timeout),
+        timeout=httpx.Timeout(
+            connect=timeout, read=timeout, write=timeout, pool=timeout
+        ),
         limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
     )
 
@@ -207,7 +209,9 @@ def _safe_json(resp: httpx.Response) -> Any:
     try:
         return resp.json()
     except ValueError as exc:
-        raise AuthHttpUnavailable(f"auth 返回非 JSON 响应（{resp.status_code}）") from exc
+        raise AuthHttpUnavailable(
+            f"auth 返回非 JSON 响应（{resp.status_code}）"
+        ) from exc
 
 
 def is_ok(payload: Any) -> bool:
@@ -236,7 +240,9 @@ def body_of(payload: Any) -> Any:
 # ── 便捷封装：按端点语义包一层，调用方少写样板 ──────────────────────────
 
 
-async def get(path: str, *, label: str, params: dict[str, Any] | None = None, **fmt: Any) -> Any:
+async def get(
+    path: str, *, label: str, params: dict[str, Any] | None = None, **fmt: Any
+) -> Any:
     return await request("GET", path, label=label, params=params, **fmt)
 
 

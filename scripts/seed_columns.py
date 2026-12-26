@@ -1,6 +1,6 @@
 """专栏示例数据。用法：uv run python scripts/seed_columns.py
 
-为 columns / column_posts 填充社区「专栏」页展示所需的示例数据（幂等）。
+为 columns 与 content_items（content_type='column_post'）填充社区「专栏」页展示所需的示例数据（幂等）。
 复刻前端原 mock-columns 的结构，字段以中文原文落库（本期仅中文站场景）。
 """
 
@@ -14,9 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import now_iso
 from app.db.session import new_worker_session as new_session
-from app.modules.columns.column_models import ColumnPostStatus, ColumnStatus
-from app.modules.columns.models import Column, ColumnApplication, ColumnPost
-from app.modules.content.models import Board
+from app.modules.columns.column_models import ColumnStatus
+from app.modules.columns.models import Column, ColumnApplication
+from app.modules.content.models import Board, ContentItem, ContentStatus
 from app.ports.users import ensure_demo_user
 
 _SEED_AUTHOR_USERNAME = "column_seed_author"
@@ -193,6 +193,17 @@ async def _board_id(db: AsyncSession, slug: str | None) -> uuid.UUID | None:
     return await db.scalar(select(Board.id).where(Board.slug == slug))
 
 
+async def _ensure_columns_board(db: AsyncSession) -> uuid.UUID:
+    """未挂板块专栏的连载兜底板块（``content_items.board_id`` NOT NULL）。"""
+    existing = await _board_id(db, "columns")
+    if existing is not None:
+        return existing
+    board = Board(slug="columns", title="专栏", description="专栏连载")
+    db.add(board)
+    await db.flush()
+    return board.id
+
+
 async def seed_columns(db: AsyncSession) -> int:
     count = 0
     # 演示作者属 auth realm（用户表唯属 auth，蓝图 §3.1）：经 auth 缝在 **auth 库**造，
@@ -210,6 +221,9 @@ async def seed_columns(db: AsyncSession) -> int:
         if existing is not None:
             continue
         board_id = await _board_id(db, data.get("board_slug"))
+        post_board_id = (
+            board_id if board_id is not None else await _ensure_columns_board(db)
+        )
         application = ColumnApplication(
             user_id=owner_id,
             title=str(data["title"]),
@@ -243,17 +257,18 @@ async def seed_columns(db: AsyncSession) -> int:
         await db.flush()
         for p in _SEED_POSTS_TEMPLATES.get(slug, []):
             db.add(
-                ColumnPost(
+                ContentItem(
+                    content_type="column_post",
+                    board_id=post_board_id,
                     column_id=col.id,
                     author_id=owner_id,
                     title=p["title"],
+                    excerpt=p["summary"],
                     summary=p["summary"],
                     content=p["content"],
-                    status=ColumnPostStatus.PUBLISHED,
+                    tags="[]",
+                    status=ContentStatus.PUBLISHED,
                     published_at=now_iso(),
-                    view_count=0,
-                    like_count=0,
-                    comment_count=0,
                 )
             )
         count += 1

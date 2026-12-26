@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.modules.columns.models import Column
 from app.modules.files.models import FileStatus, LibraryFile
 from app.modules.projects.models import Project, ProjectMember
-from app.config import settings
 from tests.conftest import AuthUser, Client, auth_user_uid
 
 
@@ -77,9 +77,7 @@ async def test_quota_counts_and_limits(
     )
 
     # projects.active：本人申请的 1 个 + 作为成员的 1 个；无关项目不计
-    own = Project(
-        title="own", summary="s", description="d", applicant_id=user.id
-    )
+    own = Project(title="own", summary="s", description="d", applicant_id=user.id)
     joined = Project(
         title="joined", summary="s", description="d", applicant_id=other.id
     )

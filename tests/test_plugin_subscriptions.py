@@ -35,7 +35,9 @@ def test_register_subscription_and_attach_to_worker() -> None:
 
 def test_duplicate_subscription_with_different_definition_is_rejected() -> None:
     topics.register_subscription(
-        topics.Subscription("dup", topics.TOPIC_CONTENT, (topics.RKEY_CONTENT_PUBLISHED,))
+        topics.Subscription(
+            "dup", topics.TOPIC_CONTENT, (topics.RKEY_CONTENT_PUBLISHED,)
+        )
     )
     with pytest.raises(ValueError, match="定义不同"):
         topics.register_subscription(
@@ -53,7 +55,9 @@ def test_subscription_with_unknown_routing_key_is_rejected() -> None:
 def test_cross_namespace_subscription_is_rejected() -> None:
     with pytest.raises(ValueError, match="跨命名空间"):
         topics.register_subscription(
-            topics.Subscription("bad-ns", topics.TOPIC_CONTENT, (topics.RKEY_SEND_CODE,))
+            topics.Subscription(
+                "bad-ns", topics.TOPIC_CONTENT, (topics.RKEY_SEND_CODE,)
+            )
         )
 
 
@@ -72,9 +76,7 @@ def test_plugin_can_register_new_routing_key_and_subscription() -> None:
 
 def test_routing_key_conflict_is_rejected() -> None:
     with pytest.raises(ValueError, match="已指向"):
-        topics.register_routing_key(
-            topics.RKEY_CONTENT_PUBLISHED, topics.TOPIC_POINTS
-        )
+        topics.register_routing_key(topics.RKEY_CONTENT_PUBLISHED, topics.TOPIC_POINTS)
 
 
 def test_worker_attachment_validates_names() -> None:

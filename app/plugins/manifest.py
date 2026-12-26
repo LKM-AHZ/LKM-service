@@ -104,9 +104,7 @@ class Manifest:
             raise ManifestError("migrations 必须是非空字符串或省略")
         for version in self.graphql_versions:
             if not _GRAPHQL_VERSION_RE.fullmatch(version):
-                raise ManifestError(
-                    f"GraphQL 版本名 {version!r} 非法：只允许 v<数字>"
-                )
+                raise ManifestError(f"GraphQL 版本名 {version!r} 非法：只允许 v<数字>")
         for key in _LIST_FIELDS:
             values = getattr(self, key)
             if any(not isinstance(v, str) or not v for v in values):

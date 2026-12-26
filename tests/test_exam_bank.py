@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError
 from app.modules.exam import bank_service
 from app.modules.exam.errors import ExamErr
 from app.modules.exam.models import ExamQuestion
@@ -20,7 +21,6 @@ from app.modules.exam.schemas import (
     QuestionUpdate,
 )
 from app.modules.exam.service import create_exam_ex, start_attempt
-from app.err import BizError
 from tests.conftest import auth_user_uid
 
 
@@ -36,9 +36,7 @@ def _single(answer: str = "A", score: int = 10, **kw) -> QuestionCreate:
 
 
 async def _group(db: AsyncSession, key: str = "g1") -> uuid.UUID:
-    group = await bank_service.create_group(
-        db, GroupCreate(key=key, title="基础题组")
-    )
+    group = await bank_service.create_group(db, GroupCreate(key=key, title="基础题组"))
     return group.id
 
 
@@ -119,9 +117,7 @@ class TestQuestionBank:
         start2 = await start_attempt(db, exam_id, uuid.uuid4())
         assert len(start2.questions) == 2
 
-    async def test_soft_deleted_question_excluded_but_row_kept(
-        self, db: AsyncSession
-    ):
+    async def test_soft_deleted_question_excluded_but_row_kept(self, db: AsyncSession):
         group_id = await _group(db)
         q = await bank_service.create_question(db, _single(group_id=group_id))
         await bank_service.delete_question(db, q.id)
@@ -136,15 +132,15 @@ class TestQuestionBank:
         assert total == 1 and items[0].deleted_at is not None
 
         row = (
-            await db.execute(select(ExamQuestion).where(ExamQuestion.id == q.id))
-        ).scalars().one()
+            (await db.execute(select(ExamQuestion).where(ExamQuestion.id == q.id)))
+            .scalars()
+            .one()
+        )
         assert row.deleted_at is not None  # 行仍在，快照/错题引用不悬空
 
     async def test_invalid_answers_rejected(self):
         with pytest.raises(ValidationError):
-            QuestionCreate(
-                kind="single", content="x", options=[], answer="A"
-            )
+            QuestionCreate(kind="single", content="x", options=[], answer="A")
         with pytest.raises(ValidationError):
             QuestionCreate(
                 kind="multiple",

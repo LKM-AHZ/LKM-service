@@ -69,9 +69,7 @@ class PluginSet:
         """
         return self._install_order(self._providers_by_capability())
 
-    def _install_order(
-        self, providers: dict[str, list[str]]
-    ) -> tuple[Manifest, ...]:
+    def _install_order(self, providers: dict[str, list[str]]) -> tuple[Manifest, ...]:
         pending = list(self.manifests)
         done: list[Manifest] = []
         done_names: set[str] = set()
@@ -153,8 +151,7 @@ class PluginSet:
         # 但真实原因是清单写错，按后者报错更容易定位。
         for manifest in self.manifests:
             own = (
-                set(manifest.provides)
-                | {MODULE_CAPABILITY_PREFIX + manifest.name}
+                set(manifest.provides) | {MODULE_CAPABILITY_PREFIX + manifest.name}
             ) & set(manifest.requires)
             if own:
                 raise PluginError(

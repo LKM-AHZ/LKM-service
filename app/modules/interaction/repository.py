@@ -359,11 +359,14 @@ class UserRelationshipRepository(AsyncRepository[UserRelationship]):
     async def relation_exists(
         self, user_id: uuid.UUID, target_id: uuid.UUID, kind: str
     ) -> bool:
-        return await self.get_one(
-            UserRelationship.user_id == user_id,
-            UserRelationship.target_id == target_id,
-            UserRelationship.kind == kind,
-        ) is not None
+        return (
+            await self.get_one(
+                UserRelationship.user_id == user_id,
+                UserRelationship.target_id == target_id,
+                UserRelationship.kind == kind,
+            )
+            is not None
+        )
 
     async def list_target_ids(self, user_id: uuid.UUID, kind: str) -> list[uuid.UUID]:
         """``user_id`` 主动建立的单向目标 id（如「我屏蔽/我静音了谁」）。"""
@@ -514,9 +517,7 @@ class FriendRelationshipRepository(AsyncRepository[FriendRelationship]):
             )
         )
 
-    async def delete_pending(
-        self, account_id: uuid.UUID, related_id: uuid.UUID
-    ) -> int:
+    async def delete_pending(self, account_id: uuid.UUID, related_id: uuid.UUID) -> int:
         """删除指定方向的待接受请求（幂等）。"""
         return await self.hard_delete_where(
             FriendRelationship.account_id == account_id,
@@ -590,9 +591,7 @@ class ContentSubscriptionRepository(AsyncRepository[ContentSubscription]):
             ),
         )
 
-    async def list_target_ids(
-        self, user_id: uuid.UUID, target_type: str
-    ) -> list[str]:
+    async def list_target_ids(self, user_id: uuid.UUID, target_type: str) -> list[str]:
         """某类型的活动订阅目标 id（字符串形态）。"""
         rows = await self.db.execute(
             select(ContentSubscription.target_id).where(

@@ -110,11 +110,11 @@ def _status_wire(row: AccountStatus) -> dict[str, Any]:
     }
 
 
-async def _status_row(
-    db: AsyncSession, user_id: uuid.UUID
-) -> AccountStatus | None:
+async def _status_row(db: AsyncSession, user_id: uuid.UUID) -> AccountStatus | None:
     result = await db.execute(
-        select(AccountStatus).where(AccountStatus.user_id == user_id).execution_options(populate_existing=True)
+        select(AccountStatus)
+        .where(AccountStatus.user_id == user_id)
+        .execution_options(populate_existing=True)
     )
     return result.scalars().first()
 
@@ -139,8 +139,13 @@ async def set_status(
 ) -> dict[str, Any]:
     from app.modules.accounts.presence import archive_status, status_wire
 
-    await db.execute(select(func.pg_catalog.pg_advisory_xact_lock(
-        func.pg_catalog.hashtextextended(f"account-status:{user_id}", 0))))
+    await db.execute(
+        select(
+            func.pg_catalog.pg_advisory_xact_lock(
+                func.pg_catalog.hashtextextended(f"account-status:{user_id}", 0)
+            )
+        )
+    )
     row = await _status_row(db, user_id)
     await archive_status(db, user_id)
     data = payload.model_dump(exclude_unset=True)
@@ -180,8 +185,13 @@ async def set_status(
 async def clear_status(db: AsyncSession, user_id: uuid.UUID) -> None:
     from app.modules.accounts.presence import archive_status
 
-    await db.execute(select(func.pg_catalog.pg_advisory_xact_lock(
-        func.pg_catalog.hashtextextended(f"account-status:{user_id}", 0))))
+    await db.execute(
+        select(
+            func.pg_catalog.pg_advisory_xact_lock(
+                func.pg_catalog.hashtextextended(f"account-status:{user_id}", 0)
+            )
+        )
+    )
     await archive_status(db, user_id)
     row = await _status_row(db, user_id)
     if row is not None:
@@ -388,14 +398,10 @@ async def list_punishments(
         .offset(offset)
         .limit(take)
     )
-    return [_punishment_wire(row) for row in result.scalars().all()], int(
-        total or 0
-    )
+    return [_punishment_wire(row) for row in result.scalars().all()], int(total or 0)
 
 
-async def punishment_overview(
-    db: AsyncSession, username: str
-) -> dict[str, Any] | None:
+async def punishment_overview(db: AsyncSession, username: str) -> dict[str, Any] | None:
     account_id = await _user_id_for_username(db, username)
     now = now_iso()
     result = await db.execute(
@@ -455,11 +461,7 @@ async def update_punishment(
 ) -> dict[str, Any]:
     account_id = await _user_id_for_username(db, username)
     row = await db.get(AccountPunishment, punishment_id)
-    if (
-        row is None
-        or row.account_id != account_id
-        or row.deleted_at is not None
-    ):
+    if row is None or row.account_id != account_id or row.deleted_at is not None:
         raise BizError(CommonErr.NOT_FOUND, "punishment not found")
     data = payload.model_dump(exclude_unset=True)
     for field, value in data.items():
@@ -479,11 +481,7 @@ async def delete_punishment(
 ) -> None:
     account_id = await _user_id_for_username(db, username)
     row = await db.get(AccountPunishment, punishment_id)
-    if (
-        row is None
-        or row.account_id != account_id
-        or row.deleted_at is not None
-    ):
+    if row is None or row.account_id != account_id or row.deleted_at is not None:
         raise BizError(CommonErr.NOT_FOUND, "punishment not found")
     row.deleted_at = now_iso()
     await db.flush()
@@ -513,9 +511,7 @@ async def created_punishments(
         .offset(offset)
         .limit(take)
     )
-    return [_punishment_wire(row) for row in result.scalars().all()], int(
-        total or 0
-    )
+    return [_punishment_wire(row) for row in result.scalars().all()], int(total or 0)
 
 
 # ---------------------------------------------------------------- 从属咒语
@@ -550,13 +546,9 @@ def _affiliation_result_wire(row: AccountAffiliationResult) -> dict[str, Any]:
 async def create_affiliation(
     db: AsyncSession, account_id: uuid.UUID, payload: AffiliationCreateIn
 ) -> dict[str, Any]:
-    spell = payload.spell or "".join(
-        secrets.choice(_SPELL_ALPHABET) for _ in range(8)
-    )
+    spell = payload.spell or "".join(secrets.choice(_SPELL_ALPHABET) for _ in range(8))
     exists = await db.scalar(
-        select(AccountAffiliationSpell.id).where(
-            AccountAffiliationSpell.spell == spell
-        )
+        select(AccountAffiliationSpell.id).where(AccountAffiliationSpell.spell == spell)
     )
     if exists is not None:
         raise BizError(CommonErr.CONFLICT, "spell already exists")
@@ -596,8 +588,7 @@ async def list_affiliations(
             select(AccountAffiliationSpell)
             .outerjoin(
                 AccountAffiliationResult,
-                AccountAffiliationResult.spell_id
-                == AccountAffiliationSpell.id,
+                AccountAffiliationResult.spell_id == AccountAffiliationSpell.id,
             )
             .where(*where)
             .group_by(AccountAffiliationSpell.id)
@@ -605,17 +596,17 @@ async def list_affiliations(
         )
     else:
         column = AccountAffiliationSpell.created_at
-        stmt = select(AccountAffiliationSpell).where(*where).order_by(
-            column.desc() if desc else column.asc()
+        stmt = (
+            select(AccountAffiliationSpell)
+            .where(*where)
+            .order_by(column.desc() if desc else column.asc())
         )
     result = await db.execute(stmt.offset(offset).limit(take))
     rows = result.scalars().all()
     return [_affiliation_wire(row) for row in rows], int(total or 0)
 
 
-async def get_affiliation(
-    db: AsyncSession, spell_id: uuid.UUID
-) -> dict[str, Any]:
+async def get_affiliation(db: AsyncSession, spell_id: uuid.UUID) -> dict[str, Any]:
     row = await db.get(AccountAffiliationSpell, spell_id)
     if row is None or row.deleted_at is not None:
         raise BizError(CommonErr.NOT_FOUND, "affiliation not found")
@@ -630,9 +621,7 @@ async def delete_affiliation(
         raise BizError(CommonErr.NOT_FOUND, "affiliation not found")
     row.deleted_at = now_iso()
     await db.flush()
-    await log_action(
-        db, actor.id, "affiliation.delete", meta={"spell": str(spell_id)}
-    )
+    await log_action(db, actor.id, "affiliation.delete", meta={"spell": str(spell_id)})
 
 
 async def list_affiliation_results(
@@ -684,9 +673,7 @@ async def record_affiliation_result(
     return _affiliation_result_wire(result)
 
 
-async def activation_invite_consumed(
-    db: AsyncSession, account_id: uuid.UUID
-) -> bool:
+async def activation_invite_consumed(db: AsyncSession, account_id: uuid.UUID) -> bool:
     """该账号是否已消耗过注册邀请码（激活页据此显示「邀请已免除测试」并放开激活）。"""
     row = await db.scalar(
         select(AccountAffiliationResult.id)
@@ -744,11 +731,7 @@ async def consume_invite(
     max_usages = (row.meta or {}).get("max_usages")
     if isinstance(max_usages, int) and int(used or 0) >= max_usages:
         raise BizError(CommonErr.CONFLICT, "invite exhausted")
-    db.add(
-        AccountAffiliationResult(
-            resource_identifier=resource, spell_id=row.id
-        )
-    )
+    db.add(AccountAffiliationResult(resource_identifier=resource, spell_id=row.id))
     if row.affected_at is None:
         row.affected_at = now_iso()
     await db.flush()
@@ -807,7 +790,13 @@ async def add_contact(
 
 
 async def _contact_lock(db: AsyncSession, uid: uuid.UUID) -> None:
-    await db.execute(select(func.pg_catalog.pg_advisory_xact_lock(func.pg_catalog.hashtextextended(f"contacts:{uid}", 0))))
+    await db.execute(
+        select(
+            func.pg_catalog.pg_advisory_xact_lock(
+                func.pg_catalog.hashtextextended(f"contacts:{uid}", 0)
+            )
+        )
+    )
 
 
 async def _sync_bound_contacts(db: AsyncSession, cur: CurrentUser) -> None:
@@ -966,9 +955,7 @@ def _connection_wire(row: AccountConnection) -> dict[str, Any]:
     }
 
 
-async def list_connections(
-    db: AsyncSession, cur: CurrentUser
-) -> list[dict[str, Any]]:
+async def list_connections(db: AsyncSession, cur: CurrentUser) -> list[dict[str, Any]]:
     result = await db.execute(
         select(AccountConnection)
         .where(
@@ -980,9 +967,7 @@ async def list_connections(
     return [_connection_wire(row) for row in result.scalars().all()]
 
 
-async def public_connections(
-    db: AsyncSession, username: str
-) -> list[dict[str, Any]]:
+async def public_connections(db: AsyncSession, username: str) -> list[dict[str, Any]]:
     snapshot = await get_user_snapshot_by_username(db, username=username)
     if snapshot is None:
         raise BizError(CommonErr.NOT_FOUND, "account not found")
@@ -1009,11 +994,7 @@ async def _owned_connection(
     db: AsyncSession, cur: CurrentUser, connection_id: uuid.UUID
 ) -> AccountConnection:
     row = await db.get(AccountConnection, connection_id)
-    if (
-        row is None
-        or row.account_id != cur.id
-        or row.deleted_at is not None
-    ):
+    if row is None or row.account_id != cur.id or row.deleted_at is not None:
         raise BizError(CommonErr.NOT_FOUND, "connection not found")
     return row
 
@@ -1062,9 +1043,7 @@ async def _account_payload(
     return (await account_profiles(db, [user_id], base_url))[user_id]
 
 
-async def list_my_tags(
-    db: AsyncSession, user_id: uuid.UUID
-) -> list[dict[str, Any]]:
+async def list_my_tags(db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, Any]]:
     result = await db.execute(
         select(AccountNfcTag)
         .where(
@@ -1144,9 +1123,7 @@ async def register_tag(
     db: AsyncSession, user_id: uuid.UUID, payload: NfcTagIn
 ) -> dict[str, Any]:
     uid = payload.uid.upper()
-    existing = await db.scalar(
-        select(AccountNfcTag).where(AccountNfcTag.uid == uid)
-    )
+    existing = await db.scalar(select(AccountNfcTag).where(AccountNfcTag.uid == uid))
     if existing is not None:
         raise BizError(CommonErr.CONFLICT, "tag already registered")
     row = AccountNfcTag(
@@ -1162,9 +1139,7 @@ async def admin_register_tag(
     db: AsyncSession, cur: CurrentUser, payload: NfcAdminRegisterIn
 ) -> dict[str, Any]:
     uid = payload.uid.upper()
-    existing = await db.scalar(
-        select(AccountNfcTag).where(AccountNfcTag.uid == uid)
-    )
+    existing = await db.scalar(select(AccountNfcTag).where(AccountNfcTag.uid == uid))
     if existing is not None:
         existing.owner_id = payload.assigned_user_id
         existing.is_encrypted = True
@@ -1198,9 +1173,7 @@ async def update_tag(
     return _tag_wire(row)
 
 
-async def lock_tag(
-    db: AsyncSession, user_id: uuid.UUID, tag_id: str
-) -> None:
+async def lock_tag(db: AsyncSession, user_id: uuid.UUID, tag_id: str) -> None:
     row = await _tag_by_id(db, tag_id)
     if row is None or row.owner_id != user_id:
         raise BizError(CommonErr.NOT_FOUND, "tag not found")
@@ -1208,9 +1181,7 @@ async def lock_tag(
     await db.flush()
 
 
-async def delete_tag(
-    db: AsyncSession, user_id: uuid.UUID, tag_id: str
-) -> None:
+async def delete_tag(db: AsyncSession, user_id: uuid.UUID, tag_id: str) -> None:
     row = await _tag_by_id(db, tag_id)
     if row is None or row.owner_id != user_id:
         raise BizError(CommonErr.NOT_FOUND, "tag not found")
@@ -1304,9 +1275,7 @@ async def earned_badge(
     )
 
 
-async def account_badges(
-    db: AsyncSession, user_id: uuid.UUID
-) -> list[dict[str, Any]]:
+async def account_badges(db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, Any]]:
     _, level, _ = await points_port.experience_progress(db, user_id=user_id)
     rows = badge_rows(user_id, level)
     # 用户选中的展示徽章来自 auth 快照；把它的 activated_at 标回对应行，前端据此

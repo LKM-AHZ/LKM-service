@@ -273,9 +273,7 @@ def _account_publisher_dict(
             "mime_type": "image/*",
             "url": f"{base_url}api/v1/auth/avatar/{account_id}?v={snapshot.avatar}",
         }
-    account = _account_dict(
-        snapshot, account_id, timestamp=now, base_url=base_url
-    )
+    account = _account_dict(snapshot, account_id, timestamp=now, base_url=base_url)
     return {
         "id": str(account_id),
         "type": 0,
@@ -331,9 +329,7 @@ def _collection_dict(
             else None
         ),
         "icon": (
-            _file_ref(row.icon_id, image=True)
-            if row.icon_id is not None
-            else None
+            _file_ref(row.icon_id, image=True) if row.icon_id is not None else None
         ),
         "created_at": row.created_at,
         "updated_at": row.updated_at,
@@ -459,9 +455,7 @@ async def _context(
         else []
     )
     replies = {
-        post_id: int(count)
-        for post_id, count in reply_rows
-        if post_id is not None
+        post_id: int(count) for post_id, count in reply_rows if post_id is not None
     }
 
     collections: dict[uuid.UUID, list[dict[str, Any]]] = {}
@@ -747,9 +741,7 @@ async def _posts_stmt(
     if organization_id is not None:
         stmt = stmt.where(Post.organization_id == organization_id)
     elif account_id is not None:
-        stmt = stmt.where(
-            Post.organization_id.is_(None), Post.account_id == account_id
-        )
+        stmt = stmt.where(Post.organization_id.is_(None), Post.account_id == account_id)
     if replies is False:
         stmt = stmt.where(Post.replied_post_id.is_(None))
     if pinned:
@@ -773,15 +765,12 @@ async def _posts_stmt(
         stmt = stmt.where(func.jsonb_array_length(Post.attachments) > 0)
     if period_start is not None:
         stmt = stmt.where(
-            Post.created_at >= datetime.datetime.fromtimestamp(
-                period_start, datetime.UTC
-            )
+            Post.created_at
+            >= datetime.datetime.fromtimestamp(period_start, datetime.UTC)
         )
     if period_end is not None:
         stmt = stmt.where(
-            Post.created_at <= datetime.datetime.fromtimestamp(
-                period_end, datetime.UTC
-            )
+            Post.created_at <= datetime.datetime.fromtimestamp(period_end, datetime.UTC)
         )
     return stmt
 
@@ -916,9 +905,7 @@ async def get_post(db: AsyncSession, post_id: uuid.UUID) -> Post:
     return row
 
 
-async def require_author(
-    db: AsyncSession, post: Post, account_id: uuid.UUID
-) -> None:
+async def require_author(db: AsyncSession, post: Post, account_id: uuid.UUID) -> None:
     if post.account_id == account_id:
         return
     if str(account_id) in (post.coauthor_ids or []):
@@ -940,9 +927,7 @@ async def require_organization(
     return organization
 
 
-def _normalize_coauthor_ids(
-    values: list[str], owner_id: uuid.UUID
-) -> list[str]:
+def _normalize_coauthor_ids(values: list[str], owner_id: uuid.UUID) -> list[str]:
     out: list[str] = []
     for raw in values:
         parsed = _parse_uuid(raw)
@@ -1055,17 +1040,13 @@ async def update_post(
         if post.organization_id is not None
         else CollectionOwner(account_id=post.account_id)
     )
-    await attach_collections(
-        db, owner, post, getattr(payload, "collection_ids", None)
-    )
+    await attach_collections(db, owner, post, getattr(payload, "collection_ids", None))
     await notify_watchers(db, post, account_id, "edits")
     await db.commit()
     return post
 
 
-async def delete_post(
-    db: AsyncSession, *, account_id: uuid.UUID, post: Post
-) -> None:
+async def delete_post(db: AsyncSession, *, account_id: uuid.UUID, post: Post) -> None:
     await require_author(db, post, account_id)
     post.deleted_at = now_iso()
     await db.commit()
@@ -1193,9 +1174,7 @@ async def threaded_replies(
     base_url: str,
     viewer_id: uuid.UUID | None,
 ) -> tuple[list[dict[str, Any]], int]:
-    rows, total = await list_replies(
-        db, parent_id=parent_id, offset=offset, take=take
-    )
+    rows, total = await list_replies(db, parent_id=parent_id, offset=offset, take=take)
     posts = await serialize_posts(db, rows, viewer_id, base_url)
     nodes = []
     for row, post in zip(rows, posts, strict=True):
@@ -1310,9 +1289,7 @@ async def post_chain(
 # ── 反应 / 收藏 / 转发 ───────────────────────────────────────────────
 
 
-def _reaction_dict(
-    row: PostReaction, author: dict[str, Any] | None
-) -> dict[str, Any]:
+def _reaction_dict(row: PostReaction, author: dict[str, Any] | None) -> dict[str, Any]:
     return {
         "id": str(row.id),
         "symbol": row.symbol,
@@ -1615,8 +1592,7 @@ async def list_forwards(
         Post.drafted_at.is_(None),
     )
     total = int(
-        (await db.scalar(select(func.count()).select_from(stmt.subquery())))
-        or 0
+        (await db.scalar(select(func.count()).select_from(stmt.subquery()))) or 0
     )
     rows = (
         await db.scalars(
@@ -1724,9 +1700,7 @@ async def _category_usage(db: AsyncSession) -> dict[str, int]:
 
 
 async def get_category(db: AsyncSession, slug: str) -> dict[str, Any]:
-    row = await db.scalar(
-        select(PostCategory).where(PostCategory.slug == slug)
-    )
+    row = await db.scalar(select(PostCategory).where(PostCategory.slug == slug))
     if row is None:
         raise BizError(CommonErr.NOT_FOUND, "分类不存在")
     usage = await _category_usage(db)
@@ -1806,9 +1780,7 @@ async def _tag_usage(db: AsyncSession) -> dict[str, int]:
 
 def _subscription_dict(row: PostSubscription) -> dict[str, Any]:
     category = (
-        _category_dict(row.target_id, None)
-        if row.kind == SUB_KIND_CATEGORY
-        else None
+        _category_dict(row.target_id, None) if row.kind == SUB_KIND_CATEGORY else None
     )
     tag = _tag_dict(row.target_id) if row.kind == SUB_KIND_TAG else None
     collection = None
@@ -1821,9 +1793,7 @@ def _subscription_dict(row: PostSubscription) -> dict[str, Any]:
         "category": category,
         "tag_id": row.target_id if row.kind == SUB_KIND_TAG else None,
         "tag": tag,
-        "collection_id": (
-            row.target_id if row.kind == SUB_KIND_COLLECTION else None
-        ),
+        "collection_id": (row.target_id if row.kind == SUB_KIND_COLLECTION else None),
         "collection": collection,
         "created_at": row.created_at,
         "updated_at": row.updated_at,
@@ -1861,11 +1831,7 @@ async def set_subscription(
             )
         )
         if exists is None:
-            db.add(
-                PostSubscription(
-                    account_id=account_id, kind=kind, target_id=target
-                )
-            )
+            db.add(PostSubscription(account_id=account_id, kind=kind, target_id=target))
             try:
                 await db.commit()
             except IntegrityError:
@@ -2033,9 +1999,7 @@ async def delete_collection(
     row = await _collection_of(db, owner, slug)
     row.deleted_at = now_iso()
     await db.execute(
-        delete(PostCollectionItem).where(
-            PostCollectionItem.collection_id == row.id
-        )
+        delete(PostCollectionItem).where(PostCollectionItem.collection_id == row.id)
     )
     await db.commit()
 
@@ -2068,11 +2032,7 @@ async def attach_collections(
             )
         )
         if exists is None:
-            db.add(
-                PostCollectionItem(
-                    collection_id=collection_id, post_id=post.id
-                )
-            )
+            db.add(PostCollectionItem(collection_id=collection_id, post_id=post.id))
 
 
 async def collection_posts(
@@ -2097,14 +2057,11 @@ async def collection_posts(
         )
     )
     total = int(
-        (await db.scalar(select(func.count()).select_from(stmt.subquery())))
-        or 0
+        (await db.scalar(select(func.count()).select_from(stmt.subquery()))) or 0
     )
     rows = (
         await db.scalars(
-            stmt.order_by(
-                PostCollectionItem.position.asc(), Post.created_at.desc()
-            )
+            stmt.order_by(PostCollectionItem.position.asc(), Post.created_at.desc())
             .offset(offset)
             .limit(take)
         )
@@ -2199,9 +2156,7 @@ async def collection_neighbor(
     post_id: uuid.UUID,
     direction: str,
 ) -> Post:
-    rows, _ = await collection_posts(
-        db, owner=owner, slug=slug, offset=0, take=1000
-    )
+    rows, _ = await collection_posts(db, owner=owner, slug=slug, offset=0, take=1000)
     ids = [row.id for row in rows]
     if post_id not in ids:
         raise BizError(CommonErr.NOT_FOUND, "帖子不在该合集中")
@@ -2238,9 +2193,7 @@ async def batch_visibility(
     account_id: uuid.UUID,
     payload: BatchVisibility,
 ) -> None:
-    ids = [
-        pid for pid in (_parse_uuid(value) for value in payload.post_ids) if pid
-    ]
+    ids = [pid for pid in (_parse_uuid(value) for value in payload.post_ids) if pid]
     if not ids:
         return
     rows = (
@@ -2302,9 +2255,9 @@ async def watch_preferences(
 ) -> list[dict[str, Any]]:
     rows = (
         await db.scalars(
-            select(PostWatchPreference).where(
-                PostWatchPreference.account_id == account_id
-            ).execution_options(populate_existing=True)
+            select(PostWatchPreference)
+            .where(PostWatchPreference.account_id == account_id)
+            .execution_options(populate_existing=True)
         )
     ).all()
     by_source = {row.source: row for row in rows}
@@ -2405,8 +2358,12 @@ async def notify_watchers(
 
 
 async def _notify_post_links(db: AsyncSession, post: Post, actor_id: uuid.UUID) -> None:
-    if (post.drafted_at is not None or post.published_at is None
-        or post.visibility != VISIBILITY_PUBLIC or post.published_at > now_iso()):
+    if (
+        post.drafted_at is not None
+        or post.published_at is None
+        or post.visibility != VISIBILITY_PUBLIC
+        or post.published_at > now_iso()
+    ):
         return
     for parent_id, event in (
         (post.replied_post_id, "replies"),
@@ -2453,9 +2410,8 @@ async def organization_subscription_post_stats(
     result: dict[uuid.UUID, tuple[datetime.datetime | None, bool]] = {}
     for organization_id, last_read_at in rows:
         latest_at = latest.get(organization_id)
-        has_new = (
-            latest_at is not None
-            and (last_read_at is None or latest_at > last_read_at)
+        has_new = latest_at is not None and (
+            last_read_at is None or latest_at > last_read_at
         )
         result[organization_id] = (latest_at, has_new)
     return result
@@ -2609,11 +2565,7 @@ async def discovery_feedback(
 ) -> None:
     signal = await _get_or_create_signal(db, account_id, kind, reference_id)
     # 正反馈加分、负反馈减分；具体幅度按反馈别名收敛在 ±1，避免单次点击主导画像。
-    delta = (
-        -1.0
-        if feedback in {"bad", "negative", "not_interested", "less"}
-        else 1.0
-    )
+    delta = -1.0 if feedback in {"bad", "negative", "not_interested", "less"} else 1.0
     signal.score = round(signal.score + delta, 4)
     signal.interaction_count += 1
     signal.last_signal_type = feedback

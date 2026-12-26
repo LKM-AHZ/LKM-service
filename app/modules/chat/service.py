@@ -103,11 +103,7 @@ async def resolve_uids(
     return [
         {
             "account_id": str(account_id),
-            "chat_uid": (
-                mapping[account_id]
-                if mapping.get(account_id)
-                else None
-            ),
+            "chat_uid": (mapping[account_id] if mapping.get(account_id) else None),
         }
         for account_id in account_ids
     ]
@@ -123,8 +119,7 @@ def _profile_json(row: dict[str, Any], base_url: str) -> dict[str, Any]:
         "name": row["nickname"] or row["username"],
         "nickname": row["nickname"],
         "avatar_url": (
-            f"{base_url}api/v1/auth/avatar/{user_id}"
-            f"?v={row['avatar']}"
+            f"{base_url}api/v1/auth/avatar/{user_id}?v={row['avatar']}"
             if row["avatar"]
             else None
         ),
@@ -141,21 +136,15 @@ async def resolve_profiles(
     """按聊天 uid 和/或账号 id 解析展示资料；同一用户只返回一次。"""
     by_user: dict[uuid.UUID, dict[str, Any]] = {}
     if chat_uids:
-        for row in await chat_identity_port.profiles_by_chat_uids(
-            auth_db, chat_uids
-        ):
+        for row in await chat_identity_port.profiles_by_chat_uids(auth_db, chat_uids):
             by_user[row["user_id"]] = row
     if account_ids:
-        for row in await chat_identity_port.profiles_by_user_ids(
-            auth_db, account_ids
-        ):
+        for row in await chat_identity_port.profiles_by_user_ids(auth_db, account_ids):
             by_user[row["user_id"]] = row
     return [_profile_json(row, base_url) for row in by_user.values()]
 
 
-def _invite_json(
-    invite: ChatInvite, inviter: dict[str, Any] | None
-) -> dict[str, Any]:
+def _invite_json(invite: ChatInvite, inviter: dict[str, Any] | None) -> dict[str, Any]:
     return {
         "id": str(invite.id),
         "room_id": invite.room_id,
@@ -179,14 +168,15 @@ async def create_invite(
     payload: InviteCreateRequest,
 ) -> dict[str, Any]:
     from app.modules.chat.message_service import identity, require_member
+
     await require_member(db, payload.room_id, await identity(inviter_id), lock=True)
     if payload.role != 0:
-        raise BizError(CommonErr.INVALID_INPUT, "Invites cannot grant administrative roles")
+        raise BizError(
+            CommonErr.INVALID_INPUT, "Invites cannot grant administrative roles"
+        )
     if payload.user_id == inviter_id:
         raise BizError(CommonErr.INVALID_INPUT, "不能邀请自己")
-    invitee = await chat_identity_port.profiles_by_user_ids(
-        auth_db, [payload.user_id]
-    )
+    invitee = await chat_identity_port.profiles_by_user_ids(auth_db, [payload.user_id])
     if not invitee:
         raise BizError(CommonErr.NOT_FOUND, "用户不存在")
 
@@ -265,6 +255,7 @@ async def respond_invite(
         raise BizError(CommonErr.NOT_FOUND, "没有待处理的邀请")
     if accept:
         from app.modules.chat.room_service import join_room
+
         await join_room(db, room_id, invitee_id)
     invite.status = "accepted" if accept else "declined"
     invite.responded_at = now_iso()
@@ -272,9 +263,7 @@ async def respond_invite(
     await notification_port.create(
         db,
         user_id=invite.inviter_id,
-        type=(
-            "chat_invite_accepted" if accept else "chat_invite_declined"
-        ),
+        type=("chat_invite_accepted" if accept else "chat_invite_declined"),
         actor_id=invitee_id,
         payload={
             "invite_id": str(invite.id),
@@ -325,9 +314,7 @@ def ban_json(row: dict[str, Any]) -> dict[str, Any]:
 
 
 # ── 房间分组 ────────────────────────────────────────────────────────────
-def group_json(
-    row: ChatGroup, room_ids: list[str]
-) -> dict[str, Any]:
+def group_json(row: ChatGroup, room_ids: list[str]) -> dict[str, Any]:
     return {
         "id": str(row.id),
         "account_id": str(row.account_id),
@@ -341,9 +328,7 @@ def group_json(
     }
 
 
-async def list_groups(
-    db: AsyncSession, account_id: uuid.UUID
-) -> list[dict[str, Any]]:
+async def list_groups(db: AsyncSession, account_id: uuid.UUID) -> list[dict[str, Any]]:
     groups = (
         await db.scalars(
             select(ChatGroup)
@@ -426,9 +411,7 @@ async def delete_group(
     db: AsyncSession, account_id: uuid.UUID, group_id: uuid.UUID
 ) -> None:
     row = await _own_group(db, account_id, group_id)
-    await db.execute(
-        delete(ChatGroupRoom).where(ChatGroupRoom.group_id == row.id)
-    )
+    await db.execute(delete(ChatGroupRoom).where(ChatGroupRoom.group_id == row.id))
     await db.delete(row)
     await db.flush()
 
@@ -442,9 +425,7 @@ async def set_room_group(
     if group_id is not None:
         await _own_group(db, account_id, group_id)
     own_ids = (
-        await db.scalars(
-            select(ChatGroup.id).where(ChatGroup.account_id == account_id)
-        )
+        await db.scalars(select(ChatGroup.id).where(ChatGroup.account_id == account_id))
     ).all()
     if own_ids:
         await db.execute(
@@ -459,9 +440,7 @@ async def set_room_group(
 
 
 # ── 成员状态 / 禁言 ─────────────────────────────────────────────────────
-def _member_state_json(
-    row: ChatMemberState | None, uid: str
-) -> dict[str, Any]:
+def _member_state_json(row: ChatMemberState | None, uid: str) -> dict[str, Any]:
     return {
         "account_id": uid,
         "notify": row.notify_level if row and row.notify_level is not None else 3,
@@ -471,9 +450,7 @@ def _member_state_json(
     }
 
 
-async def list_member_states(
-    db: AsyncSession, room_id: str
-) -> list[dict[str, Any]]:
+async def list_member_states(db: AsyncSession, room_id: str) -> list[dict[str, Any]]:
     rows = (
         await db.scalars(
             select(ChatMemberState).where(ChatMemberState.room_id == room_id)
@@ -514,9 +491,7 @@ async def patch_member_state(
     return _member_state_json(row, uid)
 
 
-async def clear_member_nick(
-    db: AsyncSession, room_id: str, uid: str
-) -> dict[str, Any]:
+async def clear_member_nick(db: AsyncSession, room_id: str, uid: str) -> dict[str, Any]:
     row = await _get_or_create_state(db, room_id, uid)
     row.nick = None
     await db.flush()
@@ -532,9 +507,7 @@ async def set_timeout(
     return _member_state_json(row, uid)
 
 
-async def clear_timeout(
-    db: AsyncSession, room_id: str, uid: str
-) -> dict[str, Any]:
+async def clear_timeout(db: AsyncSession, room_id: str, uid: str) -> dict[str, Any]:
     row = await _get_or_create_state(db, room_id, uid)
     row.timeout_until = None
     await db.flush()
@@ -556,9 +529,7 @@ async def get_mls(db: AsyncSession, room_id: str) -> dict[str, Any]:
 
 async def list_mls_rooms(db: AsyncSession) -> list[dict[str, Any]]:
     rows = (
-        await db.scalars(
-            select(ChatRoomMls).where(ChatRoomMls.encryption_mode > 0)
-        )
+        await db.scalars(select(ChatRoomMls).where(ChatRoomMls.encryption_mode > 0))
     ).all()
     return [_mls_json(row, row.room_id) for row in rows]
 
@@ -611,9 +582,7 @@ def _livekit_token(
             "sub": identity,
             "name": name,
             "nbf": int(now.timestamp()),
-            "exp": int(
-                (now + datetime.timedelta(hours=ttl_hours)).timestamp()
-            ),
+            "exp": int((now + datetime.timedelta(hours=ttl_hours)).timestamp()),
             "video": video,
         },
         secret,
@@ -653,9 +622,7 @@ async def _livekit_twirp(
     if config is None:
         return {}
     url, _, _ = config
-    token = _livekit_token(
-        "server", "server", room_name=room_name, admin=True
-    )
+    token = _livekit_token("server", "server", room_name=room_name, admin=True)
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             response = await client.post(
@@ -713,9 +680,7 @@ async def join_call(
     return {
         "provider": "livekit",
         "endpoint": settings.livekit_public_url.strip() or url,
-        "token": _livekit_token(
-            identity, name, room_name=room_name, admin=is_admin
-        ),
+        "token": _livekit_token(identity, name, room_name=room_name, admin=is_admin),
         "call_id": row.call_id,
         "room_name": room_name,
         "is_admin": is_admin,
@@ -723,9 +688,7 @@ async def join_call(
     }
 
 
-async def call_participants(
-    db: AsyncSession, room_id: str
-) -> list[dict[str, Any]]:
+async def call_participants(db: AsyncSession, room_id: str) -> list[dict[str, Any]]:
     row = await _active_call(db, room_id)
     if row is None or _livekit_config() is None:
         return []
@@ -737,9 +700,7 @@ async def call_participants(
     return _participants_json(payload)
 
 
-async def current_call(
-    db: AsyncSession, room_id: str
-) -> dict[str, Any]:
+async def current_call(db: AsyncSession, room_id: str) -> dict[str, Any]:
     row = await _active_call(db, room_id)
     if row is None:
         raise BizError(CommonErr.NOT_FOUND, "no active call")
@@ -755,19 +716,34 @@ async def index_messages(
     for payload in rows:
         from app.modules.chat.message_service import identity, require_member
         from app.modules.chat.models import ChatMessage
+
         uid = await identity(account_id)
         await require_member(db, payload.room_id, uid, lock=True)
         message = await db.get(ChatMessage, payload.message_id)
         if not message or message.room_id != payload.room_id or message.deleted_at:
             continue
-        values = dict(account_id=account_id, room_id=payload.room_id,
-            message_id=payload.message_id, sender_uid=payload.sender_uid,
-            content=payload.content, sent_at=payload.sent_at,
-            message_json=payload.message, room_json=payload.room, updated_at=now_iso())
+        values = dict(
+            account_id=account_id,
+            room_id=payload.room_id,
+            message_id=payload.message_id,
+            sender_uid=payload.sender_uid,
+            content=payload.content,
+            sent_at=payload.sent_at,
+            message_json=payload.message,
+            room_json=payload.room,
+            updated_at=now_iso(),
+        )
         statement = insert(ChatMessageIndex).values(**values)
-        updates = {k: v for k, v in values.items() if k != "room_json" or payload.room is not None}
-        await db.execute(statement.on_conflict_do_update(
-            constraint="uq_chat_message_index_slot", set_=updates))
+        updates = {
+            k: v
+            for k, v in values.items()
+            if k != "room_json" or payload.room is not None
+        }
+        await db.execute(
+            statement.on_conflict_do_update(
+                constraint="uq_chat_message_index_slot", set_=updates
+            )
+        )
     await db.flush()
     return len(rows)
 
@@ -875,9 +851,7 @@ async def upsert_pin(
     return _pin_json(row)
 
 
-async def delete_pin(
-    db: AsyncSession, room_id: str, pin_id: str
-) -> dict[str, Any]:
+async def delete_pin(db: AsyncSession, room_id: str, pin_id: str) -> dict[str, Any]:
     row = None
     with contextlib.suppress(ValueError):
         row = await db.scalar(
@@ -1051,9 +1025,7 @@ async def set_participant_publish(
     )
 
 
-async def kick_participant(
-    db: AsyncSession, room_id: str, identity: str
-) -> None:
+async def kick_participant(db: AsyncSession, room_id: str, identity: str) -> None:
     row = await _active_call(db, room_id)
     if row is None:
         raise BizError(CommonErr.NOT_FOUND, "no active call")

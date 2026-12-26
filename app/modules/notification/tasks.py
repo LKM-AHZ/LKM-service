@@ -139,9 +139,7 @@ async def _resolve_targets(db: AsyncSession, event: str, ref_id: str) -> list[_T
                 )
             )
             excluded.add(item.author_id)
-        targets.extend(
-            await _watch_targets(db, item, base, exclude=excluded)
-        )
+        targets.extend(await _watch_targets(db, item, base, exclude=excluded))
         return targets
 
     if event == "comment" and prefix == "comment":
@@ -180,9 +178,7 @@ async def _resolve_targets(db: AsyncSession, event: str, ref_id: str) -> list[_T
                     )
                 )
                 excluded.add(parent.user_id)
-        targets.extend(
-            await _watch_targets(db, item, base, exclude=excluded)
-        )
+        targets.extend(await _watch_targets(db, item, base, exclude=excluded))
         return targets
 
     if event == "qa_accept_notice" and prefix == "answer":

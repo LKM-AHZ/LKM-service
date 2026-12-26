@@ -43,6 +43,9 @@ dependencies = [
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+# CI 会把 LKM-auth 检出到 ./LKM-auth；不限定 testpaths 会递归收集它的 tests/，
+# 与本站 tests 包名冲突（tests.conftest ImportPathMismatchError）。auth 测试归 auth 仓。
+testpaths = ["tests"]
 python_functions = ["test_*", "should_*"]
 asyncio_mode = "auto"
 markers = [

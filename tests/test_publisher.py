@@ -8,8 +8,8 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.content.models import Board, ContentItem, ContentStatus, ContentType
-from app.modules.posts.models import Post, PostReaction
 from app.modules.organizations import service as publisher_service
+from app.modules.posts.models import Post, PostReaction
 from tests.conftest import DB, AuthUser, Client, auth_user_uid
 
 
@@ -79,18 +79,12 @@ async def test_publisher_create_list_and_stats(
     assert created["name"] == "alicepub"
     assert created["type"] == 1
 
-    alice_list = await client.get(
-        "/api/v1/sphere/organizations", headers=_h(alice)
-    )
+    alice_list = await client.get("/api/v1/sphere/organizations", headers=_h(alice))
     assert [p["name"] for p in alice_list.json()] == ["alicepub"]
-    bob_list = await client.get(
-        "/api/v1/sphere/organizations", headers=_h(bob)
-    )
+    bob_list = await client.get("/api/v1/sphere/organizations", headers=_h(bob))
     assert bob_list.json() == []
 
-    quota = await client.get(
-        "/api/v1/sphere/organizations/quota", headers=_h(alice)
-    )
+    quota = await client.get("/api/v1/sphere/organizations/quota", headers=_h(alice))
     assert quota.json()["used"] == 1
     assert quota.json()["remaining"] == 2
 
@@ -166,9 +160,7 @@ async def test_member_invite_and_role_flow(
     )
     assert invited.status_code == 200
 
-    invites = await client.get(
-        "/api/v1/sphere/organizations/invites", headers=_h(bob)
-    )
+    invites = await client.get("/api/v1/sphere/organizations/invites", headers=_h(bob))
     assert len(invites.json()) == 1
     assert invites.json()[0]["publisher"]["name"] == "alicepub"
     assert invites.json()[0]["joined_at"] is None
@@ -185,8 +177,7 @@ async def test_member_invite_and_role_flow(
     assert {m["role"] for m in members.json()} == {0, 100}
 
     promoted = await client.patch(
-        "/api/v1/sphere/organizations/alicepub/members/"
-        f"{bob.id}/role",
+        f"/api/v1/sphere/organizations/alicepub/members/{bob.id}/role",
         headers=_h(alice),
         json=50,
     )
@@ -194,8 +185,7 @@ async def test_member_invite_and_role_flow(
 
     # 管理者不能给自己或他人转成所有者（所有权只能由所有者转让）。
     escalate = await client.patch(
-        "/api/v1/sphere/organizations/alicepub/members/"
-        f"{bob.id}/role",
+        f"/api/v1/sphere/organizations/alicepub/members/{bob.id}/role",
         headers=_h(bob),
         json=100,
     )
@@ -298,8 +288,7 @@ async def test_domains_and_tags(
     domain_id = added.json()["id"]
 
     rechecked = await client.post(
-        "/api/v1/sphere/organizations/alicepub/domains/"
-        f"{domain_id}/recheck",
+        f"/api/v1/sphere/organizations/alicepub/domains/{domain_id}/recheck",
         headers=_h(alice),
     )
     assert rechecked.json()["status"] == 1
@@ -350,19 +339,36 @@ async def test_subscription_read_status_tracks_published_posts(
     publisher = await _create_publisher(client, alice)
     path = "/api/v1/sphere/organizations/alicepub/subscription/read-status"
     assert (await client.get(path, headers=_h(bob))).status_code == 404
-    await client.post("/api/v1/sphere/organizations/alicepub/subscribe", headers=_h(bob))
+    await client.post(
+        "/api/v1/sphere/organizations/alicepub/subscribe", headers=_h(bob)
+    )
     empty = (await client.get(path, headers=_h(bob))).json()
     assert empty["latest_content_at"] is None
     assert empty["has_new_content"] is False
     published_at = now_iso() - datetime.timedelta(minutes=1)
-    db.add_all([
-        Post(organization_id=uuid.UUID(publisher["id"]), account_id=alice.id,
-             content="published", published_at=published_at),
-        Post(organization_id=uuid.UUID(publisher["id"]), account_id=alice.id,
-             content="draft", drafted_at=now_iso()),
-        Post(organization_id=uuid.UUID(publisher["id"]), account_id=alice.id,
-             content="deleted", published_at=now_iso(), deleted_at=now_iso()),
-    ])
+    db.add_all(
+        [
+            Post(
+                organization_id=uuid.UUID(publisher["id"]),
+                account_id=alice.id,
+                content="published",
+                published_at=published_at,
+            ),
+            Post(
+                organization_id=uuid.UUID(publisher["id"]),
+                account_id=alice.id,
+                content="draft",
+                drafted_at=now_iso(),
+            ),
+            Post(
+                organization_id=uuid.UUID(publisher["id"]),
+                account_id=alice.id,
+                content="deleted",
+                published_at=now_iso(),
+                deleted_at=now_iso(),
+            ),
+        ]
+    )
     await db.flush()
     unread = (await client.get(path, headers=_h(bob))).json()
     assert unread["has_new_content"] is True
@@ -372,6 +378,10 @@ async def test_subscription_read_status_tracks_published_posts(
     assert read.json()["has_new_content"] is False
     assert (await client.get(path, headers=_h(bob))).json()["has_new_content"] is False
     old = (published_at - datetime.timedelta(minutes=1)).isoformat()
-    assert (await client.put(path, headers=_h(bob), json={"last_read_at": old})).json()["has_new_content"] is True
-    await client.post("/api/v1/sphere/organizations/alicepub/unsubscribe", headers=_h(bob))
+    assert (await client.put(path, headers=_h(bob), json={"last_read_at": old})).json()[
+        "has_new_content"
+    ] is True
+    await client.post(
+        "/api/v1/sphere/organizations/alicepub/unsubscribe", headers=_h(bob)
+    )
     assert (await client.get(path, headers=_h(bob))).status_code == 404

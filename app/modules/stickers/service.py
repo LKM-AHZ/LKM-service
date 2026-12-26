@@ -77,7 +77,11 @@ async def _publishers(
     db: AsyncSession, packs: list[StickerPack], base_url: str
 ) -> dict[uuid.UUID, dict[str, Any]]:
     org_ids = {p.organization_id for p in packs if p.organization_id is not None}
-    account_ids = {p.account_id for p in packs if p.organization_id is None and p.account_id is not None}
+    account_ids = {
+        p.account_id
+        for p in packs
+        if p.organization_id is None and p.account_id is not None
+    }
     org_rows = (
         (
             await db.scalars(select(Organization).where(Organization.id.in_(org_ids)))
@@ -152,9 +156,7 @@ async def _pack_stickers(
     rows = (
         await db.scalars(
             select(Sticker)
-            .where(
-                Sticker.pack_id.in_(pack_ids), Sticker.deleted_at.is_(None)
-            )
+            .where(Sticker.pack_id.in_(pack_ids), Sticker.deleted_at.is_(None))
             .order_by(Sticker.order.asc(), Sticker.created_at.asc())
         )
     ).all()
@@ -352,9 +354,7 @@ async def delete_pack(
     await db.commit()
 
 
-async def pack_content(
-    db: AsyncSession, pack: StickerPack
-) -> list[dict[str, Any]]:
+async def pack_content(db: AsyncSession, pack: StickerPack) -> list[dict[str, Any]]:
     stickers = (await _pack_stickers(db, [pack.id])).get(pack.id, [])
     return [_sticker_dict(sticker) for sticker in stickers]
 
@@ -557,9 +557,9 @@ async def acquire(
                     StickerOwn.pack_id == pack.id,
                 )
             )
-    snapshot = (
-        await get_user_snapshot_batch(db, user_ids=[account_id])
-    ).get(account_id)
+    snapshot = (await get_user_snapshot_batch(db, user_ids=[account_id])).get(
+        account_id
+    )
     account = _account_dict(
         snapshot,
         account_id,
@@ -595,23 +595,25 @@ async def my_ownerships(
     db: AsyncSession, *, account_id: uuid.UUID, base_url: str
 ) -> list[dict[str, Any]]:
     rows = (
-        await db.execute(
-            select(StickerOwn)
-            .join(StickerPack, StickerPack.id == StickerOwn.pack_id)
-            .where(
-                StickerOwn.account_id == account_id,
-                StickerPack.deleted_at.is_(None),
+        (
+            await db.execute(
+                select(StickerOwn)
+                .join(StickerPack, StickerPack.id == StickerOwn.pack_id)
+                .where(
+                    StickerOwn.account_id == account_id,
+                    StickerPack.deleted_at.is_(None),
+                )
+                .order_by(StickerOwn.order.asc(), StickerOwn.created_at.asc())
             )
-            .order_by(StickerOwn.order.asc(), StickerOwn.created_at.asc())
         )
-    ).scalars().all()
-    packs = [await get_pack(db, row.pack_id) for row in rows]
-    serialized = await _serialize_packs(
-        db, packs, base_url, include_stickers=True
+        .scalars()
+        .all()
     )
-    snapshot = (
-        await get_user_snapshot_batch(db, user_ids=[account_id])
-    ).get(account_id)
+    packs = [await get_pack(db, row.pack_id) for row in rows]
+    serialized = await _serialize_packs(db, packs, base_url, include_stickers=True)
+    snapshot = (await get_user_snapshot_batch(db, user_ids=[account_id])).get(
+        account_id
+    )
     account = _account_dict(
         snapshot,
         account_id,
@@ -659,9 +661,7 @@ async def reorder_owns(
 # ── 查找 ──────────────────────────────────────────────────────────────
 
 
-async def lookup(
-    db: AsyncSession, identifier: str, base_url: str
-) -> dict[str, Any]:
+async def lookup(db: AsyncSession, identifier: str, base_url: str) -> dict[str, Any]:
     key = identifier.strip()
     sticker: Sticker | None = None
     if "+" in key:
@@ -689,15 +689,11 @@ async def lookup(
             )
     if sticker is None:
         raise BizError(CommonErr.NOT_FOUND, "贴纸不存在")
-    pack = await db.scalar(
-        select(StickerPack).where(StickerPack.id == sticker.pack_id)
-    )
+    pack = await db.scalar(select(StickerPack).where(StickerPack.id == sticker.pack_id))
     data = _sticker_dict(sticker)
     if pack is not None:
         publishers = await _publishers(db, [pack], base_url)
-        data["pack"] = _pack_dict(
-            pack, publisher=publishers.get(_owner_id(pack))
-        )
+        data["pack"] = _pack_dict(pack, publisher=publishers.get(_owner_id(pack)))
     return data
 
 
@@ -764,10 +760,27 @@ async def sticker_stats(
 async def autocomplete_stickers(db: AsyncSession, prefix: str) -> list[dict[str, Any]]:
     code = StickerPack.prefix + "+" + Sticker.slug
     escaped = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    rows = (await db.execute(select(Sticker, StickerPack).join(
-        StickerPack, Sticker.pack_id == StickerPack.id
-    ).where(Sticker.deleted_at.is_(None), StickerPack.deleted_at.is_(None),
-            or_(code.ilike(escaped + "%", escape="\\"), Sticker.slug.ilike(escaped + "%", escape="\\")))
-      .order_by(StickerPack.prefix, Sticker.slug).limit(20))).all()
-    return [{"type": "sticker", "keyword": f":{pack.prefix}+{sticker.slug}:",
-             "data": _sticker_dict(sticker)} for sticker, pack in rows]
+    rows = (
+        await db.execute(
+            select(Sticker, StickerPack)
+            .join(StickerPack, Sticker.pack_id == StickerPack.id)
+            .where(
+                Sticker.deleted_at.is_(None),
+                StickerPack.deleted_at.is_(None),
+                or_(
+                    code.ilike(escaped + "%", escape="\\"),
+                    Sticker.slug.ilike(escaped + "%", escape="\\"),
+                ),
+            )
+            .order_by(StickerPack.prefix, Sticker.slug)
+            .limit(20)
+        )
+    ).all()
+    return [
+        {
+            "type": "sticker",
+            "keyword": f":{pack.prefix}+{sticker.slug}:",
+            "data": _sticker_dict(sticker),
+        }
+        for sticker, pack in rows
+    ]

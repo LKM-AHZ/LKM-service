@@ -24,12 +24,24 @@ async def publish_chat_realtime(room_id: str, event: str, payload_json: str) -> 
             if row is None:
                 raise RuntimeError("Outbox references missing chat message")
             from app.modules.chat.indexing import index_message
+
             await index_message(db, row)
             await db.commit()
-            payload = {"message_id": row.id, "seq": row.seq, "event_id": f"message:{row.id}"}
-        recipients = list((await db.scalars(select(ChatMember.user_id).where(
-            ChatMember.room_id == room_id, ChatMember.left_at.is_(None),
-        ))).all())
+            payload = {
+                "message_id": row.id,
+                "seq": row.seq,
+                "event_id": f"message:{row.id}",
+            }
+        recipients = list(
+            (
+                await db.scalars(
+                    select(ChatMember.user_id).where(
+                        ChatMember.room_id == room_id,
+                        ChatMember.left_at.is_(None),
+                    )
+                )
+            ).all()
+        )
     finally:
         await db.close()
     await publish(room_id, event, {"room_id": room_id, **payload})
@@ -70,7 +82,9 @@ register_task(SUB_CHAT_PUSH.name, "push_chat_message", push_chat_message)
 register_worker_subscription("content-index", SUB_CHAT.name)
 register_worker_subscription("notification", SUB_CHAT_PUSH.name)
 
-register_task(SUB_JOBS.name, "cleanup_expired_placeholders", cleanup_expired_placeholders)
+register_task(
+    SUB_JOBS.name, "cleanup_expired_placeholders", cleanup_expired_placeholders
+)
 register_cron_job(
     job_id="cleanup_expired_placeholders",
     cron="*/15 * * * *",

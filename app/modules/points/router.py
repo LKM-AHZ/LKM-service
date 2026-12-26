@@ -105,9 +105,7 @@ async def today_checkin(
     return await get_today_checkin(db, cur.id)
 
 
-@router.get(
-    "/checkin/history", response_model=ApiResp[ListData[CheckInHistoryItem]]
-)
+@router.get("/checkin/history", response_model=ApiResp[ListData[CheckInHistoryItem]])
 @respond
 async def checkin_history(
     year: int = Query(..., ge=2000, le=2100),
@@ -115,9 +113,7 @@ async def checkin_history(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> dict:
-    items = await list_checkin_history(
-        db, cur.id, year=year, month=month
-    )
+    items = await list_checkin_history(db, cur.id, year=year, month=month)
     return {"items": items}
 
 

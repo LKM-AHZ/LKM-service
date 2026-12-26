@@ -56,9 +56,7 @@ class ActivityCatalogItem(UUIDPrimaryKeyMixin, Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     artwork_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     banner_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
-    duration_seconds: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0
-    )
+    duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     release_date: Mapped[str | None] = mapped_column(String(40), nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=_created
@@ -91,9 +89,7 @@ class ActivitySession(UUIDPrimaryKeyMixin, Base):
     provider: Mapped[str | None] = mapped_column(String(64), nullable=True)
     provider_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
     meta: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
-    lease_minutes: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=5
-    )
+    lease_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     lease_expires_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False
     )
@@ -124,19 +120,13 @@ class ActivityScrobble(UUIDPrimaryKeyMixin, Base):
     account_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     catalog_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     domain: Mapped[str] = mapped_column(String(32), nullable=False, default="")
-    client_name: Mapped[str] = mapped_column(
-        String(100), nullable=False, default=""
-    )
+    client_name: Mapped[str] = mapped_column(String(100), nullable=False, default="")
     title: Mapped[str] = mapped_column(String(300), nullable=False, default="")
     subtitle: Mapped[str | None] = mapped_column(String(300), nullable=True)
     caption: Mapped[str | None] = mapped_column(String(300), nullable=True)
     artwork_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
-    listened_seconds: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0
-    )
-    duration_seconds: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0
-    )
+    listened_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     played_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=_created
     )
@@ -156,14 +146,10 @@ class ActivityCollection(UUIDPrimaryKeyMixin, Base):
 
     account_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     domain: Mapped[str] = mapped_column(String(32), nullable=False, default="")
-    kind: Mapped[str] = mapped_column(
-        String(32), nullable=False, default="watchlist"
-    )
+    kind: Mapped[str] = mapped_column(String(32), nullable=False, default="watchlist")
     name: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    is_public: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True
-    )
+    is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     artwork_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=_created
@@ -195,9 +181,7 @@ class ActivityCollectionItem(UUIDPrimaryKeyMixin, Base):
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     progress: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    volume_progress: Mapped[int | None] = mapped_column(
-        Integer, nullable=True
-    )
+    volume_progress: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kind: Mapped[str] = mapped_column(String(32), nullable=False, default="")
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=_created
@@ -236,23 +220,17 @@ class ActivityBangumiConnection(Base):
 
     account_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     access_token_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
-    sync_state: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
-    provider: Mapped[str] = mapped_column(
-        String(32), nullable=False, default="bangumi"
+    sync_state: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
     )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="bangumi")
     linked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    sync_enabled: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True
-    )
+    sync_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     conflict_policy: Mapped[str] = mapped_column(
         String(32), nullable=False, default="remote"
     )
-    remote_user_id: Mapped[str | None] = mapped_column(
-        String(100), nullable=True
-    )
-    remote_username: Mapped[str | None] = mapped_column(
-        String(100), nullable=True
-    )
+    remote_user_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    remote_username: Mapped[str | None] = mapped_column(String(100), nullable=True)
     nickname: Mapped[str | None] = mapped_column(String(100), nullable=True)
     avatar_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     last_synced_at: Mapped[datetime.datetime | None] = mapped_column(

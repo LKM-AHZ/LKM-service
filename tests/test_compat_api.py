@@ -48,9 +48,7 @@ async def test_link_preview_rejects_private_addresses(
     assert resp.status_code == 422, resp.text
 
 
-async def test_domain_check_uses_configured_lists(
-    client: Client, monkeypatch
-) -> None:
+async def test_domain_check_uses_configured_lists(client: Client, monkeypatch) -> None:
     monkeypatch.setattr(settings, "domain_blocklist", "bad.example")
     monkeypatch.setattr(settings, "domain_trusted", "good.example")
 

@@ -175,9 +175,7 @@ async def test_mute_all_blocks_members_but_not_managers(
     owner = await _user(auth_db, "owner")
     admin = await _user(auth_db, "admin")
     bob = await _user(auth_db, "bob")
-    await _room(
-        db, "roomA", owner=owner, members=((admin, "admin"), (bob, "member"))
-    )
+    await _room(db, "roomA", owner=owner, members=((admin, "admin"), (bob, "member")))
 
     before = await _send(client, bob, "roomA", "before")
     assert before.status_code == 200, before.text
@@ -273,12 +271,20 @@ async def test_search_never_leaks_private_or_direct_rooms(
     bob = await _user(auth_db, "bob")
     await _room(db, "roomA", owner=owner, name="公开群", room_number=10000001)
     await _room(
-        db, "roomB", owner=owner, name="私密群",
-        is_public=False, room_number=10000002,
+        db,
+        "roomB",
+        owner=owner,
+        name="私密群",
+        is_public=False,
+        room_number=10000002,
     )
     await _room(
-        db, "roomC", owner=owner, name="私聊",
-        room_type="direct", room_number=10000003,
+        db,
+        "roomC",
+        owner=owner,
+        name="私聊",
+        room_type="direct",
+        room_number=10000003,
     )
 
     by_name = await client.get(

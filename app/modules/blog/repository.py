@@ -133,9 +133,9 @@ class BlogContentRepository(AsyncRepository[BlogContent]):
 
     async def get_row(self, series_id: uuid.UUID, filepath: str) -> BlogContent | None:
         return await self.db.scalar(
-            select(BlogContent).where(
-                BlogContent.series_id == series_id, BlogContent.path == filepath
-            ).execution_options(populate_existing=True)
+            select(BlogContent)
+            .where(BlogContent.series_id == series_id, BlogContent.path == filepath)
+            .execution_options(populate_existing=True)
         )
 
     async def list_paths(self, series_id: uuid.UUID) -> list[str]:
@@ -158,6 +158,10 @@ class BlogRevisionRepository(AsyncRepository[BlogContentRevision]):
         )
         if before is not None:
             statement = statement.where(BlogContentRevision.version < before)
-        return list((await self.db.scalars(
-            statement.order_by(BlogContentRevision.version.desc()).limit(limit)
-        )).all())
+        return list(
+            (
+                await self.db.scalars(
+                    statement.order_by(BlogContentRevision.version.desc()).limit(limit)
+                )
+            ).all()
+        )

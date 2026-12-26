@@ -182,7 +182,11 @@ def _class_shape(node: ast.ClassDef) -> dict[str, Any]:
         elif isinstance(stmt, ast.Assign):
             # 枚举成员 / 类级常量：记字面值
             shape["members"].update(
-                {tgt.id: _literal(stmt.value) for tgt in stmt.targets if isinstance(tgt, ast.Name)}
+                {
+                    tgt.id: _literal(stmt.value)
+                    for tgt in stmt.targets
+                    if isinstance(tgt, ast.Name)
+                }
             )
         elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
             not stmt.name.startswith("_") or stmt.name == "__init__"
@@ -212,7 +216,9 @@ def extract_contract(path: Path) -> dict[str, Any]:
             if not name.startswith("_"):
                 # 有值则取字面值，否则只记类型注解
                 out["constants"][name] = (
-                    _literal(stmt.value) if stmt.value is not None else _ann(stmt.annotation)
+                    _literal(stmt.value)
+                    if stmt.value is not None
+                    else _ann(stmt.annotation)
                 )
     return out
 
@@ -231,10 +237,18 @@ def diff_contract(rel: str, svc: dict[str, Any], auth: dict[str, Any]) -> list[s
     """比对同一契约文件的接口形状，返回人类可读的差异列表。"""
     problems: list[str] = []
 
-    for kind, label in (("functions", "函数"), ("classes", "类"), ("constants", "常量")):
+    for kind, label in (
+        ("functions", "函数"),
+        ("classes", "类"),
+        ("constants", "常量"),
+    ):
         s_map, a_map = svc.get(kind, {}), auth.get(kind, {})
-        problems.extend(f"{label}仅 service 有：{n}" for n in sorted(set(s_map) - set(a_map)))
-        problems.extend(f"{label}仅 auth 有：{n}" for n in sorted(set(a_map) - set(s_map)))
+        problems.extend(
+            f"{label}仅 service 有：{n}" for n in sorted(set(s_map) - set(a_map))
+        )
+        problems.extend(
+            f"{label}仅 auth 有：{n}" for n in sorted(set(a_map) - set(s_map))
+        )
 
         for name in sorted(set(s_map) & set(a_map)):
             sv, av = s_map[name], a_map[name]
@@ -266,7 +280,9 @@ def diff_contract(rel: str, svc: dict[str, Any], auth: dict[str, Any]) -> list[s
                         if sm[k] != am[k]
                     )
             elif sv != av:
-                problems.append(f"{label} {name} 不一致：service={_fmt(sv)} auth={_fmt(av)}")
+                problems.append(
+                    f"{label} {name} 不一致：service={_fmt(sv)} auth={_fmt(av)}"
+                )
 
     return [f"{rel}: {p}" for p in problems]
 
@@ -305,7 +321,9 @@ def main() -> int:
             print(f"[SKIP] {msg}")
             return 0
         print(f"[FAIL] {msg}")
-        print("       期望布局：../LKM-auth 或 ./LKM-auth；单仓场景请加 --allow-missing")
+        print(
+            "       期望布局：../LKM-auth 或 ./LKM-auth；单仓场景请加 --allow-missing"
+        )
         return 1
 
     # auth 侧契约模块位于其 auth/ 包内（该仓已无独立 core/ 包）。

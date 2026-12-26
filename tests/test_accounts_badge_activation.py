@@ -61,9 +61,7 @@ async def test_activate_badge_persists_and_shows_on_profile(
     assert me.status_code == 200, me.text
     assert me.json()["profile"]["active_badge"]["id"] == "level.5"
 
-    by_name = await client.get(
-        "/api/v1/stargate/accounts/alice", headers=_h(alice)
-    )
+    by_name = await client.get("/api/v1/stargate/accounts/alice", headers=_h(alice))
     assert by_name.json()["profile"]["active_badge"]["id"] == "level.5"
 
 

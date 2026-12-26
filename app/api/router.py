@@ -16,6 +16,7 @@ async def meta() -> dict[str, Any]:
     """能力声明（Solar `/meta` 兼容面）。桌面只据此决定 affiliations 入口是否显示。"""
     return capabilities_payload()
 
+
 # 业务 REST 出口由 registry.MODULES 汇总；模型与任务另在 app.bootstrap 登记。
 for _name in registry.MODULES:
     for _r in registry.routers_of(_name):

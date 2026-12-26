@@ -12,6 +12,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app.common import ApiResp, PageData, PaginateParams
+from app.config import Settings, settings
+from app.err import _wrap_result
 from app.modules.feed.schemas import FeedItem, FeedResponse
 from app.modules.feed.wire import to_wire
 from app.modules.files.schemas import FileInfo
@@ -22,9 +25,6 @@ from app.modules.notification.schemas import NotificationOut
 from app.modules.notification.wire import to_wire as notification_to_wire
 from app.modules.search.schemas import SearchHit
 from app.modules.search.wire import to_wire as search_to_wire
-from app.common import ApiResp, PageData, PaginateParams
-from app.config import Settings, settings
-from app.err import _wrap_result
 from app.wire import msgspec_ok
 
 _EXPECTED_KEYS = {

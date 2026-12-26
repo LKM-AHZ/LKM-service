@@ -87,9 +87,7 @@ class StickerOwn(UUIDPrimaryKeyMixin, Base):
 
     __tablename__: str = "sticker_owns"
     __table_args__: tuple[Any, ...] = (
-        UniqueConstraint(
-            "account_id", "pack_id", name="uq_sticker_owns_slot"
-        ),
+        UniqueConstraint("account_id", "pack_id", name="uq_sticker_owns_slot"),
         Index("ix_sticker_owns_account", "account_id"),
     )
 

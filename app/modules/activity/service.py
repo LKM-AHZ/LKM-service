@@ -217,9 +217,7 @@ def bangumi_json(row: ActivityBangumiConnection | None) -> dict[str, Any]:
 
 
 # ── 标识解析 ────────────────────────────────────────────────────────────
-async def resolve_account(
-    db: AsyncSession, identifier: str
-) -> UserSnapshot | None:
+async def resolve_account(db: AsyncSession, identifier: str) -> UserSnapshot | None:
     """``identifier`` 支持用户名或 uuid（桌面两处调用混用）。"""
     try:
         user_id = uuid.UUID(identifier)
@@ -229,9 +227,7 @@ async def resolve_account(
         snap = await snapshot_port.get_user_snapshot(db, user_id=user_id)
         if snap is not None:
             return snap
-    return await snapshot_port.get_user_snapshot_by_username(
-        db, username=identifier
-    )
+    return await snapshot_port.get_user_snapshot_by_username(db, username=identifier)
 
 
 # ── 在线会话 ────────────────────────────────────────────────────────────
@@ -360,25 +356,18 @@ async def list_scrobbles(
     offset: int,
     take: int,
 ) -> list[dict[str, Any]]:
-    stmt = select(ActivityScrobble).where(
-        ActivityScrobble.account_id == account_id
-    )
+    stmt = select(ActivityScrobble).where(ActivityScrobble.account_id == account_id)
     if domain:
         stmt = stmt.where(ActivityScrobble.domain == domain)
     rows = (
         await db.scalars(
-            stmt.order_by(ActivityScrobble.played_at.desc())
-            .offset(offset)
-            .limit(take)
+            stmt.order_by(ActivityScrobble.played_at.desc()).offset(offset).limit(take)
         )
     ).all()
     catalogs = await _catalogs_by_id(
         db, [row.catalog_id for row in rows if row.catalog_id]
     )
-    return [
-        scrobble_json(row, _catalog_of(catalogs, row.catalog_id))
-        for row in rows
-    ]
+    return [scrobble_json(row, _catalog_of(catalogs, row.catalog_id)) for row in rows]
 
 
 async def stats(
@@ -416,17 +405,23 @@ async def stats(
         )
     ).all()
     creator = func.trim(ActivityScrobble.subtitle)
-    creators = (await db.execute(select(
-        creator, func.count(ActivityScrobble.id),
-        func.coalesce(func.sum(ActivityScrobble.listened_seconds), 0),
-    ).where(base, creator.is_not(None), creator != "").group_by(creator)
-      .order_by(func.count(ActivityScrobble.id).desc(), creator).limit(5))).all()
-    days = await db.scalar(
-        select(
-            func.count(
-                func.distinct(func.date(ActivityScrobble.played_at))
+    creators = (
+        await db.execute(
+            select(
+                creator,
+                func.count(ActivityScrobble.id),
+                func.coalesce(func.sum(ActivityScrobble.listened_seconds), 0),
             )
-        ).where(base)
+            .where(base, creator.is_not(None), creator != "")
+            .group_by(creator)
+            .order_by(func.count(ActivityScrobble.id).desc(), creator)
+            .limit(5)
+        )
+    ).all()
+    days = await db.scalar(
+        select(func.count(func.distinct(func.date(ActivityScrobble.played_at)))).where(
+            base
+        )
     )
     return {
         "account_id": str(account_id),
@@ -441,9 +436,7 @@ async def stats(
             {"name": name, "count": int(count), "seconds": int(seconds)}
             for name, count, seconds in creators
         ],
-        "domain_breakdown": {
-            name: int(count) for name, count in breakdown if count
-        },
+        "domain_breakdown": {name: int(count) for name, count in breakdown if count},
         "days_active": int(days or 0),
     }
 
@@ -462,9 +455,7 @@ async def _catalogs_by_id(
         return {}
     rows = (
         await db.scalars(
-            select(ActivityCatalogItem).where(
-                ActivityCatalogItem.id.in_(uuids)
-            )
+            select(ActivityCatalogItem).where(ActivityCatalogItem.id.in_(uuids))
         )
     ).all()
     return {str(row.id): row for row in rows}
@@ -485,9 +476,7 @@ async def list_collections(
     offset: int,
     take: int,
 ) -> list[dict[str, Any]]:
-    stmt = select(ActivityCollection).where(
-        ActivityCollection.account_id == account_id
-    )
+    stmt = select(ActivityCollection).where(ActivityCollection.account_id == account_id)
     if domain:
         stmt = stmt.where(ActivityCollection.domain == domain)
     if kind:
@@ -510,9 +499,7 @@ async def get_collection(
         await db.scalars(
             select(ActivityCollectionItem)
             .where(ActivityCollectionItem.collection_id == row.id)
-            .order_by(
-                ActivityCollectionItem.position, ActivityCollectionItem.id
-            )
+            .order_by(ActivityCollectionItem.position, ActivityCollectionItem.id)
         )
     ).all()
     catalogs = await _catalogs_by_id(
@@ -580,8 +567,9 @@ async def add_collection_item(
 ) -> dict[str, Any]:
     collection = await _own_collection(db, account_id, collection_id)
     next_position = await db.scalar(
-        select(func.coalesce(func.max(ActivityCollectionItem.position), -1))
-        .where(ActivityCollectionItem.collection_id == collection.id)
+        select(func.coalesce(func.max(ActivityCollectionItem.position), -1)).where(
+            ActivityCollectionItem.collection_id == collection.id
+        )
     )
     row = ActivityCollectionItem(
         collection_id=collection.id,
@@ -599,9 +587,7 @@ async def add_collection_item(
     )
     db.add(row)
     await db.flush()
-    catalogs = await _catalogs_by_id(
-        db, [row.catalog_id] if row.catalog_id else []
-    )
+    catalogs = await _catalogs_by_id(db, [row.catalog_id] if row.catalog_id else [])
     return item_json(
         row,
         domain=collection.domain,
@@ -628,9 +614,7 @@ async def patch_collection_item(
     for field in payload.model_fields_set:
         setattr(row, field, getattr(payload, field))
     await db.flush()
-    catalogs = await _catalogs_by_id(
-        db, [row.catalog_id] if row.catalog_id else []
-    )
+    catalogs = await _catalogs_by_id(db, [row.catalog_id] if row.catalog_id else [])
     return item_json(
         row,
         domain=collection.domain,
@@ -697,18 +681,14 @@ async def _favourites_collection(
 async def list_favourites(
     db: AsyncSession, account_id: uuid.UUID, domain: str
 ) -> list[dict[str, Any]]:
-    collection = await _favourites_collection(
-        db, account_id, domain, create=False
-    )
+    collection = await _favourites_collection(db, account_id, domain, create=False)
     if collection is None:
         return []
     rows = (
         await db.scalars(
             select(ActivityCollectionItem)
             .where(ActivityCollectionItem.collection_id == collection.id)
-            .order_by(
-                ActivityCollectionItem.position, ActivityCollectionItem.id
-            )
+            .order_by(ActivityCollectionItem.position, ActivityCollectionItem.id)
         )
     ).all()
     catalogs = await _catalogs_by_id(
@@ -730,9 +710,7 @@ async def set_favourite(
     domain: str,
     payload: FavouriteIn,
 ) -> dict[str, Any]:
-    collection = await _favourites_collection(
-        db, account_id, domain, create=True
-    )
+    collection = await _favourites_collection(db, account_id, domain, create=True)
     assert collection is not None
     row = None
     if payload.catalog_id:
@@ -751,9 +729,9 @@ async def set_favourite(
         )
     if row is None:
         next_position = await db.scalar(
-            select(
-                func.coalesce(func.max(ActivityCollectionItem.position), -1)
-            ).where(ActivityCollectionItem.collection_id == collection.id)
+            select(func.coalesce(func.max(ActivityCollectionItem.position), -1)).where(
+                ActivityCollectionItem.collection_id == collection.id
+            )
         )
         row = ActivityCollectionItem(
             collection_id=collection.id,
@@ -766,9 +744,7 @@ async def set_favourite(
     row.artwork_url = payload.artwork_url
     row.kind = payload.kind
     await db.flush()
-    catalogs = await _catalogs_by_id(
-        db, [row.catalog_id] if row.catalog_id else []
-    )
+    catalogs = await _catalogs_by_id(db, [row.catalog_id] if row.catalog_id else [])
     return item_json(
         row,
         domain=domain,
@@ -779,9 +755,7 @@ async def set_favourite(
 async def unset_favourite(
     db: AsyncSession, account_id: uuid.UUID, domain: str, catalog_id: str
 ) -> None:
-    collection = await _favourites_collection(
-        db, account_id, domain, create=False
-    )
+    collection = await _favourites_collection(db, account_id, domain, create=False)
     if collection is None:
         return
     await db.execute(
@@ -793,9 +767,7 @@ async def unset_favourite(
 
 
 # ── 目录 ────────────────────────────────────────────────────────────────
-async def get_catalog_item(
-    db: AsyncSession, catalog_id: str
-) -> dict[str, Any]:
+async def get_catalog_item(db: AsyncSession, catalog_id: str) -> dict[str, Any]:
     """按本地 id / slug / provider_key / urn 解析目录条目。
 
     桌面的 ``catalog_id`` 来自播放记录或清单条目，可能是本地 uuid，也可能是
@@ -841,9 +813,7 @@ async def search_catalog(
     )
     if domain:
         stmt = stmt.where(ActivityCatalogItem.domain == domain)
-    rows = (
-        await db.scalars(stmt.order_by(ActivityCatalogItem.id).limit(take))
-    ).all()
+    rows = (await db.scalars(stmt.order_by(ActivityCatalogItem.id).limit(take))).all()
     return [
         payload
         for payload in (catalog_json(row) for row in rows)
@@ -861,9 +831,7 @@ async def list_reviews(
     offset: int,
     take: int,
 ) -> list[dict[str, Any]]:
-    stmt = select(ActivityReview).where(
-        ActivityReview.catalog_id == catalog_id
-    )
+    stmt = select(ActivityReview).where(ActivityReview.catalog_id == catalog_id)
     if friends_only:
         # 函数内导入：interaction 会反向用 activity，顶层相互导入会成环。
         from app.modules.interaction.friends_service import list_friends
@@ -874,9 +842,7 @@ async def list_reviews(
         stmt = stmt.where(ActivityReview.account_id.in_(friend_ids))
     rows = (
         await db.scalars(
-            stmt.order_by(
-                ActivityReview.updated_at.desc(), ActivityReview.id
-            )
+            stmt.order_by(ActivityReview.updated_at.desc(), ActivityReview.id)
             .offset(offset)
             .limit(take)
         )
@@ -884,9 +850,7 @@ async def list_reviews(
     return [review_json(row) for row in rows]
 
 
-async def review_stats(
-    db: AsyncSession, catalog_id: str
-) -> dict[str, Any]:
+async def review_stats(db: AsyncSession, catalog_id: str) -> dict[str, Any]:
     """作品评价统计：评分聚合 + 公开清单里的追踪状态 + 播放次数。
 
     ``status_counts`` / ``tracker_count`` 只算 ``is_public`` 的清单，避免把
@@ -989,9 +953,7 @@ async def set_review(
         )
     )
     if row is None:
-        row = ActivityReview(
-            account_id=account_id, catalog_id=payload.catalog_id
-        )
+        row = ActivityReview(account_id=account_id, catalog_id=payload.catalog_id)
         db.add(row)
     if "rating" in payload.model_fields_set:
         row.rating = payload.rating

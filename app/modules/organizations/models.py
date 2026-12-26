@@ -108,9 +108,7 @@ class OrganizationSubscription(UUIDPrimaryKeyMixin, Base):
         Uuid, ForeignKey("organizations.id"), nullable=False
     )
     account_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
-    state: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=SUB_ACCEPTED
-    )
+    state: Mapped[int] = mapped_column(Integer, nullable=False, default=SUB_ACCEPTED)
     notify: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_read_at: Mapped[datetime.datetime | None] = mapped_column(
         UTCDateTime, nullable=True
@@ -149,9 +147,7 @@ class OrganizationVerifiedDomain(UUIDPrimaryKeyMixin, Base):
 
     __tablename__: str = "organization_domains"
     __table_args__: tuple[Any, ...] = (
-        UniqueConstraint(
-            "organization_id", "domain", name="uq_organization_domains"
-        ),
+        UniqueConstraint("organization_id", "domain", name="uq_organization_domains"),
     )
 
     organization_id: Mapped[uuid.UUID] = mapped_column(
@@ -165,9 +161,7 @@ class OrganizationVerifiedDomain(UUIDPrimaryKeyMixin, Base):
     last_checked_at: Mapped[datetime.datetime | None] = mapped_column(
         UTCDateTime, nullable=True
     )
-    failed_attempts: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0
-    )
+    failed_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         UTCDateTime, nullable=False, default=now_iso
@@ -195,9 +189,7 @@ class PostTag(UUIDPrimaryKeyMixin, Base):
     owner_organization_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("organizations.id"), nullable=True
     )
-    is_protected: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False
-    )
+    is_protected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_event: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     event_ends_at: Mapped[datetime.datetime | None] = mapped_column(
         UTCDateTime, nullable=True

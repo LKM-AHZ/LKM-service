@@ -78,9 +78,7 @@ def _normalize_questions(
         if question.type in (TYPE_SINGLE, TYPE_MULTI):
             options = [
                 {
-                    "id": str(uuid.uuid4())
-                    if regenerate
-                    else _new_id(option.id),
+                    "id": str(uuid.uuid4()) if regenerate else _new_id(option.id),
                     "label": option.label,
                     "description": option.description,
                     "order": option.order,
@@ -100,9 +98,7 @@ def _normalize_questions(
                 "max_length": question.max_length,
                 "min_value": question.min_value,
                 "max_value": question.max_value,
-                "attachments": [
-                    _file_ref(fid) for fid in question.attachments
-                ],
+                "attachments": [_file_ref(fid) for fid in question.attachments],
             }
         )
     return result
@@ -155,14 +151,10 @@ async def _survey_owners(
     db: AsyncSession, surveys: list[Survey], base_url: str
 ) -> dict[uuid.UUID, dict[str, Any]]:
     org_ids = {s.organization_id for s in surveys if s.organization_id is not None}
-    account_ids = {
-        s.account_id for s in surveys if s.organization_id is None
-    }
+    account_ids = {s.account_id for s in surveys if s.organization_id is None}
     org_rows = (
         (
-            await db.scalars(
-                select(Organization).where(Organization.id.in_(org_ids))
-            )
+            await db.scalars(select(Organization).where(Organization.id.in_(org_ids)))
         ).all()
         if org_ids
         else []
@@ -218,9 +210,9 @@ def _answer_dict(
 async def _account_out(
     db: AsyncSession, account_id: uuid.UUID, base_url: str
 ) -> dict[str, Any]:
-    snapshot = (
-        await get_user_snapshot_batch(db, user_ids=[account_id])
-    ).get(account_id)
+    snapshot = (await get_user_snapshot_batch(db, user_ids=[account_id])).get(
+        account_id
+    )
     return _account_dict(snapshot, account_id, timestamp=now_iso(), base_url=base_url)
 
 
@@ -243,9 +235,7 @@ def _stats(
                     counts[value] = counts.get(value, 0) + 1
             stats[qid] = counts
         elif qtype == TYPE_MULTI:
-            counts = {
-                option["id"]: 0 for option in question.get("options") or []
-            }
+            counts = {option["id"]: 0 for option in question.get("options") or []}
             for answer in answers:
                 value = (answer.answer or {}).get(qid)
                 if isinstance(value, list):
@@ -267,19 +257,13 @@ def _stats(
             numbers: list[float] = []
             for answer in answers:
                 value = (answer.answer or {}).get(qid)
-                if isinstance(value, (int, float)) and not isinstance(
-                    value, bool
-                ):
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
                     numbers.append(float(value))
-            stats[qid] = {
-                "rating": (sum(numbers) / len(numbers)) if numbers else 0.0
-            }
+            stats[qid] = {"rating": (sum(numbers) / len(numbers)) if numbers else 0.0}
     return stats
 
 
-async def _answers_for(
-    db: AsyncSession, survey_id: uuid.UUID
-) -> list[SurveyAnswer]:
+async def _answers_for(db: AsyncSession, survey_id: uuid.UUID) -> list[SurveyAnswer]:
     return list(
         (
             await db.scalars(
@@ -329,9 +313,7 @@ async def _dict_with_publisher(
 
 async def get_survey(db: AsyncSession, survey_id: uuid.UUID) -> Survey:
     survey = await db.scalar(
-        select(Survey).where(
-            Survey.id == survey_id, Survey.deleted_at.is_(None)
-        )
+        select(Survey).where(Survey.id == survey_id, Survey.deleted_at.is_(None))
     )
     if survey is None:
         raise BizError(CommonErr.NOT_FOUND, "问卷不存在")
@@ -346,9 +328,7 @@ async def get_with_stats(
     base_url: str,
 ) -> dict[str, Any]:
     survey = await get_survey(db, survey_id)
-    return await _with_stats(
-        db, survey, viewer_id=viewer_id, base_url=base_url
-    )
+    return await _with_stats(db, survey, viewer_id=viewer_id, base_url=base_url)
 
 
 async def list_my(
@@ -378,9 +358,7 @@ async def list_my(
         )
     ).all()
     items = [
-        await _with_stats(
-            db, row, viewer_id=account_id, base_url=base_url
-        )
+        await _with_stats(db, row, viewer_id=account_id, base_url=base_url)
         for row in rows
     ]
     return items, total
@@ -512,9 +490,7 @@ async def submit_answer(
     if survey.status == SURVEY_ARCHIVED:
         raise BizError(CommonErr.CONFLICT, "问卷已归档")
     question_ids = {question["id"] for question in survey.questions or []}
-    filtered = {
-        key: value for key, value in answer.items() if key in question_ids
-    }
+    filtered = {key: value for key, value in answer.items() if key in question_ids}
     row = await db.scalar(
         select(SurveyAnswer).where(
             SurveyAnswer.survey_id == survey.id,
@@ -554,9 +530,7 @@ async def feedback(
     )
     rows = (
         await db.scalars(
-            stmt.order_by(SurveyAnswer.created_at.desc())
-            .offset(offset)
-            .limit(take)
+            stmt.order_by(SurveyAnswer.created_at.desc()).offset(offset).limit(take)
         )
     ).all()
     accounts: dict[uuid.UUID, dict[str, Any]] = {}
@@ -570,14 +544,10 @@ async def feedback(
                 timestamp=row.created_at,
                 base_url=base_url,
             )
-    return [
-        _answer_dict(row, accounts.get(row.account_id)) for row in rows
-    ], total
+    return [_answer_dict(row, accounts.get(row.account_id)) for row in rows], total
 
 
-async def survey_stats(
-    db: AsyncSession, organization_ids: list[uuid.UUID]
-) -> int:
+async def survey_stats(db: AsyncSession, organization_ids: list[uuid.UUID]) -> int:
     """组织的问卷数（创作者统计用）。"""
     if not organization_ids:
         return 0

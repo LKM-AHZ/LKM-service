@@ -8,8 +8,8 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from app.modules.notification.huawei import HuaweiPushError, send_notification
 from app.config import Settings
+from app.modules.notification.huawei import HuaweiPushError, send_notification
 
 
 def configured() -> tuple[Settings, rsa.RSAPrivateKey]:
@@ -98,8 +98,8 @@ async def test_unconfigured_registration_is_explicitly_unavailable(
 ) -> None:
     import uuid
 
-    from app.modules.notification import service
     from app.err import BizError, CommonErr
+    from app.modules.notification import service
 
     monkeypatch.setattr(service.settings, "huawei_push_enabled", False)
     with pytest.raises(BizError) as failure:

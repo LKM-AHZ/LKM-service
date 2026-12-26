@@ -54,18 +54,14 @@ async def test_by_username_and_missing(
 ) -> None:
     alice = await _user(auth_db, "alice")
 
-    resp = await client.get(
-        "/api/v1/stargate/accounts/alice", headers=_h(alice)
-    )
+    resp = await client.get("/api/v1/stargate/accounts/alice", headers=_h(alice))
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["id"] == str(alice.id)
     assert body["name"] == "alice"
     assert body["nick"] == "Alice"
 
-    missing = await client.get(
-        "/api/v1/stargate/accounts/nobody", headers=_h(alice)
-    )
+    missing = await client.get("/api/v1/stargate/accounts/nobody", headers=_h(alice))
     assert missing.status_code == 404
 
 

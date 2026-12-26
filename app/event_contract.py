@@ -108,9 +108,14 @@ def _cron(fn: str, routing_key: str) -> EventContract:
 EVENT_CONTRACTS: dict[str, EventContract] = {
     c.fn: c
     for c in (
-        EventContract("publish_chat_realtime", (RKEY_CHAT_REALTIME,),
-            (Arg("room_id", "str"), Arg("event", "str"), Arg("payload_json", "str"))),
-        EventContract("push_chat_message", (RKEY_CHAT_PUSH,), (Arg("message_id", "str"),)),
+        EventContract(
+            "publish_chat_realtime",
+            (RKEY_CHAT_REALTIME,),
+            (Arg("room_id", "str"), Arg("event", "str"), Arg("payload_json", "str")),
+        ),
+        EventContract(
+            "push_chat_message", (RKEY_CHAT_PUSH,), (Arg("message_id", "str"),)
+        ),
         # ---- auth 进程发布 ----
         EventContract(
             "send_code",

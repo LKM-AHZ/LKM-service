@@ -45,7 +45,9 @@ _SETTINGS_ENV: frozenset[str] = frozenset(
     "LKM_" + name.upper() for name in Settings.model_fields
 )
 
-_AUTH_SETTINGS_ENV = frozenset("LKM_" + name.upper() for name in AuthSettings.model_fields)
+_AUTH_SETTINGS_ENV = frozenset(
+    "LKM_" + name.upper() for name in AuthSettings.model_fields
+)
 
 #: 传给 backend/auth、但**不经 Settings** 的变量。每一项都必须写明消费方，
 #: 否则后来者会把"加进这个集合"当作让测试变绿的手段，而这些变量就成了新的静默面。
@@ -146,9 +148,7 @@ def test_non_settings_allowlist_has_no_stale_entries() -> None:
         | _settings_consumer_env("worker-notification")
     )
     stale = sorted(name for name in _NON_SETTINGS_ENV if name not in passed)
-    assert not stale, (
-        f"_NON_SETTINGS_ENV 里这些变量已不再传给应用服务，应删除：{stale}"
-    )
+    assert not stale, f"_NON_SETTINGS_ENV 里这些变量已不再传给应用服务，应删除：{stale}"
 
 
 def test_huawei_push_reaches_registration_and_delivery() -> None:
@@ -218,8 +218,13 @@ def test_env_example_has_no_dead_variables() -> None:
 
 def test_auth_message_configuration_reaches_consumers() -> None:
     expected = {
-        "LKM_" + name.upper() for name in AuthSettings.model_fields
+        "LKM_" + name.upper()
+        for name in AuthSettings.model_fields
         if name.startswith(("smtp_", "sms_")) or name == "email_provider"
     }
     assert expected <= _settings_consumer_env("auth")
-    assert {"LKM_AUTH_HTTP_URL", "LKM_AUTH_HTTP_TOKEN", "LKM_AUTH_HTTP_TIMEOUT_S"} <= _settings_consumer_env("worker-send")
+    assert {
+        "LKM_AUTH_HTTP_URL",
+        "LKM_AUTH_HTTP_TOKEN",
+        "LKM_AUTH_HTTP_TIMEOUT_S",
+    } <= _settings_consumer_env("worker-send")

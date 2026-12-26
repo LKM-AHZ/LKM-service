@@ -1,12 +1,14 @@
 """Cancellation must drain synchronous DDL before outer lease cleanup."""
 
 import asyncio
+import contextlib
 import signal
 import threading
 
-import app.db.migration_runner as business
 import auth.db.migration_runner as authentication
 import pytest
+
+import app.db.migration_runner as business
 
 
 @pytest.fixture(params=[business, authentication], ids=["business", "auth"])
@@ -112,7 +114,8 @@ def test_job_signal_runs_cleanup_and_restores_handlers(runner, monkeypatch, sign
     assert stopped.value.code == 128 + signum
     assert events == ["cleanup"]
     assert handlers == {
-        signal.SIGTERM: signal.SIG_DFL, signal.SIGINT: signal.SIG_DFL,
+        signal.SIGTERM: signal.SIG_DFL,
+        signal.SIGINT: signal.SIG_DFL,
     }
 
 
@@ -126,15 +129,15 @@ def test_job_cannot_report_success_after_swallowed_cancellation(runner, monkeypa
 
     monkeypatch.setattr(runner.signal, "signal", install)
     monkeypatch.setattr(
-        runner.signal, "getsignal", lambda sig: handlers.get(sig, signal.SIG_DFL),
+        runner.signal,
+        "getsignal",
+        lambda sig: handlers.get(sig, signal.SIG_DFL),
     )
 
     async def initialize():
         handlers[signal.SIGTERM](signal.SIGTERM, None)
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await asyncio.sleep(0)
-        except asyncio.CancelledError:
-            pass
 
     with pytest.raises(SystemExit) as stopped:
         runner.run_migration_job(initialize)

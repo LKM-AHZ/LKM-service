@@ -1,5 +1,4 @@
-"""业务侧内部服务令牌守卫：bot → backend 的服务身份。
-"""
+"""业务侧内部服务令牌守卫：bot → backend 的服务身份。"""
 
 from __future__ import annotations
 

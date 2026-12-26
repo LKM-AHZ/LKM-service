@@ -7,9 +7,6 @@ import hashlib
 import hmac
 
 import pytest
-from httpx import AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from auth.models import User
 from auth.models_oauth import OAuthClient
 from auth.security import create_access_token, decode_access_token
@@ -18,6 +15,9 @@ from auth.service_auth import (
     hash_refresh_token,
     store_refresh_token,
 )
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.err import BizError
 from app.ports import authz as authz_port
 from tests.conftest import AuthUser, auth_user_uid

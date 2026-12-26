@@ -65,9 +65,7 @@ class SurveyPayload(BaseModel):
     clear_ended_at: bool = False
     notify_subscribers: bool = Field(
         default=False,
-        validation_alias=AliasChoices(
-            "notify_subscribers", "notifySubscribers"
-        ),
+        validation_alias=AliasChoices("notify_subscribers", "notifySubscribers"),
     )
     is_anonymous: bool = Field(
         default=False,

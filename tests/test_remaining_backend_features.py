@@ -20,6 +20,12 @@ from app.modules.accounts.models import (
 )
 from app.modules.accounts.schemas import StatusIn
 from app.modules.accounts.service import scan_result, set_status
+from app.modules.organizations.models import (
+    Organization,
+    OrganizationMember,
+    OrganizationSubscription,
+    PostTag,
+)
 from app.modules.posts import service as posts
 from app.modules.posts.models import (
     DiscoverySignal,
@@ -27,12 +33,6 @@ from app.modules.posts.models import (
     PostCategory,
     PostFeatured,
     PostReaction,
-)
-from app.modules.organizations.models import (
-    PostTag,
-    Organization,
-    OrganizationMember,
-    OrganizationSubscription,
 )
 
 

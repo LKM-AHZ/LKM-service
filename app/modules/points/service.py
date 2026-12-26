@@ -712,9 +712,7 @@ async def do_checkin(
             "checkin_streak": stat.checkin_streak,
             "today_checked": True,
             "backdated": False,
-            "result": checkin_result_for(user_id, now_day).model_dump(
-                mode="json"
-            ),
+            "result": checkin_result_for(user_id, now_day).model_dump(mode="json"),
         }
 
     stat.checkin_streak = (

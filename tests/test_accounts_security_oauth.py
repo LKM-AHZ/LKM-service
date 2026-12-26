@@ -143,9 +143,7 @@ async def test_authorized_app_picture_reference(
     file_id = uuid.uuid4()
     await _grant(auth_db, alice.id, picture_id=file_id)
 
-    listed = await client.get(
-        "/api/v1/stargate/authorized-apps", headers=_h(alice)
-    )
+    listed = await client.get("/api/v1/stargate/authorized-apps", headers=_h(alice))
     assert listed.json()[0]["picture"] == {"id": str(file_id)}
 
 

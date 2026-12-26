@@ -25,9 +25,7 @@ _STORAGE_KEYS = {
 
 
 def test_compose_auth_has_s3_storage_env() -> None:
-    compose = yaml.safe_load(
-        (_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-    )
+    compose = yaml.safe_load((_ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
     env: dict[str, Any] = compose["services"]["auth"].get("environment") or {}
     missing = sorted(_STORAGE_KEYS - set(env))
     assert not missing, f"compose auth 缺对象存储变量：{missing}"

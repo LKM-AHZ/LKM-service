@@ -29,12 +29,8 @@ def _chat_outbox_bus(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-async def _user(
-    auth_db: AsyncSession, name: str, *, role: str = "member"
-) -> AuthUser:
-    return await auth_user_uid(
-        auth_db, username=name, nickname=name.title(), role=role
-    )
+async def _user(auth_db: AsyncSession, name: str, *, role: str = "member") -> AuthUser:
+    return await auth_user_uid(auth_db, username=name, nickname=name.title(), role=role)
 
 
 def _h(user: AuthUser) -> dict[str, str]:
@@ -52,11 +48,7 @@ async def _room(
     owner: AuthUser,
 ) -> None:
     """建房间并按给定角色落成员行。"""
-    db.add(
-        ChatRoom(
-            id=room_id, type="group", owner_id=_uid(owner), public={}
-        )
-    )
+    db.add(ChatRoom(id=room_id, type="group", owner_id=_uid(owner), public={}))
     await db.flush()
     for member, role in members:
         db.add(
@@ -84,9 +76,7 @@ async def test_owner_promotes_and_demotes_admin(
 ) -> None:
     owner = await _user(auth_db, "owner")
     bob = await _user(auth_db, "bob")
-    await _room(
-        db, "roomA", (owner, "owner"), (bob, "member"), owner=owner
-    )
+    await _room(db, "roomA", (owner, "owner"), (bob, "member"), owner=owner)
 
     promoted = await client.patch(
         f"/api/v1/chat/rooms/roomA/members/{_uid(bob)}/role",
@@ -212,9 +202,7 @@ async def test_owner_can_manage_admins(
 ) -> None:
     owner = await _user(auth_db, "owner")
     admin = await _user(auth_db, "admin")
-    await _room(
-        db, "roomA", (owner, "owner"), (admin, "admin"), owner=owner
-    )
+    await _room(db, "roomA", (owner, "owner"), (admin, "admin"), owner=owner)
     until = (
         datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1)
     ).isoformat()

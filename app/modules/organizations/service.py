@@ -121,9 +121,7 @@ def _account_out(
                 "id": snapshot.avatar,
                 "name": "avatar",
                 "mime_type": "image/*",
-                "url": (
-                    f"{base_url}api/v1/auth/avatar/{user_id}?v={snapshot.avatar}"
-                ),
+                "url": (f"{base_url}api/v1/auth/avatar/{user_id}?v={snapshot.avatar}"),
             }
     profile = AccountProfileOut(
         id=str(user_id),
@@ -199,8 +197,10 @@ def _status_out(
 ) -> SubscriptionStatusOut:
     if row is None:
         return SubscriptionStatusOut(requires_approval=requires_approval)
-    status = "pending" if row.state == SUB_PENDING else (
-        "active" if row.state == SUB_ACCEPTED else "rejected"
+    status = (
+        "pending"
+        if row.state == SUB_PENDING
+        else ("active" if row.state == SUB_ACCEPTED else "rejected")
     )
     sub = _subscription_out(row)
     return SubscriptionStatusOut(
@@ -272,7 +272,10 @@ async def list_managed(
     rows = (
         await db.execute(
             select(Organization)
-            .join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
+            .join(
+                OrganizationMember,
+                OrganizationMember.organization_id == Organization.id,
+            )
             .where(
                 OrganizationMember.account_id == account_id,
                 OrganizationMember.joined_at.is_not(None),
@@ -307,7 +310,9 @@ async def create_organization(
             await db.scalar(
                 select(func.count())
                 .select_from(OrganizationMember)
-                .join(Organization, Organization.id == OrganizationMember.organization_id)
+                .join(
+                    Organization, Organization.id == OrganizationMember.organization_id
+                )
                 .where(
                     OrganizationMember.account_id == account_id,
                     OrganizationMember.role == ROLE_OWNER,
@@ -375,13 +380,14 @@ async def delete_organization(
     await db.flush()
 
 
-async def organization_quota(
-    db: AsyncSession, account_id: uuid.UUID
-) -> QuotaOut:
+async def organization_quota(db: AsyncSession, account_id: uuid.UUID) -> QuotaOut:
     rows = (
         await db.execute(
             select(Organization)
-            .join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
+            .join(
+                OrganizationMember,
+                OrganizationMember.organization_id == Organization.id,
+            )
             .where(
                 OrganizationMember.account_id == account_id,
                 OrganizationMember.joined_at.is_not(None),
@@ -429,7 +435,9 @@ async def _member_outs(
         out.append(
             MemberOut(
                 publisher_id=str(row.organization_id),
-                publisher=(organization_out(organization) if organization is not None else None),
+                publisher=(
+                    organization_out(organization) if organization is not None else None
+                ),
                 account_id=str(row.account_id),
                 account=account,
                 role=row.role,
@@ -453,9 +461,7 @@ async def member_me(
     )
     if row is None:
         raise BizError(CommonErr.NOT_FOUND, "不是该组织的成员")
-    [out] = await _member_outs(
-        db, [row], organization=organization, base_url=base_url
-    )
+    [out] = await _member_outs(db, [row], organization=organization, base_url=base_url)
     return out
 
 
@@ -475,12 +481,7 @@ async def list_members(
     if requester.role < ROLE_MANAGER:
         stmt = stmt.where(OrganizationMember.joined_at.is_not(None))
     total = int(
-        (
-            await db.scalar(
-                select(func.count()).select_from(stmt.subquery())
-            )
-        )
-        or 0
+        (await db.scalar(select(func.count()).select_from(stmt.subquery()))) or 0
     )
     rows = list(
         (
@@ -536,7 +537,9 @@ async def list_invites(
         (
             await db.execute(
                 select(OrganizationMember)
-                .join(Organization, Organization.id == OrganizationMember.organization_id)
+                .join(
+                    Organization, Organization.id == OrganizationMember.organization_id
+                )
                 .where(
                     OrganizationMember.account_id == account_id,
                     OrganizationMember.joined_at.is_(None),
@@ -683,9 +686,7 @@ async def leave_organization(
 # ── 功能开关 ──────────────────────────────────────────────────────────
 
 
-async def feature_map(
-    db: AsyncSession, organization: Organization
-) -> dict[str, bool]:
+async def feature_map(db: AsyncSession, organization: Organization) -> dict[str, bool]:
     rows = (
         await db.execute(
             select(OrganizationFeature.flag).where(
@@ -1034,12 +1035,12 @@ async def my_subscriptions(
         await db.execute(
             base.order_by(
                 OrganizationSubscription.created_at, OrganizationSubscription.id
-            ).offset(offset).limit(take)
+            )
+            .offset(offset)
+            .limit(take)
         )
     ).all()
-    latest = await _latest_post_stats(
-        db, [organization.id for _, organization in rows]
-    )
+    latest = await _latest_post_stats(db, [organization.id for _, organization in rows])
     items = [
         SubscriptionWithStatusOut(
             subscription=_subscription_out(row, organization=organization),
@@ -1057,8 +1058,10 @@ async def my_subscriptions(
     ]
     if order == "latest_posted_at":
         items.sort(
-            key=lambda item: item.latest_content_at
-            or datetime.datetime.min.replace(tzinfo=datetime.UTC),
+            key=lambda item: (
+                item.latest_content_at
+                or datetime.datetime.min.replace(tzinfo=datetime.UTC)
+            ),
             reverse=True,
         )
     return items, total
@@ -1199,8 +1202,9 @@ async def _ratings(
         return []
     member_rows = (
         await db.execute(
-            select(OrganizationMember.organization_id, OrganizationMember.account_id)
-            .where(OrganizationMember.joined_at.is_not(None))
+            select(
+                OrganizationMember.organization_id, OrganizationMember.account_id
+            ).where(OrganizationMember.joined_at.is_not(None))
         )
     ).all()
     authors_by_publisher: dict[uuid.UUID, list[uuid.UUID]] = {}
@@ -1268,7 +1272,9 @@ async def leaderboard(
     scored = await _ratings(db)
     total = len(scored)
     entries: list[LeaderboardEntryOut] = []
-    for rank, (organization, score) in enumerate(scored[offset : offset + take], start=offset + 1):
+    for rank, (organization, score) in enumerate(
+        scored[offset : offset + take], start=offset + 1
+    ):
         percentile = _percentile(rank, total)
         entries.append(
             LeaderboardEntryOut(
@@ -1480,9 +1486,7 @@ async def _tag_out(db: AsyncSession, tag: PostTag) -> TagOut:
 
 
 async def get_tag(db: AsyncSession, slug: str) -> TagOut:
-    tag = await db.scalar(
-        select(PostTag).where(PostTag.slug == slug.strip().lower())
-    )
+    tag = await db.scalar(select(PostTag).where(PostTag.slug == slug.strip().lower()))
     if tag is None:
         raise BizError(CommonErr.NOT_FOUND, "标签不存在")
     return await _tag_out(db, tag)

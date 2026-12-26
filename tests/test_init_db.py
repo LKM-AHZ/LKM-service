@@ -107,8 +107,7 @@ async def test_lock_serializes_waiting_worker(monkeypatch) -> None:
 def test_rbac_seed_is_not_registered() -> None:
     """RBAC grants are seeded by auth now; the business init_db registers no seed."""
     assert not any(
-        getattr(step, "__name__", "") == "seed_rbac"
-        for step in init_db_mod._SEED_STEPS
+        getattr(step, "__name__", "") == "seed_rbac" for step in init_db_mod._SEED_STEPS
     )
 
 

@@ -16,11 +16,11 @@ from typing import Any
 
 import fakeredis.aioredis
 import pytest
+from auth.snapshot import get_user_snapshot, get_user_snapshot_batch
 
 import app.bloom as bloom
 import app.redis as redis_mod
 import app.user_cache as uc
-from auth.snapshot import get_user_snapshot, get_user_snapshot_batch
 from app.config import settings
 
 _NEVER_EXISTED = uuid.UUID("00000000-0000-7000-8000-0000000000ff")

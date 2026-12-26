@@ -155,17 +155,13 @@ async def unsubscribe_content_target(
     return SubscriptionToggle(subscribed=False)
 
 
-@router.get(
-    "/me/subscriptions", response_model=ApiResp[ListData[SubscriptionItem]]
-)
+@router.get("/me/subscriptions", response_model=ApiResp[ListData[SubscriptionItem]])
 @respond
 async def my_subscriptions(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> dict[str, list[SubscriptionItem]]:
-    return {
-        "items": await interaction_service.list_subscriptions(db, cur.id)
-    }
+    return {"items": await interaction_service.list_subscriptions(db, cur.id)}
 
 
 # ---- 单帖 watch ----
@@ -399,9 +395,7 @@ async def user_relationship(
     blocked, blocked_by, muted = await interaction_service.relationship_state(
         db, cur.id, user_id
     )
-    return RelationshipState(
-        blocked=blocked, blocked_by=blocked_by, muted=muted
-    )
+    return RelationshipState(blocked=blocked, blocked_by=blocked_by, muted=muted)
 
 
 @board_follow_router.get("/me/following", response_model=ApiResp[ListData[FollowBoard]])

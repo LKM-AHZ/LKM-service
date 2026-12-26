@@ -90,9 +90,7 @@ async def test_index_and_search_messages(
     assert all(len(group["messages"]) == 1 for group in groups)
 
     # 幂等：重复上报不产生重复行
-    await client.post(
-        "/api/v1/chat/messages/index", headers=_h(alice), json=payload
-    )
+    await client.post("/api/v1/chat/messages/index", headers=_h(alice), json=payload)
     again = await client.get(
         "/api/v1/chat/messages/search",
         headers=_h(alice),

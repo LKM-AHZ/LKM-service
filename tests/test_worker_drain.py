@@ -124,8 +124,11 @@ async def test_rabbitmq_closes_channel_only_after_accepted_message_ack(monkeypat
         events.append("acked")
 
     message = SimpleNamespace(
-        body=b'{"fn":"apply_point","args":["u1"]}', headers={},
-        message_id="event-1", ack=AsyncMock(side_effect=ack), reject=AsyncMock(),
+        body=b'{"fn":"apply_point","args":["u1"]}',
+        headers={},
+        message_id="event-1",
+        ack=AsyncMock(side_effect=ack),
+        reject=AsyncMock(),
     )
 
     class Iterator:
@@ -145,17 +148,21 @@ async def test_rabbitmq_closes_channel_only_after_accepted_message_ack(monkeypat
 
     queue = SimpleNamespace(iterator=Iterator)
     channel = SimpleNamespace(
-        set_qos=AsyncMock(), get_queue=AsyncMock(return_value=queue),
+        set_qos=AsyncMock(),
+        get_queue=AsyncMock(return_value=queue),
     )
 
     async def close():
         events.append("connection-closed")
 
     connection = SimpleNamespace(
-        channel=AsyncMock(return_value=channel), close=AsyncMock(side_effect=close),
+        channel=AsyncMock(return_value=channel),
+        close=AsyncMock(side_effect=close),
     )
     monkeypatch.setattr(
-        rabbitmq.aio_pika, "connect_robust", AsyncMock(return_value=connection),
+        rabbitmq.aio_pika,
+        "connect_robust",
+        AsyncMock(return_value=connection),
     )
     monkeypatch.setattr(rabbitmq, "_topology", AsyncMock())
 
@@ -188,7 +195,8 @@ def test_pulsar_message_received_after_stop_is_not_dispatched(monkeypatch):
     stop = threading.Event()
     message = object()
     receiver = SimpleNamespace(
-        negative_acknowledge=lambda msg: rejected.append(msg), close=lambda: None,
+        negative_acknowledge=lambda msg: rejected.append(msg),
+        close=lambda: None,
     )
     rejected = []
 

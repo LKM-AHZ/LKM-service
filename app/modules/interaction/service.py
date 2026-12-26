@@ -373,9 +373,7 @@ async def unsubscribe_content(
     )
     if changed and target_type == "board":
         keep = set(await get_following_ids(db, user_id))
-        await feed_port.remove_board_items(
-            db, user_id, uuid.UUID(normalized), keep
-        )
+        await feed_port.remove_board_items(db, user_id, uuid.UUID(normalized), keep)
         await _invalidate_follow_cache(user_id)
     return changed
 
@@ -401,9 +399,7 @@ async def list_subscriptions(
 # ---------------------------------------------------------------------------
 
 
-async def is_watching(
-    db: DbSession, user_id: uuid.UUID, content_id: uuid.UUID
-) -> bool:
+async def is_watching(db: DbSession, user_id: uuid.UUID, content_id: uuid.UUID) -> bool:
     """当前用户是否 watch 该内容（软删行视为未 watch）。"""
     row = await PostWatchRepository(db).get_pair(user_id, content_id)
     return row is not None and row.deleted_at is None
@@ -621,9 +617,7 @@ async def block_user(
     await _invalidate_follow_cache(target_id)
 
 
-async def unblock_user(
-    db: DbSession, user_id: uuid.UUID, target_id: uuid.UUID
-) -> None:
+async def unblock_user(db: DbSession, user_id: uuid.UUID, target_id: uuid.UUID) -> None:
     """取消屏蔽（幂等）：只删本方向的 block 行，不恢复关注。"""
     await UserRelationshipRepository(db).remove(user_id, target_id, "block")
 
@@ -642,9 +636,7 @@ async def mute_user(
     )
 
 
-async def unmute_user(
-    db: DbSession, user_id: uuid.UUID, target_id: uuid.UUID
-) -> None:
+async def unmute_user(db: DbSession, user_id: uuid.UUID, target_id: uuid.UUID) -> None:
     """取消静音（幂等）。"""
     await UserRelationshipRepository(db).remove(user_id, target_id, "mute")
 
@@ -669,9 +661,7 @@ async def get_muted_ids(db: DbSession, user_id: uuid.UUID) -> list[uuid.UUID]:
     return await list_muted_ids(db, user_id)
 
 
-async def get_hidden_author_ids(
-    db: DbSession, user_id: uuid.UUID
-) -> list[uuid.UUID]:
+async def get_hidden_author_ids(db: DbSession, user_id: uuid.UUID) -> list[uuid.UUID]:
     """时间线/检索/通知过滤用的隐藏作者集合：block（双向）∪ mute（单向）。"""
     blocked = set(await get_blocked_ids(db, user_id))
     blocked.update(await get_muted_ids(db, user_id))

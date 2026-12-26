@@ -72,9 +72,7 @@ def test_livekit_yaml_matches_published_ports() -> None:
 
 def test_k8s_manifest_is_optional_and_wires_the_configmap() -> None:
     docs = _k8s_docs()
-    deployment = next(
-        doc for doc in docs if doc.get("kind") == "Deployment"
-    )
+    deployment = next(doc for doc in docs if doc.get("kind") == "Deployment")
     assert deployment["spec"]["replicas"] == 0, (
         "k8s 里 LiveKit 是可选组件：默认 0 副本，启用时由人工改为 1"
     )
@@ -87,14 +85,11 @@ def test_k8s_manifest_is_optional_and_wires_the_configmap() -> None:
     assert secret_env.get("LIVEKIT_KEYS") == "LIVEKIT_KEYS"
 
     volumes = deployment["spec"]["template"]["spec"]["volumes"]
-    assert any(
-        volume["configMap"]["name"] == "livekit-config" for volume in volumes
-    )
+    assert any(volume["configMap"]["name"] == "livekit-config" for volume in volumes)
 
     service = next(doc for doc in docs if doc.get("kind") == "Service")
     ports = {
-        (port["port"], port.get("protocol", "TCP"))
-        for port in service["spec"]["ports"]
+        (port["port"], port.get("protocol", "TCP")) for port in service["spec"]["ports"]
     }
     assert (7880, "TCP") in ports
     assert (7881, "TCP") in ports
@@ -104,9 +99,7 @@ def test_k8s_manifest_is_optional_and_wires_the_configmap() -> None:
 def test_kustomization_includes_manifest_and_shared_config() -> None:
     kustomization = yaml.safe_load(_KUSTOMIZATION.read_text(encoding="utf-8"))
     assert "infra/livekit.yaml" in kustomization["resources"]
-    generators = {
-        entry["name"]: entry for entry in kustomization["configMapGenerator"]
-    }
+    generators = {entry["name"]: entry for entry in kustomization["configMapGenerator"]}
     assert "../../livekit/livekit.yaml" in generators["livekit-config"]["files"], (
         "k8s 必须挂仓库里同一份 livekit.yaml，不另留副本"
     )
@@ -118,6 +111,5 @@ def test_gen_secret_emits_sfu_and_backend_keys() -> None:
     assert "LKM_LIVEKIT_API_KEY" in text
     assert "LKM_LIVEKIT_API_SECRET" in text
     assert 'LIVEKIT_KEYS: "$(yaml_dq "$LIVEKIT_API_KEY"): ' in text, (
-        "SFU 要的是官方 `<key>: <secret>` 单值（冒号后有空格），"
-        "分开两个键不会生效"
+        "SFU 要的是官方 `<key>: <secret>` 单值（冒号后有空格），分开两个键不会生效"
     )

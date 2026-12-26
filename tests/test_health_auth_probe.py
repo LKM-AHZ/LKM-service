@@ -16,8 +16,8 @@ import httpx
 import pytest
 
 import app.modules.health.router as health_mod
-from app.modules.health.router import DependencyStatus
 from app.config import settings
+from app.modules.health.router import DependencyStatus
 
 
 @pytest.fixture(autouse=True)

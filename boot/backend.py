@@ -1,5 +1,4 @@
-"""backend（ASGI）进程入口：装配后暴露业务 FastAPI app（不含 auth 路由）。
-"""
+"""backend（ASGI）进程入口：装配后暴露业务 FastAPI app（不含 auth 路由）。"""
 
 from __future__ import annotations
 

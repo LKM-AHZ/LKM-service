@@ -12,6 +12,8 @@
 - ``auth/tasks.py``：给 Prefect 客户端**写** ``PREFECT_API_*``（库契约要求，见该处注释）。
 - ``scripts/check_schema_drift.py`` / ``scripts/check_migrations.py``：给 alembic 子进程
   备环境（临时库名、core/auth 的 PYTHONPATH），不是运行期配置。
+- ``app/modules/files/seed.py``：开发用 seed CLI 的 ``SEED_DEMO_FILES=1`` 运行闸门
+  （仅 ``__main__`` 入口，防止把只有元数据的演示行写进真实库），不是运行期配置。
 """
 
 from __future__ import annotations
@@ -46,6 +48,8 @@ _ALLOWED_ENVIRON_FILES = {
     # 迁移体检：给 alembic 子进程注入 PYTHONPATH（core/auth 在 LKM-auth 仓），
     # 同样是子进程环境而非运行期配置。
     "scripts/check_migrations.py",
+    # 开发用 seed CLI 的运行闸门（SEED_DEMO_FILES=1），只在 __main__ 入口读取。
+    "app/modules/files/seed.py",
 }
 
 _GETENV = re.compile(r"\bos\.getenv\s*\(")

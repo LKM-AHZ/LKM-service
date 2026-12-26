@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.err import BizError
 from app.modules.exam import bank_service
 from app.modules.exam import service as exam_service
 from app.modules.exam.errors import ExamErr
@@ -26,7 +27,6 @@ from app.modules.exam.service import (
     start_attempt,
     submit_attempt,
 )
-from app.err import BizError
 from tests.conftest import auth_user_uid
 
 
@@ -75,7 +75,8 @@ async def _submit_pending(db: AsyncSession, exam_id: uuid.UUID, user: uuid.UUID)
         user,
         SubmitAnswersRequest(
             answers={
-                q.id: ("A" if q.kind == "single" else "我的论述") for q in start.questions
+                q.id: ("A" if q.kind == "single" else "我的论述")
+                for q in start.questions
             }
         ),
     )
@@ -91,9 +92,7 @@ class TestManualReview:
         assert result.passed is False
         assert result.certificate_id is None
 
-        certs = await db.scalar(
-            select(func.count()).select_from(ExamCertificate)
-        )
+        certs = await db.scalar(select(func.count()).select_from(ExamCertificate))
         assert certs == 0
 
         text_q = next(q for q in start.questions if q.kind == "text")
@@ -107,9 +106,7 @@ class TestManualReview:
         assert reviewed.status == "passed"
         assert reviewed.score == 20
         assert reviewed.passed is True
-        certs = await db.scalar(
-            select(func.count()).select_from(ExamCertificate)
-        )
+        certs = await db.scalar(select(func.count()).select_from(ExamCertificate))
         assert certs == 1
 
     async def test_finalize_only_after_all_manual_answered(self, db: AsyncSession):

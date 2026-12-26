@@ -236,8 +236,6 @@ async def test_backdated_checkin_is_idempotent_and_listed_in_history(
     again = await do_checkin(db, uid, target_date=target)
     assert again["earned"] == 0
 
-    items = await list_checkin_history(
-        db, uid, year=target.year, month=target.month
-    )
+    items = await list_checkin_history(db, uid, year=target.year, month=target.month)
     assert [item.date for item in items] == [target]
     assert str(items[0].result.id) == first["result"]["id"]

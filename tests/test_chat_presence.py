@@ -23,7 +23,9 @@ async def test_online_users_uses_authoritative_per_user_presence(monkeypatch):
 
 async def test_forged_webhook_is_rejected_before_body_is_read(monkeypatch):
     monkeypatch.setattr(settings, "centrifugo_webhook_secret", "expected")
-    request = Request({"type": "http", "headers": [(b"x-chat-webhook-secret", b"forged")]})
+    request = Request(
+        {"type": "http", "headers": [(b"x-chat-webhook-secret", b"forged")]}
+    )
     with pytest.raises(HTTPException) as error:
         await webhook(request)
     assert error.value.status_code == 401

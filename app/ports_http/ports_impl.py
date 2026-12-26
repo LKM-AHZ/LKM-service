@@ -327,7 +327,9 @@ class _AuditImpl:
         ip_address: str | None = None,
     ) -> None:
         """写一条审计（调用方已持有 auth realm 会话的前提在跨仓后不再成立）。"""
-        await self.record_audit(db, user_id, action, detail=detail, ip_address=ip_address)
+        await self.record_audit(
+            db, user_id, action, detail=detail, ip_address=ip_address
+        )
 
     async def record_audit(
         self,
@@ -431,7 +433,9 @@ class _UsersImpl:
 
     async def verifypwd(self, plain: str, hashed: str) -> bool:
         payload = await _http.post(
-            _P["pw_verify"], label="users.verifypwd", json={"plain": plain, "hashed": hashed}
+            _P["pw_verify"],
+            label="users.verifypwd",
+            json={"plain": plain, "hashed": hashed},
         )
         return bool(_http.body_of(payload).get("match", False))
 
@@ -593,7 +597,9 @@ class _ChatIdentityImpl:
 
     async def search_users(self, db: Any, query: str | None, *, limit: int = 20) -> Any:
         payload = await _http.get(
-            _P["chat_search"], label="chat.search_users", params={"q": query, "limit": limit}
+            _P["chat_search"],
+            label="chat.search_users",
+            params={"q": query, "limit": limit},
         )
         return _chat_rows(payload)
 
@@ -620,7 +626,9 @@ class _ChatIdentityImpl:
             params={"ids": ",".join(_http._uuid_list(user_ids))},
         )
         body = _http.body_of(payload)
-        return {uuid.UUID(str(uid)): value for uid, value in body.get("uids", {}).items()}
+        return {
+            uuid.UUID(str(uid)): value for uid, value in body.get("uids", {}).items()
+        }
 
     async def get_active_ban(self, db: Any, user_id: uuid.UUID) -> Any:
         payload = await _http.get(
@@ -763,7 +771,9 @@ class _AuthSessionsImpl:
         )
         return _page_items(payload)
 
-    async def revoke_session(self, db: Any, user_id: uuid.UUID, session_id: str) -> bool:
+    async def revoke_session(
+        self, db: Any, user_id: uuid.UUID, session_id: str
+    ) -> bool:
         payload = await _http.delete(
             _P["sessions_revoke"],
             label="sessions.revoke",

@@ -10,13 +10,13 @@ from typing import Any
 
 import pytest
 
+from app.flows import analytics_body
 from app.flows.analytics import (
     _export_audits,
     _export_failures,
     analytics_export_flow,
     orchestrate_analytics_export,
 )
-from app.flows import analytics_body
 
 
 async def should_call_moved_export_bodies(monkeypatch: pytest.MonkeyPatch) -> None:

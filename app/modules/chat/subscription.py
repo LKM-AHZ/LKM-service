@@ -15,7 +15,11 @@ from app.secrets import reveal
 
 
 async def subscription_token(
-    db: AsyncSession, *, room_id: str, user_id: uuid.UUID, client_id: str,
+    db: AsyncSession,
+    *,
+    room_id: str,
+    user_id: uuid.UUID,
+    client_id: str,
 ) -> dict[str, str]:
     account_id = await identity(user_id)
     await require_member(db, room_id, account_id, lock=True)
@@ -30,7 +34,21 @@ async def subscription_token(
         raise BizError(CommonErr.FORBIDDEN, "Active owned connection required")
     now = int(time.time())
     expires = now + 300
-    token = jwt.encode({"sub": str(user_id), "channel": f"room:{room_id}",
-        "client": client_id, "iat": now, "exp": expires,
-        "info": {"account_id": account_id}}, secret, algorithm="HS256")
-    return {"token": token, "expires_at": datetime.datetime.fromtimestamp(expires, datetime.UTC).isoformat()}
+    token = jwt.encode(
+        {
+            "sub": str(user_id),
+            "channel": f"room:{room_id}",
+            "client": client_id,
+            "iat": now,
+            "exp": expires,
+            "info": {"account_id": account_id},
+        },
+        secret,
+        algorithm="HS256",
+    )
+    return {
+        "token": token,
+        "expires_at": datetime.datetime.fromtimestamp(
+            expires, datetime.UTC
+        ).isoformat(),
+    }

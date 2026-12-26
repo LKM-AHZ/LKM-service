@@ -185,9 +185,7 @@ async def update_collection(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    return await service.update_collection(
-        db, cur.id, collection_id, payload
-    )
+    return await service.update_collection(db, cur.id, collection_id, payload)
 
 
 @router.delete("/collections/{collection_id}")
@@ -207,9 +205,7 @@ async def add_collection_item(
     cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    return await service.add_collection_item(
-        db, cur.id, collection_id, payload
-    )
+    return await service.add_collection_item(db, cur.id, collection_id, payload)
 
 
 @router.patch("/collections/{collection_id}/items/{item_id}")
@@ -245,9 +241,7 @@ async def search_catalog(
     _cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    return await service.search_catalog(
-        db, q, domain=domain or None, take=take
-    )
+    return await service.search_catalog(db, q, domain=domain or None, take=take)
 
 
 @router.get("/catalog/{catalog_id}")
@@ -267,9 +261,7 @@ async def search_metadata(
     _cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    return await service.search_catalog(
-        db, q, domain=domain or None, take=take
-    )
+    return await service.search_catalog(db, q, domain=domain or None, take=take)
 
 
 # ── 评价 ────────────────────────────────────────────────────────────────
@@ -357,7 +349,8 @@ async def sync_bangumi(
 
 @router.post("/bangumi/connection")
 async def connect_bangumi(
-    payload: BangumiConnectIn, cur: CurrentUser = Depends(get_current_user),
+    payload: BangumiConnectIn,
+    cur: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     from app.modules.activity.bangumi import connect
@@ -367,7 +360,8 @@ async def connect_bangumi(
 
 @router.delete("/bangumi/connection")
 async def disconnect_bangumi(
-    cur: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_session),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     from app.modules.activity.models import ActivityBangumiConnection
 

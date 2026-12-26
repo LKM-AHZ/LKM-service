@@ -69,9 +69,7 @@ def plugin_config(name: str, key: str, default: str | None = None) -> str | None
             f"插件 {name!r} 未在 manifest 声明配置键 {key!r}"
             f"（已声明：{list(spec_.config)}）"
         )
-    env_name = (
-        f"LKM_PLUGIN_{name}_{key}".upper().replace("-", "_").replace(".", "_")
-    )
+    env_name = f"LKM_PLUGIN_{name}_{key}".upper().replace("-", "_").replace(".", "_")
     return env_value(env_name, default)
 
 

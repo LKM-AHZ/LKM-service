@@ -60,9 +60,7 @@ async def list_packs(
     query: str | None = Query(default=None),
     db: AsyncSession = Depends(get_read_session),
 ) -> list[dict[str, Any]]:
-    organization_id = (
-        (await get_organization(db, org)).id if org else None
-    )
+    organization_id = (await get_organization(db, org)).id if org else None
     account_id = None
     if author:
         snapshot = await get_user_snapshot_by_username(db, username=author)
@@ -234,9 +232,7 @@ async def reorder_stickers(
     db: AsyncSession = Depends(get_session),
 ) -> None:
     pack = await service.get_pack(db, _uuid_or_404(pack_id))
-    await service.reorder_stickers(
-        db, account_id=cur.id, pack=pack, payload=payload
-    )
+    await service.reorder_stickers(db, account_id=cur.id, pack=pack, payload=payload)
 
 
 @router.patch("/{pack_id}/content/batch/rendering-settings")
@@ -247,9 +243,7 @@ async def batch_rendering(
     db: AsyncSession = Depends(get_session),
 ) -> None:
     pack = await service.get_pack(db, _uuid_or_404(pack_id))
-    await service.batch_rendering(
-        db, account_id=cur.id, pack=pack, payload=payload
-    )
+    await service.batch_rendering(db, account_id=cur.id, pack=pack, payload=payload)
 
 
 @router.get("/{pack_id}/content/{sticker_id}")
@@ -259,9 +253,7 @@ async def get_sticker(
     db: AsyncSession = Depends(get_read_session),
 ) -> dict[str, Any]:
     pack = await service.get_pack(db, _uuid_or_404(pack_id))
-    sticker = await service.get_sticker(
-        db, pack, _uuid_or_404(sticker_id)
-    )
+    sticker = await service.get_sticker(db, pack, _uuid_or_404(sticker_id))
     return service._sticker_dict(sticker)
 
 
@@ -274,9 +266,7 @@ async def update_sticker(
     db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     pack = await service.get_pack(db, _uuid_or_404(pack_id))
-    sticker = await service.get_sticker(
-        db, pack, _uuid_or_404(sticker_id)
-    )
+    sticker = await service.get_sticker(db, pack, _uuid_or_404(sticker_id))
     return await service.update_sticker(
         db,
         account_id=cur.id,
@@ -294,12 +284,8 @@ async def delete_sticker(
     db: AsyncSession = Depends(get_session),
 ) -> None:
     pack = await service.get_pack(db, _uuid_or_404(pack_id))
-    sticker = await service.get_sticker(
-        db, pack, _uuid_or_404(sticker_id)
-    )
-    await service.delete_sticker(
-        db, account_id=cur.id, pack=pack, sticker=sticker
-    )
+    sticker = await service.get_sticker(db, pack, _uuid_or_404(sticker_id))
+    await service.delete_sticker(db, account_id=cur.id, pack=pack, sticker=sticker)
 
 
 # ── 拥有权 ────────────────────────────────────────────────────────────

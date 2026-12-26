@@ -8,8 +8,8 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from app.modules.posts import service as posts_service
 from app.config import settings
+from app.modules.posts import service as posts_service
 
 
 @pytest.mark.asyncio

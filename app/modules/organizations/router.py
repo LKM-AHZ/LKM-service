@@ -395,9 +395,7 @@ async def organization_heatmap(
     return await service.heatmap(db, organization)
 
 
-@router.get(
-    "/{organization_name}/rating/overview", response_model=RatingOverviewOut
-)
+@router.get("/{organization_name}/rating/overview", response_model=RatingOverviewOut)
 async def organization_rating_overview(
     organization_name: str,
     db: AsyncSession = Depends(get_read_session),
@@ -409,9 +407,7 @@ async def organization_rating_overview(
 # ── 验证域名 ──────────────────────────────────────────────────────────
 
 
-@router.get(
-    "/{organization_name}/domains", response_model=list[VerifiedDomainOut]
-)
+@router.get("/{organization_name}/domains", response_model=list[VerifiedDomainOut])
 async def list_domains(
     organization_name: str,
     cur: CurrentUser = Depends(get_current_user),
@@ -461,9 +457,7 @@ async def recheck_domain(
 # ── 订阅 ──────────────────────────────────────────────────────────────
 
 
-@router.post(
-    "/{organization_name}/subscribe", response_model=SubscriptionStatusOut
-)
+@router.post("/{organization_name}/subscribe", response_model=SubscriptionStatusOut)
 async def subscribe(
     organization_name: str,
     cur: CurrentUser = Depends(get_current_user),
@@ -473,9 +467,7 @@ async def subscribe(
     return await service.subscribe(db, organization, cur.id)
 
 
-@router.post(
-    "/{organization_name}/unsubscribe", response_model=SubscriptionStatusOut
-)
+@router.post("/{organization_name}/unsubscribe", response_model=SubscriptionStatusOut)
 async def unsubscribe(
     organization_name: str,
     cur: CurrentUser = Depends(get_current_user),
@@ -485,9 +477,7 @@ async def unsubscribe(
     return await service.unsubscribe(db, organization, cur.id)
 
 
-@router.get(
-    "/{organization_name}/subscription", response_model=SubscriptionStatusOut
-)
+@router.get("/{organization_name}/subscription", response_model=SubscriptionStatusOut)
 async def subscription_status(
     organization_name: str,
     cur: CurrentUser = Depends(get_current_user),
@@ -515,9 +505,7 @@ async def update_read_status(
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     organization = await service.get_organization(db, organization_name)
-    return await service.update_read_status(
-        db, organization, cur.id, last_read_at
-    )
+    return await service.update_read_status(db, organization, cur.id, last_read_at)
 
 
 @router.patch(
@@ -552,9 +540,7 @@ async def list_follow_requests(
     )
 
 
-@router.post(
-    "/{organization_name}/subscription/requests/{request_id}/approve"
-)
+@router.post("/{organization_name}/subscription/requests/{request_id}/approve")
 async def approve_follow_request(
     organization_name: str,
     request_id: uuid.UUID,
@@ -568,9 +554,7 @@ async def approve_follow_request(
     return {"ok": True}
 
 
-@router.post(
-    "/{organization_name}/subscription/requests/{request_id}/reject"
-)
+@router.post("/{organization_name}/subscription/requests/{request_id}/reject")
 async def reject_follow_request(
     organization_name: str,
     request_id: uuid.UUID,

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import NullPool
 
+from app.err import BizError
 from app.modules.exam import bank_service
 from app.modules.exam.errors import ExamErr
 from app.modules.exam.models import ExamCertificate, ExamRegistration
@@ -31,7 +32,6 @@ from app.modules.exam.service import (
     start_attempt,
     submit_attempt,
 )
-from app.err import BizError
 from tests.conftest import auth_user_uid
 
 
@@ -219,12 +219,16 @@ class TestRegistration:
             await engine.dispose()
         assert sorted(results) == [False, True]
         certs = (
-            await db.execute(
-                select(ExamCertificate).where(
-                    ExamCertificate.exam_id == exam_id,
-                    ExamCertificate.user_id == user,
+            (
+                await db.execute(
+                    select(ExamCertificate).where(
+                        ExamCertificate.exam_id == exam_id,
+                        ExamCertificate.user_id == user,
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert len(certs) == 1
         assert certs[0].passed is True

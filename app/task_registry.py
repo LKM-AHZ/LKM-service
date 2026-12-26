@@ -122,7 +122,9 @@ def _assert_subscription_carries(subscription: str, fn: str) -> None:
 
     sub = bus_topics.SUBSCRIPTIONS.get(subscription)
     if sub is None:
-        raise ValueError(f"订阅 {subscription!r} 未在 app.bus.topics.SUBSCRIPTIONS 登记")
+        raise ValueError(
+            f"订阅 {subscription!r} 未在 app.bus.topics.SUBSCRIPTIONS 登记"
+        )
     allowed = set(event_contract.EVENT_CONTRACTS[fn].routing_keys)
     if not allowed & set(sub.routing_keys):
         raise ValueError(

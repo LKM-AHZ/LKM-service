@@ -25,8 +25,13 @@ HUAWEI_BODY = {"title": "理科迷", "body": "您有一条新消息"}
 
 
 async def list_push_devices(db: AsyncSession, user_id: uuid.UUID) -> list[PushDevice]:
-    rows = (await db.execute(select(NotificationToken.id, NotificationToken.device_id)
-        .where(NotificationToken.user_id == user_id))).all()
+    rows = (
+        await db.execute(
+            select(NotificationToken.id, NotificationToken.device_id).where(
+                NotificationToken.user_id == user_id
+            )
+        )
+    ).all()
     return [PushDevice(id=row.id, device_id=row.device_id) for row in rows]
 
 
@@ -40,9 +45,15 @@ async def list_push_devices_for_users(
     ids = list(dict.fromkeys(user_ids))
     if not ids:
         return {}
-    rows = (await db.execute(select(
-        NotificationToken.user_id, NotificationToken.id, NotificationToken.device_id
-    ).where(NotificationToken.user_id.in_(ids)))).all()
+    rows = (
+        await db.execute(
+            select(
+                NotificationToken.user_id,
+                NotificationToken.id,
+                NotificationToken.device_id,
+            ).where(NotificationToken.user_id.in_(ids))
+        )
+    ).all()
     grouped: dict[uuid.UUID, list[PushDevice]] = {}
     for row in rows:
         grouped.setdefault(row.user_id, []).append(
@@ -73,12 +84,14 @@ async def send_chat_push_many(
         return set()
     # order_by keeps row lock acquisition deterministic, so two workers holding
     # overlapping device sets cannot deadlock on the token rows.
-    rows = (await db.scalars(
-        select(NotificationToken)
-        .where(NotificationToken.id.in_(list(owners)))
-        .order_by(NotificationToken.id)
-        .with_for_update()
-    )).all()
+    rows = (
+        await db.scalars(
+            select(NotificationToken)
+            .where(NotificationToken.id.in_(list(owners)))
+            .order_by(NotificationToken.id)
+            .with_for_update()
+        )
+    ).all()
     buckets: dict[str, list[NotificationToken]] = {"fcm": [], "apns": [], "huawei": []}
     for row in rows:
         if owners.get(row.id) != row.user_id:
@@ -111,7 +124,9 @@ async def send_chat_push_many(
 
     # Providers are independent, so a slow APNs round trip should not hold up
     # FCM. return_exceptions: let all three settle, then report the first failure.
-    outcomes = await asyncio.gather(to_fcm(), to_apns(), to_huawei(), return_exceptions=True)
+    outcomes = await asyncio.gather(
+        to_fcm(), to_apns(), to_huawei(), return_exceptions=True
+    )
     invalid: set[str] = set()
     for outcome in outcomes:
         if isinstance(outcome, BaseException):
@@ -120,8 +135,15 @@ async def send_chat_push_many(
 
     dispatched = {row.id for rows_ in buckets.values() for row in rows_}
     if invalid:
-        dead = [row.id for rows_ in buckets.values() for row in rows_ if row.token in invalid]
+        dead = [
+            row.id
+            for rows_ in buckets.values()
+            for row in rows_
+            if row.token in invalid
+        ]
         # Delete by primary key: the same token string may be bound to another
         # user, and only this device's row is known to be dead.
-        await db.execute(delete(NotificationToken).where(NotificationToken.id.in_(dead)))
+        await db.execute(
+            delete(NotificationToken).where(NotificationToken.id.in_(dead))
+        )
     return dispatched
