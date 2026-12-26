@@ -121,15 +121,15 @@ async def test_summary_counts_oldest_and_links(db: DB, client: Client) -> None:
 
     assert resp.status_code == 200
     data = resp.json()["data"]
-    assert data["total_pending"] == 6
+    assert data["total_pending"] == 5
     queues = {item["key"]: item for item in data["queues"]}
+    # 默认 open 准入模式：不出现待审账号队列
     assert set(queues) == {
         "files",
         "reports",
         "board_applications",
         "column_applications",
         "project_applications",
-        "admission_users",
     }
     assert queues["files"]["count"] == 1
     assert queues["files"]["oldest_waiting_seconds"] >= 7_000
@@ -139,12 +139,30 @@ async def test_summary_counts_oldest_and_links(db: DB, client: Client) -> None:
     assert queues["board_applications"]["href"] is None
     assert queues["column_applications"]["href"] is None
     assert queues["project_applications"]["href"] is None
+    for item in data["queues"]:
+        assert item["count"] == 1
+
+
+async def test_admission_queue_only_in_apply_mode(
+    db: DB, client: Client, monkeypatch
+) -> None:
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "admission_mode", "apply")
+    await _grant(db, "admin:super_admin", "admin.dashboard")
+    admin = await _mk_admin(db)
+    await _seed_queues(db)
+    _set_cookie(client, admin)
+
+    resp = await client.get("/api/v1/admin/review-summary")
+
+    data = resp.json()["data"]
+    assert data["total_pending"] == 6
+    queues = {item["key"]: item for item in data["queues"]}
     # 待审账号有独立审核入口（用户管理页）
     assert queues["admission_users"]["count"] == 1
     assert queues["admission_users"]["href"] == "/admin/users"
     assert queues["admission_users"]["oldest_waiting_seconds"] is None
-    for item in data["queues"]:
-        assert item["count"] == 1
 
 
 async def test_empty_queues_report_zero(db: DB, client: Client) -> None:

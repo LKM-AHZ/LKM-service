@@ -137,7 +137,10 @@ async def test_assign_extra_role_revokes_old_sessions(monkeypatch) -> None:
     user_id = uuid.uuid4()
     db = SimpleNamespace(
         execute=AsyncMock(
-            side_effect=[SimpleNamespace(first=lambda: ("normal", "member")), None]
+            side_effect=[
+                SimpleNamespace(first=lambda: ("normal", "member", None)),
+                None,
+            ]
         )
     )
     add = AsyncMock(return_value=True)
@@ -176,22 +179,36 @@ async def test_role_review_includes_primary_and_assigned_users() -> None:
     assert "profiles.user_id IS NULL" in sql
 
 
-async def test_assignment_rejects_other_account_level() -> None:
+async def test_assignment_switches_account_level_across_prefixes(monkeypatch) -> None:
+    user_id = uuid.uuid4()
     db = SimpleNamespace(
         execute=AsyncMock(
-            return_value=SimpleNamespace(first=lambda: ("normal", "member"))
+            side_effect=[
+                SimpleNamespace(first=lambda: ("normal", "member", None)),
+                None,
+            ]
         )
     )
-    with pytest.raises(BizError) as exc:
-        await set_user_role(db, uuid.uuid4(), "admin:super_admin", assigned=True)
-    assert exc.value.errcode == CommonErr.INVALID_INPUT
+    add = AsyncMock(return_value=True)
+    monkeypatch.setattr(UserRoleRepository, "add", add)
+    monkeypatch.setattr(UserRoleRepository, "list_roles", AsyncMock(return_value=[]))
+    monkeypatch.setattr("auth.service_roles.events.notify_user_updated", AsyncMock())
+    monkeypatch.setattr(
+        "auth.service_roles.events.notify_audit_permission_change", AsyncMock()
+    )
+
+    assert await set_user_role(db, user_id, "admin:content_reviewer", assigned=True)
+    update_stmt = db.execute.await_args.args[0]
+    params = update_stmt.compile().params
+    assert params["account_level"] == "admin"
+    assert params["base_account_level"] == "normal"
 
 
 async def test_primary_role_cannot_be_revoked(monkeypatch) -> None:
     user_id = uuid.uuid4()
     db = SimpleNamespace(
         execute=AsyncMock(
-            return_value=SimpleNamespace(first=lambda: ("normal", "member"))
+            return_value=SimpleNamespace(first=lambda: ("normal", "member", None))
         )
     )
     remove = AsyncMock()
@@ -213,7 +230,7 @@ async def test_role_management_requires_mfa(monkeypatch) -> None:
     assert exc.value.errcode == CommonErr.MFA_REQUIRED
 
 
-async def test_role_management_requires_super_admin(monkeypatch) -> None:
+async def test_role_management_allows_non_super_admin(monkeypatch) -> None:
     actor = SimpleNamespace(id=uuid.uuid4())
     monkeypatch.setattr(
         "auth.admin_router._require_admin_from_cookie", AsyncMock(return_value=actor)
@@ -223,6 +240,10 @@ async def test_role_management_requires_super_admin(monkeypatch) -> None:
         "auth.admin_router._active_cookie_roles",
         AsyncMock(return_value=("admin:org_member",)),
     )
-    with pytest.raises(BizError) as exc:
-        await _require_role_manager(None, None)
-    assert exc.value.errcode == CommonErr.FORBIDDEN
+    monkeypatch.setattr(
+        "auth.admin_router.permissions_for_roles",
+        AsyncMock(return_value=frozenset({"admin.dashboard"})),
+    )
+    got_actor, perms = await _require_role_manager(None, None)
+    assert got_actor is actor
+    assert perms == frozenset({"admin.dashboard"})
