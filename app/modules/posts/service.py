@@ -1,7 +1,7 @@
 """帖子域业务实现：帖子 CRUD/列表、回复线程、反应/收藏/转发/置顶、精选、
 分类/标签订阅与发布者合集。
 
-出参刻意保持 Solar ``SnPost`` 的裸 JSON 形状（字段名 snake_case，嵌套 publisher /
+出参刻意保持旧平台 ``SnPost`` 的裸 JSON 形状（字段名 snake_case，嵌套 publisher /
 account 批量读取 AUTH 身份及业务侧成长/信用/联系人），desktop 直接以 SDK 模型解析。
 """
 
@@ -135,7 +135,7 @@ def _file_ref(
     refs: dict[str, dict[str, Any]] | None = None,
     image: bool = False,
 ) -> dict[str, Any]:
-    """Solar ``SnCloudFileReference`` 引用。
+    """旧平台 ``SnCloudFileReference`` 引用。
 
     附件有真实元数据时按 id 取（MIME 决定桌面渲染成图片/视频/文件卡片）；
     发布者图标、合集封面这类「按约定就是图片」的字段没有查询时仍带上

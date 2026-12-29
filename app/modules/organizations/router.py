@@ -1,6 +1,6 @@
 """``/sphere/organizations`` 与 ``/sphere/posts/tags`` 兼容 REST 面（裸 JSON）。
 
-desktop 直接以 Solar SDK 模型解析这些响应，故**不走统一 ApiResp 信封**：列表返回裸数组，
+desktop 直接以 SDK 模型解析这些响应，故**不走统一 ApiResp 信封**：列表返回裸数组，
 分页总数放 ``X-Total`` 响应头；错误仍由全局 BizError handler 收敛（HTTP 状态正确）。
 """
 

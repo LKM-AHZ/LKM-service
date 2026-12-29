@@ -1,6 +1,6 @@
 """账户增强域读写：看板/状态/社会信用/操作日志/处罚/从属/联系人/连接/NFC/徽章。
 
-所有出参是 ``solar_network_sdk`` 的 ``Sn*`` wire 形状（裸 JSON）。分页函数返回
+所有出参是 ``network_sdk`` 的 ``Sn*`` wire 形状（裸 JSON）。分页函数返回
 ``(rows, total)``，由路由把总数写进 ``X-Total``。
 """
 

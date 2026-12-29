@@ -45,7 +45,7 @@ class CalendarEvent(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
         JSONB, nullable=False, default=list, server_default="[]"
     )
     meta: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
-    # LKM 文件库 id；当前前端渲染端不消费（沿用 Solar 文件引用形状为 null）。
+    # LKM 文件库 id；当前前端渲染端不消费（沿用旧平台文件引用形状为 null）。
     icon_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     background_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(

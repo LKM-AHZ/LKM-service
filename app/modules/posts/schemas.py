@@ -1,4 +1,4 @@
-"""帖子域入参（出参直接构造 dict，字段名与 Solar ``SnPost`` 逐字兼容）。"""
+"""帖子域入参（出参直接构造 dict，字段名与旧平台 ``SnPost`` 逐字兼容）。"""
 
 from __future__ import annotations
 

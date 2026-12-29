@@ -1,6 +1,6 @@
 """``/sphere`` 帖子兼容 REST 面（裸 JSON，分页总数放 ``X-Total``）。
 
-desktop 的 Solar SDK 直接解析 SnPost/SnPostReaction 等模型，故**不走 ApiResp 信封**。
+desktop 的 SDK 直接解析 SnPost/SnPostReaction 等模型，故**不走 ApiResp 信封**。
 固定路径必须排在 ``/posts/{post_id}`` 之前注册，否则 ``/posts/drafts`` 会被当作帖子 id。
 """
 

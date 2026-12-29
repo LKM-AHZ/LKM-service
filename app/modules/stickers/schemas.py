@@ -1,4 +1,4 @@
-"""贴纸域入参（出参为 dict，字段名与 Solar ``SnSticker*`` 逐字兼容）。"""
+"""贴纸域入参（出参为 dict，字段名与旧平台 ``SnSticker*`` 逐字兼容）。"""
 
 from __future__ import annotations
 

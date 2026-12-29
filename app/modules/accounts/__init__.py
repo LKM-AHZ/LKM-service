@@ -1,7 +1,7 @@
 """账户增强域：桌面端 ``/stargate`` 账户增强兼容面。
 
 看板、状态、社会信用、操作日志、处罚、从属咒语、联系人、连接、NFC 护照与徽章清单；
-出参按 ``solar_network_sdk`` 的 ``Sn*`` 模型逐字兼容（裸 JSON，分页总数放 ``X-Total``）。
+出参按 ``network_sdk`` 的 ``Sn*`` 模型逐字兼容（裸 JSON，分页总数放 ``X-Total``）。
 """
 
 from __future__ import annotations

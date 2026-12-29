@@ -1,4 +1,4 @@
-"""问卷域：``/sphere/surveys`` 兼容面（Solar SnSurvey 体系的 LKM 实现）。
+"""问卷域：``/sphere/surveys`` 兼容面（旧平台 SnSurvey 体系的 LKM 实现）。
 
 出参按 desktop 的 ``SnSurvey`` / ``SnSurveyWithStats`` / ``SnSurveyAnswer`` 模型逐字
 兼容（裸 JSON）；问题与选项内嵌在 JSONB 里，不拆表。
