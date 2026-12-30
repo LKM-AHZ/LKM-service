@@ -1,6 +1,6 @@
 """日历域服务：事件 CRUD、重复展开、月历/合并视图、倒计时、搜索与订阅。
 
-输出形状刻意保持桌面端 Solar SDK 的 wire（``start_time``/``is_all_day``/``account``
+输出形状刻意保持桌面端 SDK 的 wire（``start_time``/``is_all_day``/``account``
 等 snake_case 字段），客户端 ``SnUserCalendarEvent.fromJson`` 可直接解析，不必维护
 第二套模型。
 """

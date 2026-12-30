@@ -1,6 +1,6 @@
 """桌面兼容面：链接预览与外链信任校验（``/scrap/link``、``/stargate/domain-blocks/check``）。
 
-两者都替代旧 Solar 的同名端点，供桌面端 Markdown 嵌入与远程图片加载使用。链接
+两者都替代旧平台的同名端点，供桌面端 Markdown 嵌入与远程图片加载使用。链接
 预览抓取外部页面，按 SSRF 威胁模型收紧：只允许 http(s)、解析 DNS 后拒绝私网/
 保留地址、逐跳校验重定向、限制响应体大小与超时。信任策略由配置驱动——本服务
 没有旧的动态黑名单来源，命中 ``domain_blocklist`` 拒绝、命中 ``domain_trusted``

@@ -1143,7 +1143,7 @@ async def revoke_device(
 
 
 def _authorized_app_json(row: dict[str, Any]) -> dict[str, Any]:
-    """OAuthGrant+OAuthClient → Solar ``AuthorizedApp`` 形状（SDK 字段 + 任务要求字段）。"""
+    """OAuthGrant+OAuthClient → 旧平台 ``AuthorizedApp`` 形状（SDK 字段 + 任务要求字段）。"""
     client_id = row["client_id"]
     return {
         "id": client_id,

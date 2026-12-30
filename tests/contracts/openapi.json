@@ -39914,7 +39914,7 @@
     },
     "/api/v1/meta": {
       "get": {
-        "description": "能力声明（Solar `/meta` 兼容面）。桌面只据此决定 affiliations 入口是否显示。",
+        "description": "能力声明（旧平台 `/meta` 兼容面）。桌面只据此决定 affiliations 入口是否显示。",
         "operationId": "meta_api_v1_meta_get",
         "responses": {
           "200": {

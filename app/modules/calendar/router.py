@@ -1,6 +1,6 @@
 """日历 REST 出口。
 
-响应刻意**不包** ``ApiResp`` 信封：桌面端 Solar SDK 直接读取裸 list/object 并依赖
+响应刻意**不包** ``ApiResp`` 信封：桌面端 SDK 直接读取裸 list/object 并依赖
 ``X-Total`` 头做分页，包装后客户端解析失败。写面仍走统一鉴权与错误码。
 """
 
@@ -264,7 +264,7 @@ async def unsubscribe(
 
 
 # ── stargate 兼容面 ────────────────────────────────────────────────────
-# 桌面的 Solar SDK（``accounts.getEventCountdowns``）打
+# 桌面的 SDK（``accounts.getEventCountdowns``）打
 # ``/stargate/accounts/me/calendar/countdown``；与 notable-days 一样单独挂一条
 # 无前缀路由，出参沿用 ``SnEventCountdownItem`` 裸 JSON + ``X-Total``。
 legacy_router = APIRouter(tags=["calendar-legacy"])

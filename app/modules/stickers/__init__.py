@@ -1,4 +1,4 @@
-"""贴纸域：``/sphere/stickers`` 兼容面（Solar SnSticker 体系的 LKM 实现）。
+"""贴纸域：``/sphere/stickers`` 兼容面（旧平台 SnSticker 体系的 LKM 实现）。
 
 图片仍由 files 域的库文件承载；出参按 desktop 的 ``SnSticker`` / ``SnStickerPack`` /
 ``SnStickerOwnership`` 模型逐字兼容（裸 JSON）。
