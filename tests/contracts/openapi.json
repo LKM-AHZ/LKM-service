@@ -15502,6 +15502,17 @@
             "title": "Auto Chain",
             "type": "boolean"
           },
+          "board_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
           "categories": {
             "items": {
               "type": "string"
@@ -15533,6 +15544,17 @@
             },
             "title": "Collection Ids",
             "type": "array"
+          },
+          "column_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Id"
           },
           "content": {
             "anyOf": [
@@ -15715,6 +15737,17 @@
             ],
             "title": "Attachments"
           },
+          "board_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
           "categories": {
             "anyOf": [
               {
@@ -15756,6 +15789,17 @@
               }
             ],
             "title": "Collection Ids"
+          },
+          "column_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Id"
           },
           "content": {
             "anyOf": [

@@ -27,6 +27,8 @@ class PostCreate(BaseModel):
     auto_chain: bool = True
     collection_ids: list[str] = Field(default_factory=list)
     coauthor_ids: list[str] = Field(default_factory=list)
+    board_id: str | None = None
+    column_id: str | None = None
     published_at: datetime.datetime | None = None
     drafted_at: datetime.datetime | None = None
     meta: dict | None = None
@@ -48,6 +50,8 @@ class PostUpdate(BaseModel):
     thumbnail_id: str | None = None
     collection_ids: list[str] | None = None
     coauthor_ids: list[str] | None = None
+    board_id: str | None = None
+    column_id: str | None = None
     published_at: datetime.datetime | None = None
     drafted_at: datetime.datetime | None = None
     meta: dict | None = None

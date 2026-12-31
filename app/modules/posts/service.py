@@ -561,6 +561,8 @@ def _post_dict(
         "reactions": [],
         "tags": [_tag_dict(slug) for slug in (row.tags or [])],
         "categories": [_category_dict(slug, None) for slug in (row.categories or [])],
+        "board_id": (str(row.board_id) if row.board_id else None),
+        "column_id": (str(row.column_id) if row.column_id else None),
         "collections": [],
         "publisher_collections": collections.get(row.id, []),
         "featured_records": [],
@@ -970,6 +972,12 @@ def _apply_payload(row: Post, payload: Any, *, creating: bool) -> None:
     coauthor_ids = getattr(payload, "coauthor_ids", None)
     if coauthor_ids is not None:
         row.coauthor_ids = _normalize_coauthor_ids(coauthor_ids, row.account_id)
+    board_id = getattr(payload, "board_id", None)
+    if board_id is not None:
+        row.board_id = _parse_uuid(board_id)
+    column_id = getattr(payload, "column_id", None)
+    if column_id is not None:
+        row.column_id = _parse_uuid(column_id)
     if getattr(payload, "embeds", None):
         meta = dict(row.meta or {})
         meta["embeds"] = payload.embeds

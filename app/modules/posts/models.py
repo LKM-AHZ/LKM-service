@@ -84,6 +84,14 @@ class Post(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     categories: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"
     )
+    #: 关联板块（content 域 ``boards.id``；可空 = 不关联）。
+    board_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("boards.id"), nullable=True
+    )
+    #: 共创专栏（columns 域 ``columns.id``；可空 = 不挂专栏）。
+    column_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("columns.id"), nullable=True
+    )
     replied_post_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("posts.id"), nullable=True
     )
