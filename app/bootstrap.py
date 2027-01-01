@@ -375,6 +375,21 @@ class _ModerationEngineImpl:
 class _ProjectsReadImpl:
     """``core.ports.projects`` 的实现：转发到 projects 域的只读 API。"""
 
+    def search_select(self, term: str) -> Any:
+        from app.modules.projects.search_api import search_select
+
+        return search_select(term)
+
+    async def search_count(self, db: AsyncSession, term: str) -> int:
+        from app.modules.projects.search_api import count_matching
+
+        return await count_matching(db, term)
+
+    def select_rows_by_ids(self, ids: list[uuid.UUID]) -> Any:
+        from app.modules.projects.search_api import select_rows_by_ids
+
+        return select_rows_by_ids(ids)
+
     async def list_uploadable_projects(
         self, db: AsyncSession, user_id: uuid.UUID
     ) -> list[dict[str, str]]:
@@ -699,6 +714,21 @@ class _ContentReadImpl:
         from app.modules.content.read_api import discovery_boards
 
         return await discovery_boards(db)
+
+    def board_search_select(self, term: str) -> Any:
+        from app.modules.content.search_api import board_search_select
+
+        return board_search_select(term)
+
+    async def board_search_count(self, db: AsyncSession, term: str) -> int:
+        from app.modules.content.search_api import board_search_count
+
+        return await board_search_count(db, term)
+
+    def select_board_rows_by_ids(self, ids: list[uuid.UUID]) -> Any:
+        from app.modules.content.search_api import select_board_rows_by_ids
+
+        return select_board_rows_by_ids(ids)
 
     """``core.ports.content`` 的实现：转发到 content 域的只读摘要。"""
 
@@ -1056,6 +1086,21 @@ class _BlogApiImpl:
 
 class _ColumnsApiImpl:
     """``core.ports.columns`` 的实现：转发到 columns 域的读口。"""
+
+    def search_select(self, term: str) -> Any:
+        from app.modules.columns.search_api import search_select
+
+        return search_select(term)
+
+    async def search_count(self, db: AsyncSession, term: str) -> int:
+        from app.modules.columns.search_api import count_matching
+
+        return await count_matching(db, term)
+
+    def select_rows_by_ids(self, ids: list[uuid.UUID]) -> Any:
+        from app.modules.columns.search_api import select_rows_by_ids
+
+        return select_rows_by_ids(ids)
 
     async def pending_column_applications(self, db: AsyncSession) -> tuple[int, Any]:
         from app.modules.columns.read_api import pending_column_applications

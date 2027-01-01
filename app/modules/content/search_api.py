@@ -10,13 +10,13 @@ import datetime
 import uuid
 from typing import Any, cast
 
-from sqlalchemy import func, literal, or_, select
+from sqlalchemy import case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 
 from app.common import parse_tags
 from app.contracts.search import IndexDoc
-from app.modules.content.models import ContentItem, ContentStatus
+from app.modules.content.models import Board, ContentItem, ContentStatus
 from app.ports.snapshot import get_user_display_names, get_user_snapshot_batch
 
 #: ILIKE 子串匹配的转义字符（与 search 侧一致）。
@@ -183,4 +183,61 @@ def select_matching(
         .order_by(rank.desc().nulls_last(), ContentItem.id.desc())
         .offset(offset)
         .limit(limit)
+    )
+
+
+# ———————— 板块检索投影（统一 /search 的 board 分支）————————
+
+
+def _board_conditions(term: str) -> list[Any]:
+    """公开活跃板块：title/description/slug 子串命中即入选。"""
+    pattern = _like_pattern(term)
+    return [
+        Board.status == "active",
+        Board.is_public.is_(True),
+        or_(
+            Board.title.ilike(pattern, escape=_LIKE_ESCAPE),
+            Board.description.ilike(pattern, escape=_LIKE_ESCAPE),
+            Board.slug.ilike(pattern, escape=_LIKE_ESCAPE),
+        ),
+    ]
+
+
+def board_search_select(term: str) -> Select[uuid.UUID, str, Any, datetime.datetime]:
+    """板块侧检索分支：``(id, source, rank, created_at)``，供 search 直接分页。"""
+    pattern = _like_pattern(term)
+    rank = case(
+        (Board.title.ilike(pattern, escape=_LIKE_ESCAPE), 2),
+        else_=0,
+    ) + case(
+        (
+            or_(
+                Board.description.ilike(pattern, escape=_LIKE_ESCAPE),
+                Board.slug.ilike(pattern, escape=_LIKE_ESCAPE),
+            ),
+            1,
+        ),
+        else_=0,
+    )
+    return select(
+        Board.id.label("id"),
+        literal("board").label("source"),
+        rank.label("rank"),
+        Board.created_at.label("created_at"),
+    ).where(*cast(Any, _board_conditions(term)))
+
+
+async def board_search_count(db: AsyncSession, term: str) -> int:
+    return int(
+        await db.scalar(
+            select(func.count()).select_from(Board).where(*cast(Any, _board_conditions(term)))
+        )
+        or 0
+    )
+
+
+def select_board_rows_by_ids(ids: list[uuid.UUID]) -> Select:
+    """按 id 批量取公开活跃板块（权威回查口径同源）。"""
+    return select(Board).where(
+        Board.id.in_(ids), Board.status == "active", Board.is_public.is_(True)
     )

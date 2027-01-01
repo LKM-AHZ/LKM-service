@@ -24,7 +24,7 @@ import logging
 import uuid
 from typing import Any
 
-from app.common import PageData, paginate_offset, paginate_pages
+from app.common import PageData, paginate_offset, paginate_pages, parse_tags
 from app.db.repository import DbSession
 from app.err import BizError
 from app.metrics import search_engine_fallback_total
@@ -80,6 +80,102 @@ def _file_hit(item: Any, names: dict[uuid.UUID, str]) -> SearchHit:
         document_code=item.document_code,
         version=item.version,
         project_id=item.project_id,
+    )
+
+
+#: 目录型检索范围：板块 / 项目 / 专栏。这些类型不在引擎索引内（引擎只索引
+#: 内容与文件），命中一律走 PG 检索分支；可见性口径由各域检索投影保证。
+_DIRECTORY_TYPES = {"board", "project", "column"}
+
+
+def _directory_hit(kind: str, row: Any, names: dict[uuid.UUID, str]) -> SearchHit:
+    """目录行 → 检索命中项。owner/作者统一落 ``author_id``，使 block/mute 过滤同样生效。"""
+    if kind == "board":
+        owner_id = row.owner_id
+        return SearchHit(
+            id=row.id,
+            content_type="board",
+            board_id=None,
+            title=row.title,
+            excerpt=row.description or "",
+            slug=row.slug,
+            author_id=owner_id,
+            author_name=names.get(owner_id, "") if owner_id else "",
+            like_count=0,
+            comment_count=0,
+            view_count=0,
+            created_at=row.created_at,
+            description=row.description or "",
+        )
+    if kind == "project":
+        owner_id = row.applicant_id
+        return SearchHit(
+            id=row.id,
+            content_type="project",
+            board_id=row.board_id,
+            title=row.title,
+            excerpt=row.summary or row.description or "",
+            author_id=owner_id,
+            author_name=names.get(owner_id, "") if owner_id else "",
+            like_count=0,
+            comment_count=0,
+            view_count=0,
+            created_at=row.created_at,
+            description=row.description or "",
+            tags=list(row.tags or []),
+            progress=row.progress,
+        )
+    author_id = row.owner_id
+    return SearchHit(
+        id=row.id,
+        content_type="column",
+        board_id=row.board_id,
+        title=row.title,
+        excerpt=row.description or "",
+        slug=row.slug,
+        author_id=author_id,
+        author_name=row.author_name or (names.get(author_id, "") if author_id else ""),
+        like_count=row.like_count,
+        comment_count=0,
+        view_count=0,
+        created_at=row.created_at,
+        description=row.description or "",
+        tags=parse_tags(row.tags),
+        article_count=row.article_count,
+        follower_count=row.follower_count,
+    )
+
+
+async def _directory_hits(
+    db: DbSession,
+    term: str,
+    *,
+    page: int,
+    limit: int,
+    content_type: str,
+) -> PageData[SearchHit]:
+    """目录型（board/project/column）检索：PG 路径，无外部引擎参与。"""
+    repo = SearchRepository(db)
+    total, ids = await repo.search_directory(
+        term=term,
+        kind=content_type,
+        offset=paginate_offset(page, limit),
+        limit=limit,
+    )
+    rows = await repo.directory_rows_by_ids(content_type, ids)
+    row_map = {row.id: row for row in rows}
+    names = await _author_map(
+        db,
+        [
+            owner
+            for row in rows
+            if (owner := row.owner_id if content_type != "project" else row.applicant_id)
+            is not None
+        ],
+    )
+    hits = [_directory_hit(content_type, row_map[i], names) for i in ids if i in row_map]
+    return PageData(
+        items=hits, total=total, page=page, pages=paginate_pages(total, limit)
     )
 
 
@@ -219,6 +315,15 @@ async def search_items(
     hidden: set[uuid.UUID] = set()
     if viewer_id is not None:
         hidden = set(await interaction_port.get_hidden_author_ids(db, viewer_id))
+
+    if content_type in _DIRECTORY_TYPES:
+        # 目录型不在引擎索引内，直接走 DB 检索分支。
+        return _filter_hidden(
+            await _directory_hits(
+                db, term, page=page, limit=limit, content_type=content_type
+            ),
+            hidden,
+        )
 
     engine = get_engine()
     if engine is not None:

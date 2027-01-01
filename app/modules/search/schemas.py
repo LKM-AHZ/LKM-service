@@ -25,3 +25,9 @@ class SearchHit(BaseModel):
     document_code: str | None = None
     version: int | None = None
     project_id: uuid.UUID | None = None
+    # 目录型命中（board/project/column）的展示字段；内容命中保持默认缺席。
+    description: str = ""
+    tags: list[str] = []
+    progress: int | None = None
+    article_count: int | None = None
+    follower_count: int | None = None

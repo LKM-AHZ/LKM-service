@@ -20,6 +20,7 @@ from app.modules.content.service import (
     bump_item_view,
     get_item,
     get_item_by_slug,
+    hot_topics,
     list_items,
 )
 from app.ports import comment as comment_port
@@ -206,6 +207,18 @@ class ContentQuery:
             page=page_data.page,
             pages=page_data.pages,
         )
+
+    @strawberry.field
+    async def contentHotTopics(
+        self,
+        info: Info,
+        days: int = 7,
+        limit: int = 10,
+    ) -> list[GraphContentItem]:
+        """热议榜单：近 ``days`` 天已发布内容按互动热度服务端排序。"""
+        db = _get_db(info)
+        items = await hot_topics(db, days=days, limit=limit)
+        return [_map_item(i) for i in items]
 
     @strawberry.field
     async def contentItem(

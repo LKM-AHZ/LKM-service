@@ -73,3 +73,21 @@ def select_feed_source(
         after_id=after_id,
         limit=limit,
     )
+
+
+# ———————— 项目检索投影（统一 /search 的 project 分支）————————
+
+
+def search_select(term: str) -> Any:
+    """项目检索分支（未执行）：``(id, source, rank, created_at)``。"""
+    return get("projects_read").search_select(term)
+
+
+async def search_count(db: AsyncSession, term: str) -> int:
+    """项目命中数。"""
+    return await get("projects_read").search_count(db, term)
+
+
+def select_rows_by_ids(ids: list[uuid.UUID]) -> Any:
+    """按 id 批量取活跃项目（未执行）。"""
+    return get("projects_read").select_rows_by_ids(ids)

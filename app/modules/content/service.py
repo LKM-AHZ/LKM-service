@@ -165,6 +165,31 @@ async def list_items(
     )
 
 
+async def hot_topics(
+    db: DbSession,
+    days: int = 7,
+    limit: int = 10,
+) -> list[ContentItemInfo]:
+    """热议榜单：近 ``days`` 天已发布内容按互动热度服务端排序。
+
+    搜索页"本周热议"等聚合位的唯一事实源——客户端不再对内容第一页做本地排序。
+    """
+    repo = ContentItemRepository(db)
+    items = await repo.list_hot_topics(days=days, limit=limit)
+    author_ids = [i.author_id for i in items if i.author_id]
+    column_ids = [i.column_id for i in items if i.column_id]
+    names = await _author_map(db, author_ids)
+    cols = await _column_title_map(db, column_ids)
+    return [
+        _item_to_schema(
+            i,
+            names.get(i.author_id, "") if i.author_id else (i.publisher or ""),
+            cols.get(i.column_id) if i.column_id else None,
+        )
+        for i in items
+    ]
+
+
 async def _new_write_session() -> DbSession:
     from app.db.session import new_session
 

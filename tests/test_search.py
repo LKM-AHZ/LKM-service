@@ -266,3 +266,153 @@ async def test_public_library_file_full_text_and_version_filter(
     assert [hit.id for hit in page.items] == [second.id]
     assert page.items[0].document_code == "WL-SYBG-2024-901"
     assert (await search_items(db, "量子纠缠", content_type="library_file")).total == 1
+
+
+# ———————— 统一搜索的目录型范围（board/project/column）与热议榜单 ————————
+
+
+async def _mk_project(
+    db: AsyncSession,
+    owner_id: Any,
+    title: str,
+    *,
+    status: str = "active",
+    tags: list[str] | None = None,
+) -> Any:
+    from app.modules.projects.models import Project
+
+    row = Project(
+        title=title,
+        summary=f"{title}的摘要",
+        description=f"{title}的描述",
+        applicant_id=owner_id,
+        status=status,
+        tags=tags or [],
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
+async def _mk_column(db: AsyncSession, owner_id: Any, title: str) -> Any:
+    from app.modules.columns.column_models import ColumnStatus
+    from app.modules.columns.models import Column
+
+    row = Column(
+        owner_id=owner_id,
+        title=title,
+        description=f"{title}的简介",
+        status=ColumnStatus.ACTIVE,
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
+@pytest.mark.parametrize("kind", ["board", "project", "column"])
+async def test_directory_scope_hits(
+    db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None, kind: str
+):
+    """目录型范围（板块/项目/专栏）走服务端检索，命中并带目录展示字段。"""
+    uid = (await _au(auth_db, f"dir_owner_{kind}")).id
+    title = f"光刻机{kind}目录"
+    if kind == "board":
+        row = await create_board_ex(
+            db, BoardCreate(slug=f"dir-{kind}", title=title, description="d"), None
+        )
+    elif kind == "project":
+        row = await _mk_project(db, uid, title, tags=["光刻机"])
+    else:
+        row = await _mk_column(db, uid, title)
+
+    page = await search_items(db, "光刻机", content_type=kind)
+
+    assert page.total >= 1
+    hit = next(h for h in page.items if h.id == row.id)
+    assert hit.content_type == kind
+    assert hit.title == title
+    if kind == "board":
+        assert hit.description == "d"
+    else:
+        assert hit.description.startswith(title)
+    if kind == "project":
+        assert hit.tags == ["光刻机"]
+    if kind == "column":
+        # author_name 为空时回填 owner 展示名（auth.snapshot 读缝）。
+        assert hit.author_name == f"dir_owner_{kind}"
+    # 目录型不在引擎索引内：命中必须来自 PG 分支（引擎命中回查后 content_type 会是
+    # content/library_file），这里断言命中类型本身就是目录型即可证明走了新分支。
+
+
+async def test_directory_scope_excludes_inactive(
+    db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
+):
+    """归档项目与非公开板块不进检索面（与列表口径同源）。"""
+    uid = (await _au(auth_db, "dir_excl")).id
+    await _mk_project(db, uid, "沉淀归档项目", status="archived")
+    board = await create_board_ex(
+        db, BoardCreate(slug="dir-hidden", title="沉淀隐藏板块", description=""), None
+    )
+    from app.modules.content.models import Board
+
+    row = await db.get(Board, board.id)
+    assert row is not None
+    row.is_public = False
+    await db.flush()
+
+    assert (await search_items(db, "沉淀", content_type="project")).total == 0
+    assert (await search_items(db, "沉淀", content_type="board")).total == 0
+
+
+async def test_directory_title_ranks_above_description(
+    db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
+):
+    """标题命中的目录项排在仅描述命中的前面。"""
+    await _au(auth_db, "dir_rank")
+    hit_board = await create_board_ex(
+        db, BoardCreate(slug="dir-rank-a", title="量子计算", description="其他"), None
+    )
+    await create_board_ex(
+        db,
+        BoardCreate(slug="dir-rank-b", title="别的板块", description="聊聊量子计算"),
+        None,
+    )
+
+    page = await search_items(db, "量子计算", content_type="board")
+
+    assert page.items[0].id == hit_board.id
+
+
+async def test_hot_topics_ranking_and_window(
+    db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
+):
+    """热议榜：按 like×2+comment×3 服务端排序，窗口外内容排除。"""
+    import datetime
+
+    uid = (await _au(auth_db, "hot_author")).id
+    board = await create_board_ex(
+        db, BoardCreate(slug="hot-board", title="热议板块", description=""), None
+    )
+    top = await _make_item(db, board.id, "热议第一名", uid=uid)
+    mid = await _make_item(db, board.id, "热议第二名", uid=uid)
+    old = await _make_item(db, board.id, "过期热议", uid=uid)
+    # _make_item 的 items 里 status 默认 published？直接校验并把过期条目挪出窗口。
+    from app.modules.content.models import ContentItem
+
+    for item_id, likes, comments in [(top.id, 5, 1), (mid.id, 2, 2)]:
+        row = await db.get(ContentItem, item_id)
+        assert row is not None
+        row.like_count = likes
+        row.comment_count = comments
+    stale = await db.get(ContentItem, old.id)
+    assert stale is not None
+    stale.published_at = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=30)
+    await db.flush()
+
+    from app.modules.content.service import hot_topics
+
+    items = await hot_topics(db, days=7, limit=10)
+
+    ids = [i.id for i in items]
+    assert ids[:2] == [top.id, mid.id]  # 5*2+1=11 > 2*2+2=6
+    assert old.id not in ids

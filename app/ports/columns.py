@@ -92,3 +92,21 @@ def select_feed_source(
         after_id=after_id,
         limit=limit,
     )
+
+
+# ———————— 专栏检索投影（统一 /search 的 column 分支）————————
+
+
+def search_select(term: str) -> Any:
+    """专栏检索分支（未执行）：``(id, source, rank, created_at)``。"""
+    return get("columns_api").search_select(term)
+
+
+async def search_count(db: AsyncSession, term: str) -> int:
+    """专栏命中数。"""
+    return await get("columns_api").search_count(db, term)
+
+
+def select_rows_by_ids(ids: list[uuid.UUID]) -> Any:
+    """按 id 批量取活跃专栏（未执行）。"""
+    return get("columns_api").select_rows_by_ids(ids)

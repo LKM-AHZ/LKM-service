@@ -13,7 +13,7 @@ from __future__ import annotations
 import datetime
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy import update as sa_update
 
 from app.db.repository import AsyncRepository
@@ -73,6 +73,25 @@ class ContentItemRepository(AsyncRepository[ContentItem]):
             *self._published_conditions(board_id, content_type, author_id),
             order_by=(ContentItem.is_pinned.desc(), ContentItem.id.desc()),
             offset=offset,
+            limit=limit,
+        )
+
+    async def list_hot_topics(
+        self, *, days: int, limit: int
+    ) -> list[ContentItem]:
+        """热议榜：近 ``days`` 天已发布内容按互动热度排序。
+
+        热度口径与前端展示一致（点赞×2 + 评论×3）；发布时间缺失回退创建时间。
+        """
+        activity = func.coalesce(ContentItem.published_at, ContentItem.created_at)
+        return await self.get_many(
+            ContentItem.status == ContentStatus.PUBLISHED,
+            activity >= datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=days),
+            order_by=(
+                (ContentItem.like_count * 2 + ContentItem.comment_count * 3).desc(),
+                activity.desc(),
+                ContentItem.id.desc(),
+            ),
             limit=limit,
         )
 

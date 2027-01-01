@@ -328,3 +328,21 @@ def visible_board_ids_select() -> Any:
 async def discovery_boards(db: AsyncSession) -> list[dict[str, Any]]:
     """公开且在用的板块及其公开内容活跃度。"""
     return await get("content_read").discovery_boards(db)
+
+
+# ———————— 板块检索投影（统一 /search 的 board 分支）————————
+
+
+def board_search_select(term: str) -> Any:
+    """板块检索分支（未执行）：``(id, source, rank, created_at)``。"""
+    return get("content_read").board_search_select(term)
+
+
+async def board_search_count(db: AsyncSession, term: str) -> int:
+    """板块命中数。"""
+    return await get("content_read").board_search_count(db, term)
+
+
+def select_board_rows_by_ids(ids: list[uuid.UUID]) -> Any:
+    """按 id 批量取公开活跃板块（未执行）。"""
+    return get("content_read").select_board_rows_by_ids(ids)
