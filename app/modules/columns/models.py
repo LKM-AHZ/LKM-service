@@ -118,3 +118,44 @@ class Column(UUIDPrimaryKeyMixin, Base):
     application: Mapped[ColumnApplication | None] = relationship(
         back_populates="column"
     )
+
+
+class ColumnPostApplication(UUIDPrimaryKeyMixin, Base):
+    """文章投稿申请：作者把帖子投给共创专栏，由专栏主理人审核。
+
+    ``join_existing`` 不落这张表（主理人本人直接挂 ``posts.column_id``）；
+    只有 ``apply`` 流程在这里排队。通过审核时由 service 把帖子挂上专栏。
+    """
+
+    __tablename__: str = "column_post_applications"
+    __table_args__ = (
+        # 同一帖子同时只能有一条待审投稿；被拒/已通过后可再次提交
+        Index(
+            "uq_column_post_applications_pending_post",
+            "post_id",
+            unique=True,
+            postgresql_where=column("status") == "pending",
+        ),
+        Index("ix_column_post_applications_column_status", "column_id", "status"),
+        Index("ix_column_post_applications_account_status", "account_id", "status"),
+    )
+
+    column_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("columns.id"), nullable=False
+    )
+    post_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("posts.id"), nullable=False)
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, nullable=False
+    )  # S5: auth user_id 逻辑引用
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status: Mapped[ColumnApplicationStatus] = mapped_column(
+        String(20), nullable=False, default=ColumnApplicationStatus.PENDING
+    )
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        UTCDateTime, nullable=False, default=now_iso
+    )
+    reviewed_at: Mapped[datetime.datetime | None] = mapped_column(
+        UTCDateTime, nullable=True
+    )

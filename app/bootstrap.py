@@ -1100,6 +1100,25 @@ class _ColumnsApiImpl:
 
         return await column_owner_id(db, column_id)
 
+    async def create_post_application(
+        self,
+        db: AsyncSession,
+        *,
+        column_id: uuid.UUID,
+        post_id: uuid.UUID,
+        account_id: uuid.UUID,
+        note: str | None,
+    ) -> Any:
+        from app.modules.columns.service import create_post_application
+
+        return await create_post_application(
+            db,
+            column_id=column_id,
+            post_id=post_id,
+            account_id=account_id,
+            note=note,
+        )
+
     def select_feed_source(self, **kwargs: Any) -> Any:
         from app.modules.columns.feed_api import select_source
 

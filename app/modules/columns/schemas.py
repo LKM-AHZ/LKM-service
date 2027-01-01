@@ -48,6 +48,40 @@ class ColumnApplicationReview(BaseModel):
         return v
 
 
+class ColumnPostApplicationCreate(BaseModel):
+    column_id: uuid.UUID
+    post_id: uuid.UUID
+    note: str | None = Field(default=None, max_length=500)
+
+
+class ColumnPostApplicationInfo(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    column_id: uuid.UUID
+    post_id: uuid.UUID
+    account_id: uuid.UUID
+    note: str | None = None
+    status: ColumnApplicationStatus = ColumnApplicationStatus.PENDING
+    reviewer_id: uuid.UUID | None = None
+    review_note: str | None = None
+    created_at: datetime.datetime
+    reviewed_at: datetime.datetime | None = None
+
+
+class ColumnPostApplicationReview(BaseModel):
+    status: ColumnApplicationStatus
+    review_note: str | None = Field(default=None, max_length=300)
+
+    @field_validator("status")
+    @classmethod
+    def _reject_pending(cls, v: ColumnApplicationStatus) -> ColumnApplicationStatus:
+        # 同 ColumnApplicationReview：审核结果不允许 PENDING，保住幂等守卫。
+        if v == ColumnApplicationStatus.PENDING:
+            raise ValueError("review status must be APPROVED or REJECTED")
+        return v
+
+
 class ColumnInfo(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(from_attributes=True)
 

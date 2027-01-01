@@ -29,6 +29,11 @@ class PostCreate(BaseModel):
     coauthor_ids: list[str] = Field(default_factory=list)
     board_id: str | None = None
     column_id: str | None = None
+    # 专栏参与模式：none=不参与；join_existing=主理人直接挂专栏；apply=投稿待审。
+    # 传入 column_mode 时以它为准，column_id 仅在未传 mode 时兼容旧客户端。
+    column_mode: str | None = None
+    column_apply_id: str | None = None
+    column_apply_note: str | None = None
     published_at: datetime.datetime | None = None
     drafted_at: datetime.datetime | None = None
     meta: dict | None = None
@@ -52,6 +57,11 @@ class PostUpdate(BaseModel):
     coauthor_ids: list[str] | None = None
     board_id: str | None = None
     column_id: str | None = None
+    # 专栏参与模式：none=不参与；join_existing=主理人直接挂专栏；apply=投稿待审。
+    # 传入 column_mode 时以它为准，column_id 仅在未传 mode 时兼容旧客户端。
+    column_mode: str | None = None
+    column_apply_id: str | None = None
+    column_apply_note: str | None = None
     published_at: datetime.datetime | None = None
     drafted_at: datetime.datetime | None = None
     meta: dict | None = None

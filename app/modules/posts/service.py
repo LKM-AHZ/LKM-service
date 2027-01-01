@@ -976,7 +976,9 @@ def _apply_payload(row: Post, payload: Any, *, creating: bool) -> None:
     if board_id is not None:
         row.board_id = _parse_uuid(board_id)
     column_id = getattr(payload, "column_id", None)
-    if column_id is not None:
+    # 传了 column_mode 时由 _apply_column_participation 统一裁决专栏归属；
+    # 未传 mode 的旧客户端走 column_id 直通（兼容既有 API 消费者）。
+    if column_id is not None and getattr(payload, "column_mode", None) is None:
         row.column_id = _parse_uuid(column_id)
     if getattr(payload, "embeds", None):
         meta = dict(row.meta or {})
@@ -994,6 +996,47 @@ def _apply_payload(row: Post, payload: Any, *, creating: bool) -> None:
     chained = getattr(payload, "chained_post_id", None)
     if chained is not None:
         row.chained_post_id = _parse_uuid(chained)
+
+
+async def _apply_column_participation(
+    db: AsyncSession, row: Post, payload: Any, *, account_id: uuid.UUID
+) -> None:
+    """专栏参与模式（columnMode）落库：join_existing 直挂 / apply 投稿 / none 清空。
+
+    仅当请求显式携带 ``column_mode`` 时生效；否则专栏归属仍由旧的
+    ``column_id`` 直通逻辑处理。调用时机：帖子行已 flush（create/update 均如此）。
+    """
+    from app.ports import columns as columns_port
+
+    mode = getattr(payload, "column_mode", None)
+    if mode is None:
+        return
+    if mode == "none":
+        row.column_id = None
+        return
+    if mode not in ("join_existing", "apply"):
+        raise BizError(CommonErr.INVALID_INPUT, "不支持的专栏参与模式")
+    target = _parse_uuid(getattr(payload, "column_apply_id", None))
+    if target is None:
+        raise BizError(CommonErr.INVALID_INPUT, "缺少目标专栏")
+    if not await columns_port.column_exists(db, target):
+        raise BizError(CommonErr.NOT_FOUND, "专栏不存在")
+    owner_id = await columns_port.column_owner_id(db, target)
+    if mode == "join_existing":
+        if owner_id != account_id:
+            raise BizError(CommonErr.FORBIDDEN, "仅专栏主理人可直接加入，请改用投稿申请")
+        row.column_id = target
+        return
+    # apply：投稿给专栏主理人审核，期间不挂专栏。
+    # 向自己专栏投稿由 columns 域 create_post_application 统一拒绝
+    # （POST_APPLICATION_SELF），此处不再重复校验。
+    await columns_port.create_post_application(
+        db,
+        column_id=target,
+        post_id=row.id,
+        account_id=account_id,
+        note=getattr(payload, "column_apply_note", None),
+    )
 
 
 async def create_post(
@@ -1028,6 +1071,7 @@ async def create_post(
         else CollectionOwner(account_id=account_id)
     )
     await attach_collections(db, owner, row, payload.collection_ids)
+    await _apply_column_participation(db, row, payload, account_id=account_id)
     await _notify_post_links(db, row, account_id)
     await db.commit()
     return row
@@ -1049,6 +1093,7 @@ async def update_post(
         else CollectionOwner(account_id=post.account_id)
     )
     await attach_collections(db, owner, post, getattr(payload, "collection_ids", None))
+    await _apply_column_participation(db, post, payload, account_id=account_id)
     await notify_watchers(db, post, account_id, "edits")
     await db.commit()
     return post

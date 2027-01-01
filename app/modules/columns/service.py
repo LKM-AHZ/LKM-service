@@ -17,6 +17,7 @@ import math
 import uuid
 from typing import Any
 
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.cache import (
@@ -34,9 +35,10 @@ from app.err import BizError, ErrCode
 from app.modules.columns.column_models import (
     COLUMN_TABLE_PLAN,
     ColumnApplicationStatus,
+    ColumnStatus,
 )
 from app.modules.columns.errors import ColumnErr
-from app.modules.columns.models import Column, ColumnApplication
+from app.modules.columns.models import Column, ColumnApplication, ColumnPostApplication
 from app.modules.columns.repository import (
     ColumnApplicationRepository,
     ColumnRepository,
@@ -46,6 +48,8 @@ from app.modules.columns.schemas import (
     ColumnApplicationInfo,
     ColumnApplicationReview,
     ColumnInfo,
+    ColumnPostApplicationInfo,
+    ColumnPostApplicationReview,
     ColumnPostCreate,
     ColumnPostInfo,
 )
@@ -332,3 +336,181 @@ async def _ensure_column_for_application(
     # 集合新增：升级列列表版本号，使旧分页缓存立即失效（写后读一致）
     await bump_collection_version("columns")
     return ColumnInfo.model_validate(col)
+
+
+# ————— 文章投稿申请（columnMode=apply 的落库与审核）—————
+
+
+async def _get_column_or_raise(db: DbSession, column_id: uuid.UUID) -> Column:
+    col = await db.get(Column, column_id)
+    if col is None or col.status != ColumnStatus.ACTIVE:
+        raise BizError(ColumnErr.NOT_FOUND)
+    return col
+
+
+async def create_post_application(
+    db: DbSession,
+    *,
+    column_id: uuid.UUID,
+    post_id: uuid.UUID,
+    account_id: uuid.UUID,
+    note: str | None,
+) -> ColumnPostApplicationInfo:
+    """落一条待审投稿；同一帖子已有 pending 时改投目标/更新说明。
+
+    只在帖子里把文章挂到专栏（``posts.column_id``）等待审核通过后写入，
+    申请期间不影响帖子的正常展示。
+    """
+    from app.modules.posts.models import Post
+
+    column = await _get_column_or_raise(db, column_id)
+    if column.owner_id == account_id:
+        raise BizError(ColumnErr.POST_APPLICATION_SELF)
+    post = await db.get(Post, post_id)
+    if post is None or post.deleted_at is not None:
+        raise BizError(ColumnErr.POST_NOT_FOUND)
+    if post.account_id != account_id:
+        raise BizError(ColumnErr.POST_APPLICATION_FORBIDDEN)
+
+    existing = (
+        await db.scalars(
+            select(ColumnPostApplication).where(
+                ColumnPostApplication.post_id == post_id,
+                ColumnPostApplication.status == ColumnApplicationStatus.PENDING,
+            )
+        )
+    ).first()
+    if existing is not None:
+        existing.column_id = column_id
+        existing.note = note
+        await db.flush()
+        return ColumnPostApplicationInfo.model_validate(existing)
+
+    try:
+        # 部分唯一索引兜底并发双提交：只回滚这一条插入，不污染调用方事务。
+        async with db.begin_nested():
+            app = ColumnPostApplication(
+                column_id=column_id,
+                post_id=post_id,
+                account_id=account_id,
+                note=note,
+            )
+            db.add(app)
+            await db.flush()
+    except IntegrityError:
+        raise BizError(ColumnErr.POST_APPLICATION_EXISTS) from None
+    return ColumnPostApplicationInfo.model_validate(app)
+
+
+async def get_post_application(
+    db: DbSession, application_id: uuid.UUID
+) -> ColumnPostApplicationInfo:
+    app = await db.get(ColumnPostApplication, application_id)
+    if app is None:
+        raise BizError(ColumnErr.POST_APPLICATION_NOT_FOUND)
+    return ColumnPostApplicationInfo.model_validate(app)
+
+
+async def list_my_post_applications(
+    db: DbSession, account_id: uuid.UUID
+) -> list[ColumnPostApplicationInfo]:
+    """投稿人视角：本人提交的文章投稿申请。"""
+    rows = (
+        await db.scalars(
+            select(ColumnPostApplication)
+            .where(ColumnPostApplication.account_id == account_id)
+            .order_by(ColumnPostApplication.created_at.desc())
+        )
+    ).all()
+    return [ColumnPostApplicationInfo.model_validate(row) for row in rows]
+
+
+async def list_column_post_applications(
+    db: DbSession,
+    *,
+    reviewer_id: uuid.UUID,
+    column_id: uuid.UUID,
+    status: str | None = None,
+    page: int = 1,
+    limit: int | None = None,
+) -> PageData[ColumnPostApplicationInfo]:
+    """主理人视角：某专栏下的投稿申请（仅主理人可见）。"""
+    column = await _get_column_or_raise(db, column_id)
+    if column.owner_id != reviewer_id:
+        raise BizError(ColumnErr.POST_APPLICATION_FORBIDDEN)
+    conditions = [ColumnPostApplication.column_id == column_id]
+    if status is not None:
+        conditions.append(ColumnPostApplication.status == status)
+    total = int(
+        (
+            await db.scalar(
+                select(func.count()).select_from(ColumnPostApplication).where(*conditions)
+            )
+        )
+        or 0
+    )
+    stmt = (
+        select(ColumnPostApplication)
+        .where(*conditions)
+        .order_by(ColumnPostApplication.created_at.desc())
+    )
+    if limit is not None:
+        stmt = stmt.offset(paginate_offset(page, limit)).limit(limit)
+    rows = (await db.scalars(stmt)).all()
+    return PageData(
+        items=[ColumnPostApplicationInfo.model_validate(row) for row in rows],
+        total=total,
+        page=page,
+        pages=paginate_pages(total, limit) if limit else (1 if total else 0),
+    )
+
+
+async def review_post_application(
+    db: DbSession,
+    application_id: uuid.UUID,
+    info: ColumnPostApplicationReview,
+    reviewer_id: uuid.UUID,
+) -> ColumnPostApplicationInfo:
+    """主理人审核投稿：通过即把帖子挂上专栏（``posts.column_id``）。"""
+    from app.modules.posts.models import Post
+
+    app = await db.get(ColumnPostApplication, application_id)
+    if app is None:
+        raise BizError(ColumnErr.POST_APPLICATION_NOT_FOUND)
+    column = await _get_column_or_raise(db, app.column_id)
+    if column.owner_id != reviewer_id:
+        raise BizError(ColumnErr.POST_APPLICATION_FORBIDDEN)
+    if app.status != ColumnApplicationStatus.PENDING:
+        raise BizError(ColumnErr.POST_APPLICATION_ALREADY_REVIEWED)
+
+    app.status = info.status
+    app.reviewer_id = reviewer_id
+    app.review_note = info.review_note
+    app.reviewed_at = now_iso()
+    if info.status == ColumnApplicationStatus.APPROVED:
+        post = await db.get(Post, app.post_id)
+        if post is None or post.deleted_at is not None:
+            raise BizError(ColumnErr.POST_NOT_FOUND)
+        post.column_id = app.column_id
+    await db.flush()
+
+    await record_audit(
+        db,
+        reviewer_id,
+        "review_column_post_application",
+        detail=json.dumps(
+            {
+                "target_type": "column_post_application",
+                "target_id": str(app.id),
+                "column_id": str(app.column_id),
+                "post_id": str(app.post_id),
+                "applicant_id": str(app.account_id),
+                "decision": info.status.value,
+                "reason": info.review_note,
+                "previous_status": ColumnApplicationStatus.PENDING.value,
+                "at": now_iso().isoformat(),
+            },
+            ensure_ascii=False,
+        ),
+    )
+    return ColumnPostApplicationInfo.model_validate(app)

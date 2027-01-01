@@ -26,11 +26,12 @@ from app.db.base import now_iso
 from app.err import BizError, CommonErr
 from app.modules.columns.column_models import ColumnApplicationStatus
 from app.modules.columns.errors import ColumnErr
-from app.modules.columns.models import ColumnApplication
+from app.modules.columns.models import ColumnApplication, ColumnPostApplication
 from app.modules.columns.schemas import (
     ColumnApplicationCreate,
     ColumnApplicationInfo,
     ColumnApplicationReview,
+    ColumnPostApplicationReview,
     ColumnPostCreate,
     ColumnPostInfo,
 )
@@ -45,6 +46,7 @@ from app.modules.columns.service import (
     list_my_column_applications,
     list_posts,
     review_application,
+    review_post_application,
 )
 from tests.conftest import AuthUser, auth_user_uid
 
@@ -556,6 +558,7 @@ class TestColumnRoutes:
         owner = await _au(auth_db, username="col_owner", role="columnist")
         await _grant(auth_db, "normal:columnist", "columns.publish")
         column = await _approved_column(db, user_id=owner.id)
+        column["id"] = str(column["id"])
         intruder = await _au(auth_db, username="intruder", role="columnist")
         token = create_access_token(
             user_id=intruder.id, account_level="normal", role="member"
@@ -567,6 +570,228 @@ class TestColumnRoutes:
         )
         assert resp.status_code == 403
         assert resp.json()["code"] == CommonErr.FORBIDDEN
+
+
+class TestColumnPostApplications:
+    """columnMode 统一后的文章投稿契约：join_existing 直挂 / apply 待审。
+
+    帖子经由 ``posts.create_post`` 建（真实 create 链路，含 _apply_column_participation）。
+    """
+
+    @staticmethod
+    async def _post(
+        db: AsyncSession,
+        author_id: uuid.UUID,
+        *,
+        column_mode: str | None = None,
+        column_apply_id: str | None = None,
+        column_apply_note: str | None = None,
+    ):
+        from app.modules.posts.schemas import PostCreate
+        from app.modules.posts.service import create_post as posts_create_post
+
+        payload = PostCreate(
+            title="一篇想挂专栏的文章",
+            content="正文内容。",
+            published_at=dt.datetime.now(dt.UTC),
+            column_mode=column_mode,
+            column_apply_id=column_apply_id,
+            column_apply_note=column_apply_note,
+        )
+        return await posts_create_post(
+            db, account_id=author_id, organization_name=None, payload=payload
+        )
+
+    async def should_join_existing_own_column(
+        self, db: AsyncSession, auth_db: AsyncSession
+    ):
+        owner = await _au(auth_db)
+        column = await _approved_column(db, user_id=owner.id)
+        column["id"] = str(column["id"])
+
+        post = await self._post(
+            db, owner.id, column_mode="join_existing", column_apply_id=column["id"]
+        )
+
+        assert post.column_id is not None
+        assert str(post.column_id) == column["id"]
+
+    async def should_reject_join_existing_for_non_owner(
+        self, db: AsyncSession, auth_db: AsyncSession
+    ):
+        owner = await _au(auth_db)
+        column = await _approved_column(db, user_id=owner.id)
+        column["id"] = str(column["id"])
+        author = await _au(auth_db, username="post_author")
+
+        with pytest.raises(BizError) as exc:
+            await self._post(
+                db, author.id, column_mode="join_existing", column_apply_id=column["id"]
+            )
+
+        assert exc.value.errcode == CommonErr.FORBIDDEN
+
+    async def should_reject_join_existing_for_missing_column(
+        self, db: AsyncSession, auth_db: AsyncSession
+    ):
+        author = await _au(auth_db)
+
+        with pytest.raises(BizError) as exc:
+            await self._post(
+                db, author.id, column_mode="join_existing", column_apply_id=str(_MISSING_ID)
+            )
+
+        assert exc.value.errcode == CommonErr.NOT_FOUND
+
+    async def should_clear_column_on_mode_none(
+        self, db: AsyncSession, auth_db: AsyncSession
+    ):
+        owner = await _au(auth_db)
+        column = await _approved_column(db, user_id=owner.id)
+        column["id"] = str(column["id"])
+        post = await self._post(
+            db, owner.id, column_mode="join_existing", column_apply_id=column["id"]
+        )
+
+        from app.modules.posts.schemas import PostUpdate
+        from app.modules.posts.service import update_post as posts_update_post
+
+        await posts_update_post(
+            db,
+            account_id=owner.id,
+            post=post,
+            payload=PostUpdate(column_mode="none"),
+        )
+
+        assert post.column_id is None
+
+    async def should_create_pending_application(
+        self, db: AsyncSession, auth_db: AsyncSession
+    ):
+        owner = await _au(auth_db)
+        column = await _approved_column(db, user_id=owner.id)
+        column["id"] = str(column["id"])
+        author = await _au(auth_db, username="post_author")
+
+        post = await self._post(
+            db,
+            author.id,
+            column_mode="apply",
+            column_apply_id=column["id"],
+            column_apply_note="与专栏主题契合。",
+        )
+
+        assert post.column_id is None
+        rows = (
+            await db.execute(select(ColumnPostApplication))
+        ).scalars().all()
+        assert len(rows) == 1
+        assert rows[0].status == ColumnApplicationStatus.PENDING
+        assert rows[0].post_id == post.id
+        assert str(rows[0].column_id) == column["id"]
+        assert rows[0].note == "与专栏主题契合。"
+
+    async def should_replace_pending_application_target(
+        self, db: AsyncSession, auth_db: AsyncSession
+    ):
+        owner = await _au(auth_db)
+        first = await _approved_column(db, user_id=owner.id)
+        first["id"] = str(first["id"])
+        second = await _approved_column(db, user_id=owner.id)
+        second["id"] = str(second["id"])
+        author = await _au(auth_db, username="post_author")
+
+        await self._post(
+            db, author.id, column_mode="apply", column_apply_id=first["id"]
+        )
+        post2 = await self._post(
+            db, author.id, column_mode="apply", column_apply_id=second["id"]
+        )
+
+        # 第一篇的申请仍在（每帖一条 pending）；第二篇改投目标后指向 second。
+        rows = (
+            await db.execute(
+                select(ColumnPostApplication).where(
+                    ColumnPostApplication.post_id == post2.id
+                )
+            )
+        ).scalars().all()
+        assert len(rows) == 1
+        assert str(rows[0].column_id) == second["id"]
+
+    async def should_reject_apply_to_own_column(
+        self, db: AsyncSession, auth_db: AsyncSession
+    ):
+        owner = await _au(auth_db)
+        column = await _approved_column(db, user_id=owner.id)
+        column["id"] = str(column["id"])
+
+        with pytest.raises(BizError) as exc:
+            await self._post(
+                db, owner.id, column_mode="apply", column_apply_id=column["id"]
+            )
+
+        assert exc.value.errcode == ColumnErr.POST_APPLICATION_SELF
+
+    async def should_approve_application_and_attach_column(
+        self, db: AsyncSession, auth_db: AsyncSession
+    ):
+        owner = await _au(auth_db)
+        column = await _approved_column(db, user_id=owner.id)
+        column["id"] = str(column["id"])
+        author = await _au(auth_db, username="post_author")
+        post = await self._post(
+            db,
+            author.id,
+            column_mode="apply",
+            column_apply_id=column["id"],
+        )
+        application = (
+            await db.execute(
+                select(ColumnPostApplication).where(
+                    ColumnPostApplication.post_id == post.id
+                )
+            )
+        ).scalars().one()
+
+        result = await review_post_application(
+            db,
+            application.id,
+            ColumnPostApplicationReview(status=ColumnApplicationStatus.APPROVED),
+            owner.id,
+        )
+
+        assert result.status == ColumnApplicationStatus.APPROVED
+        assert post.column_id is not None
+        assert str(post.column_id) == column["id"]
+
+    async def should_reject_non_owner_review(
+        self, db: AsyncSession, auth_db: AsyncSession
+    ):
+        owner = await _au(auth_db)
+        column = await _approved_column(db, user_id=owner.id)
+        column["id"] = str(column["id"])
+        author = await _au(auth_db, username="post_author")
+        post = await self._post(
+            db, author.id, column_mode="apply", column_apply_id=column["id"]
+        )
+        application = (
+            await db.execute(
+                select(ColumnPostApplication).where(
+                    ColumnPostApplication.post_id == post.id
+                )
+            )
+        ).scalars().one()
+
+        with pytest.raises(BizError) as exc:
+            await review_post_application(
+                db,
+                application.id,
+                ColumnPostApplicationReview(status=ColumnApplicationStatus.APPROVED),
+                author.id,
+            )
+
+        assert exc.value.errcode == ColumnErr.POST_APPLICATION_FORBIDDEN
 
 
 def should_test():

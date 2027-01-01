@@ -54,6 +54,24 @@ async def column_owner_id(db: AsyncSession, column_id: uuid.UUID) -> uuid.UUID |
     return await get("columns_api").column_owner_id(db, column_id)
 
 
+async def create_post_application(
+    db: AsyncSession,
+    *,
+    column_id: uuid.UUID,
+    post_id: uuid.UUID,
+    account_id: uuid.UUID,
+    note: str | None,
+) -> Any:
+    """落一条文章投稿申请（columnMode=apply）；由 posts 域在发布/更新时调用。"""
+    return await get("columns_api").create_post_application(
+        db,
+        column_id=column_id,
+        post_id=post_id,
+        account_id=account_id,
+        note=note,
+    )
+
+
 def select_feed_source(
     *,
     author_ids: Any,

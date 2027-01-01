@@ -14,12 +14,16 @@ from app.common import (
 from app.contracts import CurrentUser
 from app.db.session import get_read_session, get_session
 from app.err import BizError, CommonErr, respond
+from app.modules.columns.errors import ColumnErr
 from app.modules.columns.models import Column, ColumnApplication
 from app.modules.columns.schemas import (
     ColumnApplicationCreate,
     ColumnApplicationInfo,
     ColumnApplicationReview,
     ColumnPlanData,
+    ColumnPostApplicationCreate,
+    ColumnPostApplicationInfo,
+    ColumnPostApplicationReview,
     ColumnPostCreate,
     ColumnPostInfo,
     FeaturesPatch,
@@ -28,13 +32,18 @@ from app.modules.columns.schemas import (
 from app.modules.columns.service import (
     create_application,
     create_post,
+    create_post_application,
     get_application,
     get_column,
     get_column_features,
     get_column_plan,
+    get_post_application,
     list_applications,
+    list_column_post_applications,
     list_my_column_applications,
+    list_my_post_applications,
     review_application,
+    review_post_application,
     update_column_features,
 )
 from app.modules.rbac.deps import RequirePermission
@@ -167,6 +176,94 @@ async def review_column_application(
     if application.user_id == cur.id:
         raise BizError(CommonErr.FORBIDDEN, "不能审核自己提交的申请")
     return await review_application(db, application_id, info, cur.id)
+
+
+# ————— 文章投稿申请（columnMode=apply；字面路由先于动态段注册）—————
+
+
+@router.post(
+    "/post-applications", response_model=ApiResp[ColumnPostApplicationInfo]
+)
+@respond
+async def submit_post_application(
+    info: ColumnPostApplicationCreate,
+    cur: CurrentUser = RequirePermission(Permission.columns_application_create),
+    db: AsyncSession = Depends(get_session),
+) -> ColumnPostApplicationInfo:
+    return await create_post_application(
+        db,
+        column_id=info.column_id,
+        post_id=info.post_id,
+        account_id=cur.id,
+        note=info.note,
+    )
+
+
+@router.get(
+    "/post-applications/me", response_model=ApiResp[list[ColumnPostApplicationInfo]]
+)
+@respond
+async def my_post_applications(
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> list[ColumnPostApplicationInfo]:
+    return await list_my_post_applications(db, cur.id)
+
+
+@router.get(
+    "/post-applications/{application_id}",
+    response_model=ApiResp[ColumnPostApplicationInfo],
+)
+@respond
+async def get_post_application_detail(
+    application_id: uuid.UUID,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_read_session),
+) -> ColumnPostApplicationInfo:
+    app = await get_post_application(db, application_id)
+    column = await db.get(Column, app.column_id)
+    if column is None:
+        raise BizError(ColumnErr.NOT_FOUND)
+    if column.owner_id != cur.id and app.account_id != cur.id:
+        raise BizError(CommonErr.FORBIDDEN)
+    return app
+
+
+@router.get(
+    "/{column_id}/post-applications",
+    response_model=ApiResp[PageData[ColumnPostApplicationInfo]],
+)
+@respond
+async def list_column_post_applications_route(
+    column_id: uuid.UUID,
+    status: str | None = Query(default=None),
+    pag: PaginateParams = Depends(PaginateDep),
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> PageData[ColumnPostApplicationInfo]:
+    return await list_column_post_applications(
+        db,
+        reviewer_id=cur.id,
+        column_id=column_id,
+        status=status,
+        page=pag.page,
+        limit=pag.limit,
+    )
+
+
+@router.post(
+    "/post-applications/{application_id}/review",
+    response_model=ApiResp[ColumnPostApplicationInfo],
+)
+@respond
+async def review_column_post_application(
+    application_id: uuid.UUID,
+    info: ColumnPostApplicationReview,
+    cur: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_session),
+) -> ColumnPostApplicationInfo:
+    # 仅专栏主理人可审（service 内按 column.owner_id 判定），无跨专栏越权面。
+    return await review_post_application(db, application_id, info, cur.id)
 
 
 @router.post("/{column_id}/posts", response_model=ApiResp[ColumnPostInfo])
