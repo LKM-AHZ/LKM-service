@@ -112,6 +112,11 @@ async def tag_cooccurrence_rows(
     return await get("content_read").tag_cooccurrence_rows(db, tag, limit=limit)
 
 
+async def recent_tag_samples(db: AsyncSession, *, limit: int) -> list[str]:
+    """近期已发布内容的 tags JSON 原文样本（搜索联想候选源）。"""
+    return await get("content_read").recent_tag_samples(db, limit=limit)
+
+
 def premium_rows_select(days: int | None, *, limit: int) -> Any:
     """精品榜行（未执行）：互动分 + 浏览量排序。"""
     return get("content_read").premium_rows_select(days, limit=limit)

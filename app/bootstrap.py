@@ -857,6 +857,11 @@ class _ContentReadImpl:
 
         return await tag_cooccurrence_rows(db, tag, limit=limit)
 
+    async def recent_tag_samples(self, db: AsyncSession, *, limit: int) -> list[str]:
+        from app.modules.content.search_api import recent_tag_samples
+
+        return await recent_tag_samples(db, limit=limit)
+
     def premium_rows_select(self, days: int | None, *, limit: int) -> Any:
         from app.modules.content.search_api import premium_rows_select
 

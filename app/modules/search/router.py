@@ -21,6 +21,7 @@ from app.modules.search.schemas import (
     ActivePerson,
     SearchCounts,
     SearchHit,
+    SearchSuggestion,
     TagStats,
 )
 from app.modules.search.service import (
@@ -31,6 +32,7 @@ from app.modules.search.service import (
     recommendations,
     search_counts,
     search_items,
+    search_suggest,
     tag_search,
     tag_stats,
 )
@@ -38,6 +40,7 @@ from app.modules.search.wire import (
     counts_to_wire,
     hits_to_wire,
     people_to_wire,
+    suggestions_to_wire,
     tag_stats_to_wire,
     to_wire,
 )
@@ -64,6 +67,20 @@ async def search_status() -> ModuleStatus:
             "目录型与标签检索继续走 PG（已在 service 注释说明）",
         ],
     )
+
+
+@router.get("/suggest", response_model=ApiResp[list[SearchSuggestion]])
+@respond
+async def search_suggest_endpoint(
+    q: Annotated[str, Query(min_length=1, max_length=50, description="输入前缀")],
+    limit: Annotated[int, Query(ge=1, le=20)] = 8,
+    db: AsyncSession = Depends(get_read_session),
+) -> list[SearchSuggestion] | Response:
+    """搜索联想：输入前缀 → 内容标题命中 + 标签候选（缺口 7，输入去抖后触发）。"""
+    items = await search_suggest(db, q, limit=limit)
+    if settings.read_msgspec_enabled:
+        return msgspec_ok(suggestions_to_wire(items))
+    return items
 
 
 @router.get("/counts", response_model=ApiResp[SearchCounts])

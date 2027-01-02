@@ -5957,6 +5957,43 @@
         "title": "ApiResp[list[SearchHit]]",
         "type": "object"
       },
+      "ApiResp_list_SearchSuggestion__": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "integer"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SearchSuggestion"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "default": "",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ApiResp[list[SearchSuggestion]]",
+        "type": "object"
+      },
       "ApiResp_list_TaskOut__": {
         "properties": {
           "code": {
@@ -19599,6 +19636,42 @@
           "created_at"
         ],
         "title": "SearchHit",
+        "type": "object"
+      },
+      "SearchSuggestion": {
+        "description": "搜索联想项（缺口 7）：``kind`` 为 ``content``（命中内容标题）或 ``tag``（标签前缀）。\n\n``hint`` 为展示辅助：内容项是 ``content_type``，标签项是近似相关内容数。",
+        "properties": {
+          "content_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Id"
+          },
+          "hint": {
+            "default": "",
+            "title": "Hint",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "SearchSuggestion",
         "type": "object"
       },
       "SecurityPreferencesIn": {
@@ -46315,6 +46388,65 @@
           }
         },
         "summary": "Search Status",
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/api/v1/search/suggest": {
+      "get": {
+        "description": "搜索联想：输入前缀 → 内容标题命中 + 标签候选（缺口 7，输入去抖后触发）。",
+        "operationId": "search_suggest_endpoint_api_v1_search_suggest_get",
+        "parameters": [
+          {
+            "description": "输入前缀",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "输入前缀",
+              "maxLength": 50,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 8,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_list_SearchSuggestion__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Suggest Endpoint",
         "tags": [
           "search"
         ]

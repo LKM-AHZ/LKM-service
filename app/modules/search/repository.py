@@ -181,6 +181,10 @@ class SearchRepository:
             self.db, tag, limit=sample_limit
         )
 
+    async def recent_tag_samples(self, *, limit: int) -> list[str]:
+        """近期 tags JSON 原文样本（搜索联想的标签候选源）。"""
+        return await content_port.recent_tag_samples(self.db, limit=limit)
+
     # ———————— 榜单投影（缺口 5 剩余）————————
 
     async def premium_rows(self, *, days: int | None, limit: int) -> list[Any]:

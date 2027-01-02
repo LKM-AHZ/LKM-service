@@ -725,3 +725,35 @@ async def test_landing_endpoints_rest(
     assert stats["tag"] == "冒烟标签"
     assert stats["content_count"] == 1
     assert (await client.get("/api/v1/search/tag-stats", params={"tag": "#"})).status_code == 422
+
+
+async def test_search_suggest_content_and_tags(
+    db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
+):
+    """搜索联想：普通词返回内容标题 + 标签候选；# 前缀只返回标签。"""
+    uid = (await _au(auth_db, "suggester")).id
+    bid = await _make_board(db, "suggest-b")
+    await _mk_tagged_item(db, bid, "量子计算入门", ["量子计算", "入门指南"], uid=uid)
+    await _mk_tagged_item(db, bid, "量子计算进阶", ["量子计算"], uid=uid)
+
+    from app.modules.search.service import search_suggest
+
+    mixed = await search_suggest(db, "量子", limit=8)
+    kinds = {s.kind for s in mixed}
+    assert "content" in kinds and "tag" in kinds
+    texts = {s.text for s in mixed}
+    assert "量子计算入门" in texts
+    assert "量子计算" in texts  # 标签候选
+
+    tags_only = await search_suggest(db, "#量子", limit=8)
+    assert tags_only, "标签联想不应为空"
+    assert all(s.kind == "tag" for s in tags_only)
+    assert all(s.text.startswith("量子") for s in tags_only)
+
+    # 空白词 → 422
+    from app.err import BizError
+    from app.modules.search.errors import SearchErr
+
+    with pytest.raises(BizError) as e:
+        await search_suggest(db, "   ")
+    assert e.value.errcode == SearchErr.EMPTY_QUERY

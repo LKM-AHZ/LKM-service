@@ -327,6 +327,20 @@ async def tag_cooccurrence_rows(db: AsyncSession, tag: str, *, limit: int) -> li
     return [row[0] for row in rows.all()]
 
 
+async def recent_tag_samples(db: AsyncSession, *, limit: int) -> list[str]:
+    """近期已发布内容的 ``tags`` JSON 原文样本（无标签过滤，新→旧）。
+
+    搜索联想的标签候选源：search 侧对样本解析后做前缀过滤与计数，样本有界。
+    """
+    rows = await db.execute(
+        select(ContentItem.tags)
+        .where(*cast(Any, _base_published()))
+        .order_by(ContentItem.created_at.desc(), ContentItem.id.desc())
+        .limit(limit)
+    )
+    return [row[0] for row in rows.all()]
+
+
 def premium_rows_select(days: int | None, *, limit: int = 10) -> Select[ContentItem]:
     """精品榜：已发布内容按 ``点赞×2 + 评论×3 + 浏览÷10`` 全时段（可选窗口）排序。
 

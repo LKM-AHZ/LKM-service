@@ -72,3 +72,15 @@ class ActivePerson(BaseModel):
     name: str
     content_count: int
     engagement: int
+
+
+class SearchSuggestion(BaseModel):
+    """搜索联想项（缺口 7）：``kind`` 为 ``content``（命中内容标题）或 ``tag``（标签前缀）。
+
+    ``hint`` 为展示辅助：内容项是 ``content_type``，标签项是近似相关内容数。
+    """
+
+    kind: str
+    text: str
+    hint: str = ""
+    content_id: uuid.UUID | None = None

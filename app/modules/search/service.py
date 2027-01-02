@@ -36,6 +36,7 @@ from app.modules.search.schemas import (
     ActivePerson,
     SearchCounts,
     SearchHit,
+    SearchSuggestion,
     TagCount,
     TagStats,
 )
@@ -537,3 +538,58 @@ async def recommendations(
     hits = [_to_hit(r, names) for r in rows]
     hidden = await _hidden_for(db, viewer_id)
     return _filter_hidden_list(hits, hidden)
+
+
+async def search_suggest(
+    db: DbSession,
+    q: str,
+    *,
+    limit: int = 8,
+) -> list[SearchSuggestion]:
+    """搜索联想（缺口 7）：按输入前缀返回内容标题与标签候选。
+
+    - ``q`` 不带 ``#``：前一半是内容标题命中（复用 PG 检索排序），后一半是标签前缀；
+    - ``q`` 以 ``#`` 开头：只返回标签前缀候选（``#人工智能`` 与 ``人工智能`` 同口径）；
+    - 标签候选来自近期已发布内容的 tags 样本（500 条有界集合），按出现次数排序。
+
+    空白词抛 422（与主检索一致）；调用方在输入去抖后触发。
+    """
+    term = q.strip()
+    if not term:
+        raise BizError(SearchErr.EMPTY_QUERY)
+    tag_only = term.startswith("#")
+    norm = normalize_tag(term)
+    if not norm:
+        return []
+    repo = SearchRepository(db)
+    out: list[SearchSuggestion] = []
+    if not tag_only:
+        rows = await repo.list_matching(
+            term=term, content_type=None, offset=0, limit=max(1, limit // 2)
+        )
+        out.extend(
+            SearchSuggestion(
+                kind="content",
+                text=row.title,
+                hint=row.content_type,
+                content_id=row.id,
+            )
+            for row in rows
+        )
+    # 标签候选：近期样本前缀匹配，按出现次数排序；样本解析在 Python 侧（有界）。
+    lowered = norm.lower()
+    counts: dict[str, int] = {}
+    for raw in await repo.recent_tag_samples(limit=500):
+        for tag in parse_tags(raw):
+            if tag.lower().startswith(lowered):
+                counts[tag] = counts.get(tag, 0) + 1
+    ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    for tag, count in ordered[: max(1, limit - len(out))]:
+        out.append(
+            SearchSuggestion(
+                kind="tag",
+                text=tag,
+                hint=f"{count} 条相关内容",
+            )
+        )
+    return out[:limit]

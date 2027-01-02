@@ -21,6 +21,7 @@ from app.modules.search.schemas import (
     ActivePerson,
     SearchCounts,
     SearchHit,
+    SearchSuggestion,
     TagStats,
 )
 
@@ -88,6 +89,13 @@ class ActivePersonWire(msgspec.Struct):
     name: str
     content_count: int
     engagement: int
+
+
+class SearchSuggestionWire(msgspec.Struct):
+    kind: str
+    text: str
+    hint: str = ""
+    content_id: uuid.UUID | None = None
 
 
 def hit_to_wire(hit: SearchHit) -> SearchHitWire:
@@ -162,4 +170,15 @@ def people_to_wire(items: list[ActivePerson]) -> list[ActivePersonWire]:
             engagement=p.engagement,
         )
         for p in items
+    ]
+
+
+def suggestions_to_wire(
+    items: list[SearchSuggestion],
+) -> list[SearchSuggestionWire]:
+    return [
+        SearchSuggestionWire(
+            kind=s.kind, text=s.text, hint=s.hint, content_id=s.content_id
+        )
+        for s in items
     ]
