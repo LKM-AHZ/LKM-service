@@ -17,7 +17,12 @@ import uuid
 import msgspec
 
 from app.common import PageData
-from app.modules.search.schemas import SearchHit
+from app.modules.search.schemas import (
+    ActivePerson,
+    SearchCounts,
+    SearchHit,
+    TagStats,
+)
 
 
 class SearchHitWire(msgspec.Struct):
@@ -39,6 +44,12 @@ class SearchHitWire(msgspec.Struct):
     document_code: str | None
     version: int | None
     project_id: uuid.UUID | None
+    # 目录型命中的展示字段（与 Pydantic 同名同默认，两条序列化路径 JSON 等价）。
+    description: str = ""
+    tags: list[str] = []
+    progress: int | None = None
+    article_count: int | None = None
+    follower_count: int | None = None
 
 
 class SearchPageWire(msgspec.Struct):
@@ -50,31 +61,105 @@ class SearchPageWire(msgspec.Struct):
     pages: int
 
 
+class SearchCountsWire(msgspec.Struct):
+    """``SearchCounts`` 的 msgspec 镜像。"""
+
+    content: int
+    content_by_type: dict[str, int]
+    library_file: int
+    board: int
+    project: int
+    column: int
+
+
+class TagCountWire(msgspec.Struct):
+    tag: str
+    count: int
+
+
+class TagStatsWire(msgspec.Struct):
+    tag: str
+    content_count: int
+    related_tags: list[TagCountWire]
+
+
+class ActivePersonWire(msgspec.Struct):
+    account_id: uuid.UUID
+    name: str
+    content_count: int
+    engagement: int
+
+
+def hit_to_wire(hit: SearchHit) -> SearchHitWire:
+    """单个命中项 → msgspec 镜像；显式取字段，避免 ``model_dump`` 开销。"""
+    return SearchHitWire(
+        id=hit.id,
+        content_type=hit.content_type,
+        board_id=hit.board_id,
+        title=hit.title,
+        excerpt=hit.excerpt,
+        slug=hit.slug,
+        author_id=hit.author_id,
+        author_name=hit.author_name,
+        like_count=hit.like_count,
+        comment_count=hit.comment_count,
+        view_count=hit.view_count,
+        published_at=hit.published_at,
+        created_at=hit.created_at,
+        document_code=hit.document_code,
+        version=hit.version,
+        project_id=hit.project_id,
+        description=hit.description,
+        tags=hit.tags,
+        progress=hit.progress,
+        article_count=hit.article_count,
+        follower_count=hit.follower_count,
+    )
+
+
 def to_wire(page: PageData[SearchHit]) -> SearchPageWire:
-    """Pydantic 分页（已校验）→ msgspec 镜像；显式取字段，避免 ``model_dump`` 开销。"""
+    """Pydantic 分页（已校验）→ msgspec 镜像。"""
     return SearchPageWire(
-        items=[
-            SearchHitWire(
-                id=hit.id,
-                content_type=hit.content_type,
-                board_id=hit.board_id,
-                title=hit.title,
-                excerpt=hit.excerpt,
-                slug=hit.slug,
-                author_id=hit.author_id,
-                author_name=hit.author_name,
-                like_count=hit.like_count,
-                comment_count=hit.comment_count,
-                view_count=hit.view_count,
-                published_at=hit.published_at,
-                created_at=hit.created_at,
-                document_code=hit.document_code,
-                version=hit.version,
-                project_id=hit.project_id,
-            )
-            for hit in page.items
-        ],
+        items=[hit_to_wire(hit) for hit in page.items],
         total=page.total,
         page=page.page,
         pages=page.pages,
     )
+
+
+def hits_to_wire(items: list[SearchHit]) -> list[SearchHitWire]:
+    """榜单形命中列表（不分页）→ msgspec 镜像。"""
+    return [hit_to_wire(hit) for hit in items]
+
+
+def counts_to_wire(counts: SearchCounts) -> SearchCountsWire:
+    return SearchCountsWire(
+        content=counts.content,
+        content_by_type=counts.content_by_type,
+        library_file=counts.library_file,
+        board=counts.board,
+        project=counts.project,
+        column=counts.column,
+    )
+
+
+def tag_stats_to_wire(stats: TagStats) -> TagStatsWire:
+    return TagStatsWire(
+        tag=stats.tag,
+        content_count=stats.content_count,
+        related_tags=[
+            TagCountWire(tag=t.tag, count=t.count) for t in stats.related_tags
+        ],
+    )
+
+
+def people_to_wire(items: list[ActivePerson]) -> list[ActivePersonWire]:
+    return [
+        ActivePersonWire(
+            account_id=p.account_id,
+            name=p.name,
+            content_count=p.content_count,
+            engagement=p.engagement,
+        )
+        for p in items
+    ]

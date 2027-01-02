@@ -32,7 +32,13 @@ from app.modules.search.engines.base import SearchEngine
 from app.modules.search.engines.factory import get_engine
 from app.modules.search.errors import SearchErr
 from app.modules.search.repository import SearchRepository
-from app.modules.search.schemas import SearchHit
+from app.modules.search.schemas import (
+    ActivePerson,
+    SearchCounts,
+    SearchHit,
+    TagCount,
+    TagStats,
+)
 from app.ports import interaction as interaction_port
 from app.ports.snapshot import get_user_display_names as _author_map
 
@@ -344,3 +350,190 @@ async def search_items(
         await _pg_hits(db, term, page=page, limit=limit, content_type=content_type),
         hidden,
     )
+
+
+# ———————— 聚合计数 / 标签检索 / 榜单（SEARCH_BACKEND_GAPS.md 缺口 1/3/4/5 剩余）——————
+
+
+def normalize_tag(tag: str) -> str:
+    """标签规范化：去首尾空白与前导 ``#``（``#人工智能`` 与 ``人工智能`` 同一口径）。"""
+    return tag.strip().lstrip("#").strip()
+
+
+def _filter_hidden_list(
+    items: list[Any], hidden: set[uuid.UUID]
+) -> list[Any]:
+    """榜单形列表的 block/mute 过滤（与 :func:`_filter_hidden` 同口径，不分页）。"""
+    if not hidden:
+        return items
+    return [item for item in items if getattr(item, "author_id", None) not in hidden]
+
+
+async def _hidden_for(db: DbSession, viewer_id: uuid.UUID | None) -> set[uuid.UUID]:
+    if viewer_id is None:
+        return set()
+    return set(await interaction_port.get_hidden_author_ids(db, viewer_id))
+
+
+async def search_counts(
+    db: DbSession,
+    q: str,
+) -> SearchCounts:
+    """统一搜索计数（缺口 4）：一次请求返回各范围命中数，供九类切换条展示。
+
+    计数是**近似口径**：不含 block/mute 过滤（与 ``total`` 的处理一致），也不含
+    账号/聊天信息（各自是独立域，消息还会话内私有——前端沿用既有入口）。
+    """
+    term = q.strip()
+    if not term:
+        raise BizError(SearchErr.EMPTY_QUERY)
+    repo = SearchRepository(db)
+    by_type = await repo.content_type_counts(term)
+    return SearchCounts(
+        content=sum(by_type.values()),
+        content_by_type=by_type,
+        library_file=await repo.count_files_matching(term),
+        board=await repo.count_board_matching(term),
+        project=await repo.count_project_matching(term),
+        column=await repo.count_column_matching(term),
+    )
+
+
+async def tag_search(
+    db: DbSession,
+    tag: str,
+    *,
+    page: int = 1,
+    limit: int = 20,
+    content_type: str | None = None,
+    viewer_id: uuid.UUID | None = None,
+) -> PageData[SearchHit]:
+    """标签检索（缺口 3）：``tags`` JSON 数组的严格成员匹配，非子串命中。
+
+    排序按互动热度（赞×2+评×3），再发布时间倒序；``content_type`` 可叠加过滤。
+    标签检索只覆盖内容域——文件/目录型没有标签语义，不进此分支。
+    """
+    norm = normalize_tag(tag)
+    if not norm:
+        raise BizError(SearchErr.INVALID_TAG)
+    repo = SearchRepository(db)
+    total = await repo.count_by_tag(tag=norm, content_type=content_type)
+    rows = await repo.list_by_tag(
+        tag=norm,
+        content_type=content_type,
+        offset=paginate_offset(page, limit),
+        limit=limit,
+    )
+    names = await _author_map(db, [r.author_id for r in rows if r.author_id])
+    hits = [_to_hit(r, names) for r in rows]
+    hidden = await _hidden_for(db, viewer_id)
+    hits = _filter_hidden_list(hits, hidden)
+    return PageData(items=hits, total=total, page=page, pages=paginate_pages(total, limit))
+
+
+async def tag_stats(db: DbSession, tag: str) -> TagStats:
+    """标签统计（缺口 3）：严格命中内容数 + 近期样本里的高频共现标签。
+
+    共现样本取最近 500 条有界集合——全表聚合的代价不抵实时性收益。
+    """
+    norm = normalize_tag(tag)
+    if not norm:
+        raise BizError(SearchErr.INVALID_TAG)
+    repo = SearchRepository(db)
+    content_count = await repo.count_by_tag(tag=norm, content_type=None)
+    sample = await repo.tag_cooccurrence(tag=norm, sample_limit=500)
+    counts: dict[str, int] = {}
+    for raw in sample:
+        for item in parse_tags(raw):
+            if item != norm:
+                counts[item] = counts.get(item, 0) + 1
+    related = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
+    return TagStats(
+        tag=norm,
+        content_count=content_count,
+        related_tags=[TagCount(tag=t, count=c) for t, c in related],
+    )
+
+
+async def featured_columns(
+    db: DbSession,
+    *,
+    limit: int = 10,
+    viewer_id: uuid.UUID | None = None,
+) -> list[SearchHit]:
+    """优秀专栏榜（缺口 5）：关注数 → 点赞数 → 创建时间，活跃专栏一窗。"""
+    repo = SearchRepository(db)
+    rows = await repo.featured_column_rows(limit=limit)
+    names = await _author_map(db, [r.owner_id for r in rows if r.owner_id])
+    hits = [_directory_hit("column", r, names) for r in rows]
+    hidden = await _hidden_for(db, viewer_id)
+    return _filter_hidden_list(hits, hidden)
+
+
+async def premium_content(
+    db: DbSession,
+    *,
+    limit: int = 10,
+    days: int | None = None,
+    viewer_id: uuid.UUID | None = None,
+) -> list[SearchHit]:
+    """精品榜（缺口 5）：赞×2+评×3+浏览÷10，全时段（可选窗口）。
+
+    与热议榜互补：热议看窗口内的短期互动热度，精品榜叠加浏览量看长尾质量。
+    """
+    repo = SearchRepository(db)
+    rows = await repo.premium_rows(days=days, limit=limit)
+    names = await _author_map(db, [r.author_id for r in rows if r.author_id])
+    hits = [_to_hit(r, names) for r in rows]
+    hidden = await _hidden_for(db, viewer_id)
+    return _filter_hidden_list(hits, hidden)
+
+
+async def active_people(
+    db: DbSession,
+    *,
+    limit: int = 5,
+    days: int = 7,
+    viewer_id: uuid.UUID | None = None,
+) -> list[ActivePerson]:
+    """活跃人员榜（缺口 5）：窗口内已发布内容按作者聚合，互动分降序。"""
+    repo = SearchRepository(db)
+    rows = await repo.active_authors(days=days, limit=limit)
+    names = await _author_map(db, [r.author_id for r in rows if r.author_id])
+    hidden = await _hidden_for(db, viewer_id)
+    out = [
+        ActivePerson(
+            account_id=r.author_id,
+            name=names.get(r.author_id, ""),
+            content_count=int(r.content_count),
+            engagement=int(r.engagement or 0),
+        )
+        for r in rows
+        if r.author_id not in hidden
+    ]
+    return out
+
+
+async def recommendations(
+    db: DbSession,
+    *,
+    limit: int = 6,
+    viewer_id: uuid.UUID | None = None,
+) -> list[SearchHit]:
+    """兴趣推荐（缺口 5）：登录用户取关注板块内最新已发布内容。
+
+    无关注板块或匿名访问时回落到近 7 天精品榜口径——保证推荐位永远有内容，
+    不在前端拼固定兜底词。
+    """
+    repo = SearchRepository(db)
+    board_ids: list[uuid.UUID] = []
+    if viewer_id is not None:
+        board_ids = list(await interaction_port.get_followed_board_ids(db, viewer_id))
+    if board_ids:
+        rows = await repo.recommend_rows(board_ids=board_ids, limit=limit)
+    else:
+        rows = await repo.premium_rows(days=7, limit=limit)
+    names = await _author_map(db, [r.author_id for r in rows if r.author_id])
+    hits = [_to_hit(r, names) for r in rows]
+    hidden = await _hidden_for(db, viewer_id)
+    return _filter_hidden_list(hits, hidden)

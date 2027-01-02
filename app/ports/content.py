@@ -84,6 +84,49 @@ def select_published_by_ids(ids: list[uuid.UUID]) -> Any:
     return get("content_read").select_published_by_ids(ids)
 
 
+def tag_rows_select(
+    tag: str, content_type: str | None, *, offset: int, limit: int
+) -> Any:
+    """标签检索命中行（未执行）：严格 JSON 成员匹配，互动热度排序。"""
+    return get("content_read").tag_rows_select(
+        tag, content_type, offset=offset, limit=limit
+    )
+
+
+async def tag_count(
+    db: AsyncSession, tag: str, content_type: str | None = None
+) -> int:
+    """标签检索命中数（严格 JSON 成员匹配）。"""
+    return await get("content_read").tag_count(db, tag, content_type)
+
+
+async def search_type_counts(db: AsyncSession, term: str) -> dict[str, int]:
+    """统一搜索计数：各内容类型的命中数（一条 GROUP BY）。"""
+    return await get("content_read").search_type_counts(db, term)
+
+
+async def tag_cooccurrence_rows(
+    db: AsyncSession, tag: str, *, limit: int
+) -> list[str]:
+    """持有该标签内容的 tags JSON 原文样本（共现统计用，新→旧）。"""
+    return await get("content_read").tag_cooccurrence_rows(db, tag, limit=limit)
+
+
+def premium_rows_select(days: int | None, *, limit: int) -> Any:
+    """精品榜行（未执行）：互动分 + 浏览量排序。"""
+    return get("content_read").premium_rows_select(days, limit=limit)
+
+
+def recommend_rows_select(board_ids: list[uuid.UUID], *, limit: int) -> Any:
+    """兴趣推荐行（未执行）：关注板块内最新已发布内容。"""
+    return get("content_read").recommend_rows_select(board_ids, limit=limit)
+
+
+def active_authors_select(days: int, *, limit: int) -> Any:
+    """活跃人员聚合行（未执行）：``(author_id, content_count, engagement)``。"""
+    return get("content_read").active_authors_select(days, limit=limit)
+
+
 async def index_doc(db: AsyncSession, item_id: uuid.UUID) -> Any:
     """可索引则返回索引文档，否则 None。"""
     return await get("content_read").index_doc(db, item_id)

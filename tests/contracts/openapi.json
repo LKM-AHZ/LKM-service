@@ -398,6 +398,36 @@
         "title": "AchievementOut",
         "type": "object"
       },
+      "ActivePerson": {
+        "description": "活跃人员榜项：窗口内作者的发布与互动贡献。",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "content_count": {
+            "title": "Content Count",
+            "type": "integer"
+          },
+          "engagement": {
+            "title": "Engagement",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "name",
+          "content_count",
+          "engagement"
+        ],
+        "title": "ActivePerson",
+        "type": "object"
+      },
       "AdminAttemptOut": {
         "properties": {
           "attempt_id": {
@@ -2487,6 +2517,39 @@
         "title": "ApiResp[ColumnPlanData]",
         "type": "object"
       },
+      "ApiResp_ColumnPostApplicationInfo_": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "integer"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ColumnPostApplicationInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "default": "",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ApiResp[ColumnPostApplicationInfo]",
+        "type": "object"
+      },
       "ApiResp_ColumnPostInfo_": {
         "properties": {
           "code": {
@@ -3735,6 +3798,39 @@
         "title": "ApiResp[PageData[ColumnApplicationInfo]]",
         "type": "object"
       },
+      "ApiResp_PageData_ColumnPostApplicationInfo__": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "integer"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PageData_ColumnPostApplicationInfo_"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "default": "",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ApiResp[PageData[ColumnPostApplicationInfo]]",
+        "type": "object"
+      },
       "ApiResp_PageData_ContentCommentInfo__": {
         "properties": {
           "code": {
@@ -4692,6 +4788,39 @@
         "title": "ApiResp[RuleTestResult]",
         "type": "object"
       },
+      "ApiResp_SearchCounts_": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "integer"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "default": "",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ApiResp[SearchCounts]",
+        "type": "object"
+      },
       "ApiResp_SubmitResult_": {
         "properties": {
           "code": {
@@ -4756,6 +4885,39 @@
           "message"
         ],
         "title": "ApiResp[SubscriptionToggle]",
+        "type": "object"
+      },
+      "ApiResp_TagStats_": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "integer"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TagStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "default": "",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ApiResp[TagStats]",
         "type": "object"
       },
       "ApiResp_TokenOut_": {
@@ -5240,6 +5402,43 @@
         "title": "ApiResp[list[AchievementOut]]",
         "type": "object"
       },
+      "ApiResp_list_ActivePerson__": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "integer"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ActivePerson"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "default": "",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ApiResp[list[ActivePerson]]",
+        "type": "object"
+      },
       "ApiResp_list_AdmissionUserItem__": {
         "properties": {
           "code": {
@@ -5386,6 +5585,43 @@
           "message"
         ],
         "title": "ApiResp[list[ColumnApplicationInfo]]",
+        "type": "object"
+      },
+      "ApiResp_list_ColumnPostApplicationInfo__": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "integer"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ColumnPostApplicationInfo"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "default": "",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ApiResp[list[ColumnPostApplicationInfo]]",
         "type": "object"
       },
       "ApiResp_list_ExchangeItemOut__": {
@@ -5682,6 +5918,43 @@
           "message"
         ],
         "title": "ApiResp[list[ProjectUpdateOut]]",
+        "type": "object"
+      },
+      "ApiResp_list_SearchHit__": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "integer"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SearchHit"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "default": "",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ApiResp[list[SearchHit]]",
         "type": "object"
       },
       "ApiResp_list_TaskOut__": {
@@ -9368,6 +9641,150 @@
           "next_steps"
         ],
         "title": "ColumnPlanData",
+        "type": "object"
+      },
+      "ColumnPostApplicationCreate": {
+        "properties": {
+          "column_id": {
+            "format": "uuid",
+            "title": "Column Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "post_id": {
+            "format": "uuid",
+            "title": "Post Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column_id",
+          "post_id"
+        ],
+        "title": "ColumnPostApplicationCreate",
+        "type": "object"
+      },
+      "ColumnPostApplicationInfo": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "column_id": {
+            "format": "uuid",
+            "title": "Column Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "post_id": {
+            "format": "uuid",
+            "title": "Post Id",
+            "type": "string"
+          },
+          "review_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Note"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ColumnApplicationStatus",
+            "default": "pending"
+          }
+        },
+        "required": [
+          "id",
+          "column_id",
+          "post_id",
+          "account_id",
+          "created_at"
+        ],
+        "title": "ColumnPostApplicationInfo",
+        "type": "object"
+      },
+      "ColumnPostApplicationReview": {
+        "properties": {
+          "review_note": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Note"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ColumnApplicationStatus"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "ColumnPostApplicationReview",
         "type": "object"
       },
       "ColumnPostCreate": {
@@ -14980,6 +15397,37 @@
         "title": "PageData[ColumnApplicationInfo]",
         "type": "object"
       },
+      "PageData_ColumnPostApplicationInfo_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnPostApplicationInfo"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pages"
+        ],
+        "title": "PageData[ColumnPostApplicationInfo]",
+        "type": "object"
+      },
       "PageData_ContentCommentInfo_": {
         "properties": {
           "items": {
@@ -15545,6 +15993,28 @@
             "title": "Collection Ids",
             "type": "array"
           },
+          "column_apply_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Apply Id"
+          },
+          "column_apply_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Apply Note"
+          },
           "column_id": {
             "anyOf": [
               {
@@ -15555,6 +16025,17 @@
               }
             ],
             "title": "Column Id"
+          },
+          "column_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Mode"
           },
           "content": {
             "anyOf": [
@@ -15790,6 +16271,28 @@
             ],
             "title": "Collection Ids"
           },
+          "column_apply_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Apply Id"
+          },
+          "column_apply_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Apply Note"
+          },
           "column_id": {
             "anyOf": [
               {
@@ -15800,6 +16303,17 @@
               }
             ],
             "title": "Column Id"
+          },
+          "column_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Mode"
           },
           "content": {
             "anyOf": [
@@ -18861,9 +19375,62 @@
         "title": "ScrobblesIn",
         "type": "object"
       },
+      "SearchCounts": {
+        "description": "统一搜索计数（缺口 4）：九类切换条的各类命中数，一次请求拿全。\n\n``content`` 为全部已发布内容命中数；``content_by_type`` 按内容类型拆分\n（discussion/article/column_post/blog_post/qa）。账号与聊天信息暂不在服务端\n计数面：账号检索与消息检索是独立域（且消息是会话内私有数据），前端沿用\n各自入口，服务端不聚合。",
+        "properties": {
+          "board": {
+            "title": "Board",
+            "type": "integer"
+          },
+          "column": {
+            "title": "Column",
+            "type": "integer"
+          },
+          "content": {
+            "title": "Content",
+            "type": "integer"
+          },
+          "content_by_type": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Content By Type",
+            "type": "object"
+          },
+          "library_file": {
+            "title": "Library File",
+            "type": "integer"
+          },
+          "project": {
+            "title": "Project",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content",
+          "library_file",
+          "board",
+          "project",
+          "column"
+        ],
+        "title": "SearchCounts",
+        "type": "object"
+      },
       "SearchHit": {
         "description": "统一内容检索命中项（字段与内容列表项对齐，便于前端复用卡片渲染）。",
         "properties": {
+          "article_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Article Count"
+          },
           "author_id": {
             "anyOf": [
               {
@@ -18906,6 +19473,11 @@
             "title": "Created At",
             "type": "string"
           },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
           "document_code": {
             "anyOf": [
               {
@@ -18922,6 +19494,17 @@
             "title": "Excerpt",
             "type": "string"
           },
+          "follower_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follower Count"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -18930,6 +19513,17 @@
           "like_count": {
             "title": "Like Count",
             "type": "integer"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
           },
           "project_id": {
             "anyOf": [
@@ -18965,6 +19559,14 @@
               }
             ],
             "title": "Slug"
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "title": {
             "title": "Title",
@@ -20460,6 +21062,25 @@
         "title": "SurveyPayload",
         "type": "object"
       },
+      "TagCount": {
+        "description": "共现标签计数项。",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "count"
+        ],
+        "title": "TagCount",
+        "type": "object"
+      },
       "TagCreate": {
         "properties": {
           "description": {
@@ -20718,6 +21339,33 @@
           "slug"
         ],
         "title": "TagRecordOut",
+        "type": "object"
+      },
+      "TagStats": {
+        "description": "标签统计（缺口 3）：严格命中内容数 + 高频共现标签。",
+        "properties": {
+          "content_count": {
+            "title": "Content Count",
+            "type": "integer"
+          },
+          "related_tags": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TagCount"
+            },
+            "title": "Related Tags",
+            "type": "array"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "content_count"
+        ],
+        "title": "TagStats",
         "type": "object"
       },
       "TagUpdate": {
@@ -33143,6 +33791,242 @@
         ]
       }
     },
+    "/api/v1/content/columns/post-applications": {
+      "post": {
+        "operationId": "submit_post_application_api_v1_content_columns_post_applications_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColumnPostApplicationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_ColumnPostApplicationInfo_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Post Application",
+        "tags": [
+          "columns"
+        ]
+      }
+    },
+    "/api/v1/content/columns/post-applications/me": {
+      "get": {
+        "operationId": "my_post_applications_api_v1_content_columns_post_applications_me_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_list_ColumnPostApplicationInfo__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "My Post Applications",
+        "tags": [
+          "columns"
+        ]
+      }
+    },
+    "/api/v1/content/columns/post-applications/{application_id}": {
+      "get": {
+        "operationId": "get_post_application_detail_api_v1_content_columns_post_applications__application_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_ColumnPostApplicationInfo_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Post Application Detail",
+        "tags": [
+          "columns"
+        ]
+      }
+    },
+    "/api/v1/content/columns/post-applications/{application_id}/review": {
+      "post": {
+        "operationId": "review_column_post_application_api_v1_content_columns_post_applications__application_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColumnPostApplicationReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_ColumnPostApplicationInfo_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Column Post Application",
+        "tags": [
+          "columns"
+        ]
+      }
+    },
     "/api/v1/content/columns/status": {
       "get": {
         "operationId": "columns_status_api_v1_content_columns_status_get",
@@ -33271,6 +34155,81 @@
           }
         },
         "summary": "Patch Column Features",
+        "tags": [
+          "columns"
+        ]
+      }
+    },
+    "/api/v1/content/columns/{column_id}/post-applications": {
+      "get": {
+        "operationId": "list_column_post_applications_route_api_v1_content_columns__column_id__post_applications_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "column_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Column Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_PageData_ColumnPostApplicationInfo__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Column Post Applications Route",
         "tags": [
           "columns"
         ]
@@ -44889,20 +45848,45 @@
     },
     "/api/v1/search": {
       "get": {
-        "description": "检索端点（B6c 扩面）。\n\n``response_model`` 仅用于 OpenAPI 文档：开启 ``read_msgspec_enabled`` 时返回已用 msgspec\n预编码的 ``Response``（FastAPI 对 Response 实例直接透传），关闭时返回 Pydantic 走既有\n路径。两条路径 JSON 等价由 ``tests/test_read_msgspec.py`` 的参数化用例守。",
+        "description": "检索端点（B6c 扩面；缺口 3 增标签分支）。\n\n``q`` 与 ``tag`` 二选一：``tag`` 给出时走严格标签成员匹配（``q`` 忽略）；\n两者都缺或纯空白抛 422。``response_model`` 仅用于 OpenAPI 文档：开启\n``read_msgspec_enabled`` 时返回已用 msgspec 预编码的 ``Response``（FastAPI 对\nResponse 实例直接透传），关闭时返回 Pydantic 走既有路径。两条路径 JSON 等价由\n``tests/test_read_msgspec.py`` 的参数化用例守。",
         "operationId": "search_api_v1_search_get",
         "parameters": [
           {
-            "description": "检索词",
+            "description": "检索词（与 tag 二选一）",
             "in": "query",
             "name": "q",
-            "required": true,
+            "required": false,
             "schema": {
-              "description": "检索词",
-              "maxLength": 200,
-              "minLength": 1,
-              "title": "Q",
-              "type": "string"
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "检索词（与 tag 二选一）",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "标签名（q 与 tag 二选一，tag 优先）",
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "标签名（q 与 tag 二选一，tag 优先）",
+              "title": "Tag"
             }
           },
           {
@@ -44990,6 +45974,331 @@
         ]
       }
     },
+    "/api/v1/search/active-people": {
+      "get": {
+        "description": "活跃人员榜：窗口内作者发布与互动贡献聚合（缺口 5，服务端口径）。",
+        "operationId": "search_active_people_api_v1_search_active_people_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_list_ActivePerson__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Active People",
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/api/v1/search/counts": {
+      "get": {
+        "description": "各范围命中数（九类切换条 counts）：content 按类型拆分 + 文件/板块/项目/专栏。",
+        "operationId": "search_counts_endpoint_api_v1_search_counts_get",
+        "parameters": [
+          {
+            "description": "检索词",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "检索词",
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_SearchCounts_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Counts Endpoint",
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/api/v1/search/featured-columns": {
+      "get": {
+        "description": "优秀专栏榜：关注数 → 点赞数 → 创建时间（缺口 5，服务端口径）。",
+        "operationId": "search_featured_columns_api_v1_search_featured_columns_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_list_SearchHit__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Featured Columns",
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/api/v1/search/premium": {
+      "get": {
+        "description": "精品榜：赞×2+评×3+浏览÷10，全时段或近 ``days`` 天（缺口 5，服务端口径）。",
+        "operationId": "search_premium_api_v1_search_premium_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 365,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Days"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_list_SearchHit__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Premium",
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/api/v1/search/recommendations": {
+      "get": {
+        "description": "兴趣推荐：关注板块内最新已发布内容；无关注/匿名回落近 7 天精品榜（缺口 5）。",
+        "operationId": "search_recommendations_api_v1_search_recommendations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 6,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_list_SearchHit__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Recommendations",
+        "tags": [
+          "search"
+        ]
+      }
+    },
     "/api/v1/search/status": {
       "get": {
         "operationId": "search_status_api_v1_search_status_get",
@@ -45006,6 +46315,53 @@
           }
         },
         "summary": "Search Status",
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/api/v1/search/tag-stats": {
+      "get": {
+        "description": "标签统计：严格命中内容数 + 近期高频共现标签（缺口 3）。",
+        "operationId": "search_tag_stats_api_v1_search_tag_stats_get",
+        "parameters": [
+          {
+            "description": "标签名",
+            "in": "query",
+            "name": "tag",
+            "required": true,
+            "schema": {
+              "description": "标签名",
+              "maxLength": 50,
+              "minLength": 1,
+              "title": "Tag",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResp_TagStats_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Tag Stats",
         "tags": [
           "search"
         ]

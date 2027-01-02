@@ -416,3 +416,312 @@ async def test_hot_topics_ranking_and_window(
     ids = [i.id for i in items]
     assert ids[:2] == [top.id, mid.id]  # 5*2+1=11 > 2*2+2=6
     assert old.id not in ids
+
+
+# ———————— 聚合计数 / 标签检索 / 榜单（SEARCH_BACKEND_GAPS.md 缺口 1/3/4/5 剩余）————————
+
+
+async def _mk_tagged_item(
+    db: AsyncSession,
+    board_id: int,
+    title: str,
+    tags: list[str],
+    *,
+    uid: int | None = None,
+    content_type: str = "discussion",
+    slug: str | None = None,
+) -> Any:
+    return await create_item(
+        db,
+        uid,
+        ContentItemCreate(
+            board_id=board_id,
+            title=title,
+            content="正文",
+            content_type=content_type,
+            tags=tags,
+            slug=slug,
+        ),
+    )
+
+
+async def test_tag_search_strict_membership(
+    db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
+):
+    """标签检索是 JSON 数组严格成员匹配：正文/标题含关键词但无标签不算命中。"""
+    uid = (await _au(auth_db, "tag_searcher")).id
+    bid = await _make_board(db, "tag-b")
+    tagged = await _mk_tagged_item(db, bid, "标题含人工智能", ["人工智能"], uid=uid)
+    untagged = await _mk_tagged_item(db, bid, "人工智能正文没标签", [], uid=uid)
+    await _mk_tagged_item(db, bid, "别的标签内容", ["机器学习"], uid=uid)
+
+    from app.modules.search.service import tag_search
+
+    page = await tag_search(db, "#人工智能")  # 前导 # 规范化掉
+    ids = [h.id for h in page.items]
+    assert tagged.id in ids
+    assert untagged.id not in ids
+
+    # content_type 可叠加过滤；不匹配的类型计数为 0
+    page2 = await tag_search(db, "人工智能", content_type="article")
+    assert page2.total == 0
+
+    # 纯 "#"/空白标签 → 422
+    from app.err import BizError
+    from app.modules.search.errors import SearchErr
+
+    with pytest.raises(BizError) as e:
+        await tag_search(db, "##")
+    assert e.value.errcode == SearchErr.INVALID_TAG
+
+
+async def test_tag_stats_cooccurrence(
+    db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
+):
+    """标签统计：严格命中内容数 + 近期样本共现标签计数。"""
+    uid = (await _au(auth_db, "tag_stat")).id
+    bid = await _make_board(db, "tag-stat-b")
+    await _mk_tagged_item(db, bid, "共现一", ["人工智能", "机器学习"], uid=uid)
+    await _mk_tagged_item(db, bid, "共现二", ["人工智能", "机器学习"], uid=uid)
+    await _mk_tagged_item(db, bid, "仅人工智能", ["人工智能"], uid=uid)
+
+    from app.modules.search.service import tag_stats
+
+    stats = await tag_stats(db, "人工智能")
+    assert stats.tag == "人工智能"
+    assert stats.content_count == 3
+    related = {t.tag: t.count for t in stats.related_tags}
+    assert related["机器学习"] == 2
+    assert "人工智能" not in related  # 自身不进共现榜
+
+
+async def test_search_counts_scopes(
+    db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
+):
+    """统一计数：content 按类型拆分 + 文件/板块/项目/专栏一次拿全。"""
+    uid = (await _au(auth_db, "counter")).id
+    await create_board_ex(
+        db, BoardCreate(slug="count-b", title="量子计算板块", description=""), None
+    )
+    await _mk_project(db, uid, "量子计算项目")
+    await _mk_column(db, uid, "量子计算专栏")
+    b2 = await _make_board(db, "count-b2")
+    await _mk_tagged_item(db, b2, "量子计算讨论一", [], uid=uid)
+    await _mk_tagged_item(db, b2, "量子计算讨论二", [], uid=uid)
+    await _mk_tagged_item(
+        db, b2, "量子计算文章", [], uid=uid, content_type="article", slug="quantum-article"
+    )
+
+    from app.modules.search.service import search_counts
+
+    counts = await search_counts(db, "量子计算")
+    assert counts.content == 3
+    assert counts.content_by_type == {"discussion": 2, "article": 1}
+    assert counts.board == 1
+    assert counts.project == 1
+    assert counts.column == 1
+    assert counts.library_file == 0
+
+
+async def test_search_counts_rest(
+    db: AsyncSession,
+    auth_db: AsyncSession,
+    auth_seam_realm: None,
+    client: AsyncClient,
+):
+    """REST 形状：/search/counts 与 /search?tag=。"""
+    uid = (await _au(auth_db, "counter_rest")).id
+    bid = await _make_board(db, "count-rest")
+    await _mk_tagged_item(db, bid, "计数目标讨论", ["量子"], uid=uid)
+
+    r = await client.get("/api/v1/search/counts", params={"q": "计数目标"})
+    assert r.status_code == 200
+    data = r.json()["data"]
+    assert data["content"] == 1
+    assert data["content_by_type"] == {"discussion": 1}
+    assert data["board"] == 0  # 板块标题不命中
+
+    assert (await client.get("/api/v1/search/counts")).status_code == 422
+
+    r2 = await client.get("/api/v1/search", params={"tag": "#量子"})
+    assert r2.status_code == 200
+    assert [i["title"] for i in r2.json()["data"]["items"]] == ["计数目标讨论"]
+    # 两种路径都缺 → 422
+    assert (await client.get("/api/v1/search")).status_code == 422
+
+
+async def test_featured_columns_ranking(
+    db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
+):
+    """优秀专栏榜：关注数降序，归档专栏排除。"""
+    uid = (await _au(auth_db, "col_rank")).id
+    from app.modules.columns.column_models import ColumnStatus
+    from app.modules.columns.models import Column
+    from app.modules.search.service import featured_columns
+
+    hot = await _mk_column(db, uid, "热门专栏")
+    cold = await _mk_column(db, uid, "冷门专栏")
+    archived = Column(
+        owner_id=uid,
+        title="归档专栏",
+        description="",
+        status=ColumnStatus.ARCHIVED,
+        follower_count=999,
+    )
+    db.add(archived)
+    await db.flush()
+
+    hot_row = await db.get(Column, hot.id)
+    cold_row = await db.get(Column, cold.id)
+    assert hot_row is not None and cold_row is not None
+    hot_row.follower_count = 100
+    cold_row.follower_count = 5
+    await db.flush()
+
+    items = await featured_columns(db, limit=10)
+    ids = [i.id for i in items]
+    assert ids[0] == hot.id
+    assert cold.id in ids
+    assert archived.id not in ids
+
+
+async def test_premium_ranking_and_window(
+    db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
+):
+    """精品榜：赞×2+评×3+浏览÷10，浏览量参与长尾质量；窗口可选。"""
+    import datetime
+
+    uid = (await _au(auth_db, "premium")).id
+    bid = await _make_board(db, "premium-b")
+    top = await _mk_tagged_item(db, bid, "精品第一名", [], uid=uid)
+    mid = await _mk_tagged_item(db, bid, "精品第二名", [], uid=uid)
+    stale = await _mk_tagged_item(db, bid, "过期精品", [], uid=uid)
+
+    from app.modules.content.models import ContentItem
+    from app.modules.search.service import premium_content
+
+    for item_id, likes, views in [(top.id, 0, 1000), (mid.id, 3, 0), (stale.id, 5, 0)]:
+        row = await db.get(ContentItem, item_id)
+        assert row is not None
+        row.like_count = likes
+        row.view_count = views
+    old = await db.get(ContentItem, stale.id)
+    assert old is not None
+    old.published_at = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=30)
+    await db.flush()
+
+    all_time = await premium_content(db, days=None)
+    assert [i.id for i in all_time][:3] == [top.id, stale.id, mid.id]  # 100 > 10 > 6
+
+    recent = await premium_content(db, days=7)
+    ids = [i.id for i in recent]
+    assert top.id in ids and mid.id in ids
+    assert stale.id not in ids
+
+
+async def test_active_people_ranking_and_block(
+    db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
+):
+    """活跃人员榜：窗口内发布与互动聚合；被 block 作者对观察者隐藏。"""
+    uid_a = (await _au(auth_db, "active_a")).id
+    uid_b = (await _au(auth_db, "active_b")).id
+    viewer = await _au(auth_db, "active_viewer")
+    bid = await _make_board(db, "active-b")
+
+    await _mk_tagged_item(db, bid, "甲的一", [], uid=uid_a)
+    await _mk_tagged_item(db, bid, "甲的二", [], uid=uid_a)
+    await _mk_tagged_item(db, bid, "乙的一", [], uid=uid_b)
+
+    # 甲的第二篇加 3 赞：engagement = 3*2 = 6，乙 = 1*2 = 2
+    from sqlalchemy import select as sa_select
+
+    from app.modules.content.models import ContentItem
+    from app.modules.interaction.service import block_user
+    from app.modules.search.service import active_people
+
+    rows = (
+        (
+            await db.execute(
+                sa_select(ContentItem).where(ContentItem.title == "甲的二")
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for row in rows:
+        row.like_count = 3
+    await db.flush()
+
+    people = await active_people(db, days=7)
+    by_id = {p.account_id: p for p in people}
+    assert by_id[uid_a].content_count == 2
+    assert by_id[uid_a].engagement == 6
+    assert by_id[uid_b].content_count == 1
+    assert people[0].account_id == uid_a  # 6 > 2
+    assert all(p.name for p in people)  # 展示名内联
+
+    # 观察者 block 甲后，甲从其视角的榜上消失
+    await block_user(db, viewer.id, uid_a)
+    filtered = await active_people(db, days=7, viewer_id=viewer.id)
+    assert uid_a not in {p.account_id for p in filtered}
+
+
+async def test_recommendations_board_interest_and_fallback(
+    db: AsyncSession, auth_db: AsyncSession, auth_seam_realm: None
+):
+    """兴趣推荐：关注板块内最新内容；无关注/匿名回落近 7 天精品口径。"""
+    from app.modules.interaction.service import follow_board
+    from app.modules.search.service import recommendations
+
+    viewer = await _au(auth_db, "rec_viewer")
+    uid = (await _au(auth_db, "rec_author")).id
+    board_a = await _make_board(db, "rec-a")
+    board_b = await _make_board(db, "rec-b")
+    in_a = await _mk_tagged_item(db, board_a, "关注板块内容", [], uid=uid)
+    in_b = await _mk_tagged_item(db, board_b, "未关注板块内容", [], uid=uid)
+
+    await follow_board(db, viewer.id, board_a)
+    items = await recommendations(db, viewer_id=viewer.id)
+    ids = [i.id for i in items]
+    assert in_a.id in ids
+    assert in_b.id not in ids
+
+    # 匿名回落：不因无关注而空窗
+    anon = await recommendations(db)
+    assert {i.id for i in anon} >= {in_a.id, in_b.id}
+
+
+async def test_landing_endpoints_rest(
+    db: AsyncSession,
+    auth_db: AsyncSession,
+    auth_seam_realm: None,
+    client: AsyncClient,
+):
+    """榜单端点 REST 形状冒烟：featured-columns / premium / active-people / recommendations / tag-stats。"""
+    uid = (await _au(auth_db, "landing")).id
+    bid = await _make_board(db, "landing-b")
+    await _mk_tagged_item(db, bid, "榜单冒烟内容", ["冒烟标签"], uid=uid)
+    await _mk_column(db, uid, "榜单冒烟专栏")
+
+    for path in [
+        "/api/v1/search/featured-columns",
+        "/api/v1/search/premium",
+        "/api/v1/search/recommendations",
+    ]:
+        r = await client.get(path)
+        assert r.status_code == 200
+        items = r.json()["data"]
+        assert isinstance(items, list) and len(items) >= 1
+        assert {"id", "content_type", "title"} <= set(items[0])
+
+    r = await client.get("/api/v1/search/active-people", params={"days": 7})
+    assert r.status_code == 200
+    people = r.json()["data"]
+    assert isinstance(people, list)
+
+    r = await client.get("/api/v1/search/tag-stats", params={"tag": "冒烟标签"})
+    assert r.status_code == 200
+    stats = r.json()["data"]
+    assert stats["tag"] == "冒烟标签"
+    assert stats["content_count"] == 1
+    assert (await client.get("/api/v1/search/tag-stats", params={"tag": "#"})).status_code == 422

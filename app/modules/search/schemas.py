@@ -31,3 +31,44 @@ class SearchHit(BaseModel):
     progress: int | None = None
     article_count: int | None = None
     follower_count: int | None = None
+
+
+class SearchCounts(BaseModel):
+    """统一搜索计数（缺口 4）：九类切换条的各类命中数，一次请求拿全。
+
+    ``content`` 为全部已发布内容命中数；``content_by_type`` 按内容类型拆分
+    （discussion/article/column_post/blog_post/qa）。账号与聊天信息暂不在服务端
+    计数面：账号检索与消息检索是独立域（且消息是会话内私有数据），前端沿用
+    各自入口，服务端不聚合。
+    """
+
+    content: int
+    content_by_type: dict[str, int] = {}
+    library_file: int
+    board: int
+    project: int
+    column: int
+
+
+class TagCount(BaseModel):
+    """共现标签计数项。"""
+
+    tag: str
+    count: int
+
+
+class TagStats(BaseModel):
+    """标签统计（缺口 3）：严格命中内容数 + 高频共现标签。"""
+
+    tag: str
+    content_count: int
+    related_tags: list[TagCount] = []
+
+
+class ActivePerson(BaseModel):
+    """活跃人员榜项：窗口内作者的发布与互动贡献。"""
+
+    account_id: uuid.UUID
+    name: str
+    content_count: int
+    engagement: int

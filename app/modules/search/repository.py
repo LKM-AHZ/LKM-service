@@ -134,3 +134,69 @@ class SearchRepository:
             term, content_type, offset=offset, limit=limit
         )
         return list((await self.db.execute(stmt)).scalars().all())
+
+    # ———————— 聚合计数（缺口 4：九类切换条 counts）————————
+
+    async def content_type_counts(self, term: str) -> dict[str, int]:
+        """各内容类型命中数（content 域一条 GROUP BY）。"""
+        return await content_port.search_type_counts(self.db, term)
+
+    async def count_files_matching(self, term: str) -> int:
+        """公开文件命中数（复用 files 检索投影做子查询计数）。"""
+        subq = files_port.search_select(term).subquery()
+        return int(
+            await self.db.scalar(select(func.count()).select_from(subq)) or 0
+        )
+
+    async def count_board_matching(self, term: str) -> int:
+        return await content_port.board_search_count(self.db, term)
+
+    async def count_project_matching(self, term: str) -> int:
+        return await projects_port.search_count(self.db, term)
+
+    async def count_column_matching(self, term: str) -> int:
+        return await columns_port.search_count(self.db, term)
+
+    # ———————— 标签检索与统计（缺口 3）————————
+
+    async def list_by_tag(
+        self,
+        *,
+        tag: str,
+        content_type: str | None,
+        offset: int,
+        limit: int,
+    ) -> list[Any]:
+        stmt = content_port.tag_rows_select(
+            tag, content_type, offset=offset, limit=limit
+        )
+        return list((await self.db.execute(stmt)).scalars().all())
+
+    async def count_by_tag(self, *, tag: str, content_type: str | None) -> int:
+        return await content_port.tag_count(self.db, tag, content_type)
+
+    async def tag_cooccurrence(self, *, tag: str, sample_limit: int) -> list[str]:
+        """持有该标签内容的 tags JSON 原文样本（共现统计的输入）。"""
+        return await content_port.tag_cooccurrence_rows(
+            self.db, tag, limit=sample_limit
+        )
+
+    # ———————— 榜单投影（缺口 5 剩余）————————
+
+    async def premium_rows(self, *, days: int | None, limit: int) -> list[Any]:
+        stmt = content_port.premium_rows_select(days, limit=limit)
+        return list((await self.db.execute(stmt)).scalars().all())
+
+    async def recommend_rows(
+        self, *, board_ids: list[uuid.UUID], limit: int
+    ) -> list[Any]:
+        stmt = content_port.recommend_rows_select(board_ids, limit=limit)
+        return list((await self.db.execute(stmt)).scalars().all())
+
+    async def active_authors(self, *, days: int, limit: int) -> list[Any]:
+        stmt = content_port.active_authors_select(days, limit=limit)
+        return list((await self.db.execute(stmt)).all())
+
+    async def featured_column_rows(self, *, limit: int) -> list[Any]:
+        stmt = columns_port.featured_rows(limit=limit)
+        return list((await self.db.execute(stmt)).scalars().all())

@@ -87,3 +87,21 @@ def select_rows_by_ids(ids: list[uuid.UUID]) -> Select:
     return select(Column).where(
         Column.id.in_(ids), Column.status == ColumnStatus.ACTIVE
     )
+
+
+def featured_rows(*, limit: int = 10) -> Select:
+    """优秀专栏榜：活跃专栏按 关注数 → 点赞数 → 创建时间 排序的一窗。
+
+    统一 ``/search/featured-columns`` 的唯一事实源——客户端不再对专栏列表做本地排序。
+    """
+    return (
+        select(Column)
+        .where(Column.status == ColumnStatus.ACTIVE)
+        .order_by(
+            Column.follower_count.desc(),
+            Column.like_count.desc(),
+            Column.created_at.desc(),
+            Column.id.desc(),
+        )
+        .limit(limit)
+    )

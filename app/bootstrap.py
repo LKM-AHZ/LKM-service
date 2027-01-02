@@ -831,6 +831,47 @@ class _ContentReadImpl:
 
         return select_published_by_ids(ids)
 
+    def tag_rows_select(
+        self, tag: str, content_type: str | None, *, offset: int, limit: int
+    ) -> Any:
+        from app.modules.content.search_api import tag_rows_select
+
+        return tag_rows_select(tag, content_type, offset=offset, limit=limit)
+
+    async def tag_count(
+        self, db: AsyncSession, tag: str, content_type: str | None = None
+    ) -> int:
+        from app.modules.content.search_api import tag_count
+
+        return await tag_count(db, tag, content_type)
+
+    async def search_type_counts(self, db: AsyncSession, term: str) -> dict[str, int]:
+        from app.modules.content.search_api import search_type_counts
+
+        return await search_type_counts(db, term)
+
+    async def tag_cooccurrence_rows(
+        self, db: AsyncSession, tag: str, *, limit: int
+    ) -> list[str]:
+        from app.modules.content.search_api import tag_cooccurrence_rows
+
+        return await tag_cooccurrence_rows(db, tag, limit=limit)
+
+    def premium_rows_select(self, days: int | None, *, limit: int) -> Any:
+        from app.modules.content.search_api import premium_rows_select
+
+        return premium_rows_select(days, limit=limit)
+
+    def recommend_rows_select(self, board_ids: list[uuid.UUID], *, limit: int) -> Any:
+        from app.modules.content.search_api import recommend_rows_select
+
+        return recommend_rows_select(board_ids, limit=limit)
+
+    def active_authors_select(self, days: int, *, limit: int) -> Any:
+        from app.modules.content.search_api import active_authors_select
+
+        return active_authors_select(days, limit=limit)
+
     async def index_doc(self, db: AsyncSession, item_id: uuid.UUID) -> Any:
         from app.modules.content.search_api import index_doc
 
@@ -1101,6 +1142,11 @@ class _ColumnsApiImpl:
         from app.modules.columns.search_api import select_rows_by_ids
 
         return select_rows_by_ids(ids)
+
+    def featured_rows(self, *, limit: int) -> Any:
+        from app.modules.columns.search_api import featured_rows
+
+        return featured_rows(limit=limit)
 
     async def pending_column_applications(self, db: AsyncSession) -> tuple[int, Any]:
         from app.modules.columns.read_api import pending_column_applications

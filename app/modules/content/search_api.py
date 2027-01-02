@@ -11,6 +11,7 @@ import uuid
 from typing import Any, cast
 
 from sqlalchemy import case, func, literal, or_, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 
@@ -240,4 +241,162 @@ def select_board_rows_by_ids(ids: list[uuid.UUID]) -> Select:
     """按 id 批量取公开活跃板块（权威回查口径同源）。"""
     return select(Board).where(
         Board.id.in_(ids), Board.status == "active", Board.is_public.is_(True)
+    )
+
+
+# ———————— 标签检索 / 聚合计数 / 榜单投影（统一 /search 的标签分支与 landing 端点）——————
+
+
+def _tag_contains(tag: str) -> Any:
+    """严格标签成员匹配：``tags`` 列存 JSON 数组文本，cast jsonb 后做 ``@>`` 包含。
+
+    与普通 ``q`` 检索的 ILIKE 子串命中不同——标签检索只匹配「恰好持有该标签」的内容，
+    标签名出现在正文里不算命中。
+    """
+    return ContentItem.tags.cast(JSONB).contains(literal([tag], type_=JSONB))
+
+
+def _base_published() -> list[Any]:
+    return [
+        ContentItem.status == ContentStatus.PUBLISHED,
+        ContentItem.deleted_at.is_(None),
+    ]
+
+
+def _tag_conditions(tag: str, content_type: str | None) -> list[Any]:
+    conditions = [*_base_published(), _tag_contains(tag)]
+    if content_type:
+        conditions.append(ContentItem.content_type == content_type)
+    return conditions
+
+
+def tag_rows_select(
+    tag: str,
+    content_type: str | None,
+    *,
+    offset: int = 0,
+    limit: int = 20,
+) -> Select[ContentItem]:
+    """标签检索命中行：互动热度排序，再按发布时间倒序分页（无检索词可参与 ts_rank）。"""
+    activity = func.coalesce(ContentItem.published_at, ContentItem.created_at)
+    score = ContentItem.like_count * 2 + ContentItem.comment_count * 3
+    return (
+        select(ContentItem)
+        .where(*cast(Any, _tag_conditions(tag, content_type)))
+        .order_by(score.desc(), activity.desc(), ContentItem.id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+
+
+async def tag_count(
+    db: AsyncSession, tag: str, content_type: str | None = None
+) -> int:
+    return int(
+        await db.scalar(
+            select(func.count())
+            .select_from(ContentItem)
+            .where(*cast(Any, _tag_conditions(tag, content_type)))
+        )
+        or 0
+    )
+
+
+async def search_type_counts(db: AsyncSession, term: str) -> dict[str, int]:
+    """统一 ``/search/counts``：一条 GROUP BY 查询给出各内容类型的命中数。"""
+    _, conditions = _match(term, None)
+    rows = await db.execute(
+        select(ContentItem.content_type, func.count())
+        .where(*cast(Any, conditions), ContentItem.deleted_at.is_(None))
+        .group_by(ContentItem.content_type)
+    )
+    return {ctype: int(count) for ctype, count in rows.all()}
+
+
+async def tag_cooccurrence_rows(db: AsyncSession, tag: str, *, limit: int) -> list[str]:
+    """持有该标签的已发布内容的 ``tags`` JSON 原文（近 ``limit`` 条，新→旧）。
+
+    共现统计在 search 侧对这批 JSON 文本解析计数——样本有界，避免全表聚合。
+    """
+    rows = await db.execute(
+        select(ContentItem.tags)
+        .where(*cast(Any, _tag_conditions(tag, None)))
+        .order_by(ContentItem.created_at.desc(), ContentItem.id.desc())
+        .limit(limit)
+    )
+    return [row[0] for row in rows.all()]
+
+
+def premium_rows_select(days: int | None, *, limit: int = 10) -> Select[ContentItem]:
+    """精品榜：已发布内容按 ``点赞×2 + 评论×3 + 浏览÷10`` 全时段（可选窗口）排序。
+
+    与热议榜的差别：热议看时间窗内的互动热度（短期话题），精品榜叠加浏览量看
+    长尾质量；``days=None`` 即全时段。
+    """
+    activity = func.coalesce(ContentItem.published_at, ContentItem.created_at)
+    score = (
+        ContentItem.like_count * 2
+        + ContentItem.comment_count * 3
+        + ContentItem.view_count / 10
+    )
+    conditions = _base_published()
+    if days is not None:
+        conditions.append(
+            activity
+            >= datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=days)
+        )
+    return (
+        select(ContentItem)
+        .where(*cast(Any, conditions))
+        .order_by(score.desc(), activity.desc(), ContentItem.id.desc())
+        .limit(limit)
+    )
+
+
+def recommend_rows_select(
+    board_ids: list[uuid.UUID], *, limit: int = 6
+) -> Select[ContentItem]:
+    """兴趣推荐：关注板块内的已发布内容，按发布时间倒序一窗。"""
+    activity = func.coalesce(ContentItem.published_at, ContentItem.created_at)
+    return (
+        select(ContentItem)
+        .where(
+            *cast(
+                Any,
+                [*_base_published(), ContentItem.board_id.in_(board_ids)],
+            )
+        )
+        .order_by(activity.desc(), ContentItem.id.desc())
+        .limit(limit)
+    )
+
+
+def active_authors_select(days: int, *, limit: int) -> Select:
+    """活跃人员：窗口内已发布内容按作者聚合，互动分（赞×2+评×3）降序。
+
+    返回行形状：``(author_id, content_count, engagement)``。
+    """
+    activity = func.coalesce(ContentItem.published_at, ContentItem.created_at)
+    engagement = func.sum(ContentItem.like_count * 2 + ContentItem.comment_count * 3)
+    return (
+        select(
+            ContentItem.author_id.label("author_id"),
+            func.count().label("content_count"),
+            engagement.label("engagement"),
+        )
+        .where(
+            *cast(
+                Any,
+                [
+                    *_base_published(),
+                    ContentItem.author_id.is_not(None),
+                    activity
+                    >= datetime.datetime.now(datetime.UTC)
+                    - datetime.timedelta(days=days),
+                ],
+            )
+        )
+        .group_by(ContentItem.author_id)
+        .order_by(engagement.desc(), func.count().desc(), ContentItem.author_id)
+        .limit(limit)
     )

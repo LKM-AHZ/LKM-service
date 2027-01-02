@@ -110,3 +110,8 @@ async def search_count(db: AsyncSession, term: str) -> int:
 def select_rows_by_ids(ids: list[uuid.UUID]) -> Any:
     """按 id 批量取活跃专栏（未执行）。"""
     return get("columns_api").select_rows_by_ids(ids)
+
+
+def featured_rows(*, limit: int) -> Any:
+    """优秀专栏榜行（未执行）：关注数 → 点赞数 → 创建时间。"""
+    return get("columns_api").featured_rows(limit=limit)
